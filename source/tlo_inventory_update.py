@@ -76,7 +76,7 @@ def prepare_updater_config(config):
     """
     if config is None:
         raise InventoryUpdateError("Updater configuration is missing.")
-    if not getattr(config, "logs", None) or not getattr(config, "artist_sqlite_db_file", "") or not getattr(config, "venue_reference_db_file", ""):
+    if not getattr(config, "logs", None) or not getattr(config, "artist_sqlite_db_file", "") or not getattr(config, "venue_sqlite_db_file", ""):
         setup_logging(config)
     validate_required_databases(config)
     return config
@@ -1428,11 +1428,18 @@ def _add_shows_discovered_group(config, folder_path: str) -> dict:
     if len(group.get("music_dirs", [])) <= 1:
         return group
     from tlo_tag_lib import _groups_from_inventory_discovery
-    # Discovery mutates current_search_* state. Use a shallow config copy; logs
-    # still go to the original active scope, and original settings are preserved.
+    # Stage 1 writes and rereads complete-path logs. Isolate those scratch
+    # streams from both Add Shows and the previous standalone Tag session.
     import copy
+    import tempfile
+    from logging_lib import LogManager
     discovery_config = copy.copy(config)
-    discovered = _groups_from_inventory_discovery(discovery_config, folder_path)
+    with tempfile.TemporaryDirectory(prefix="tlo-add-shows-discovery-") as scratch:
+        discovery_config.logs = LogManager(scratch)
+        try:
+            discovered = _groups_from_inventory_discovery(discovery_config, folder_path)
+        finally:
+            discovery_config.logs._close_scope_handlers()
     actual = {os.path.normcase(os.path.abspath(p)) for p in group.get("music_files", [])}
     grouped = [os.path.normcase(os.path.abspath(p)) for g in discovered for p in g.get("music_files", [])]
     if len(discovered) != 1 or len(grouped) != len(set(grouped)) or set(grouped) != actual:

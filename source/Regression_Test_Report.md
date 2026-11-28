@@ -1,14 +1,28 @@
-# Build 746 regression report
+# TLO Build 749 / Process v172 — regression test report
 
-Historical native Windows run 46105172247 for Build 745 failed at the legacy SQLite fixture's db.unlink() (WinError 32). Stopped after 2340 passed, 75 skipped, one failure. Selected hosted diagnostics preserved in docs/validation/native745-run46105172247.txt.
+## Application
 
-Final local application regression: 3282 passed, 39 skipped, 1 deselected, 2 warnings, 8 subtests passed in 123.34s (0:02:03).
-- Full command: env -u XDG_DATA_HOME PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider -k 'not test_process_pool_crash_retains_completed_groups'
-- The single deselected test exercises process-pool crash recovery; earlier baseline verification established a Unix-domain socket permission error in the local sandbox. Test retained and required in native CI.
-- Reproduction before fix: 2 failures from retained actual SQLite connections after both successful and exceptional reads. After fix both pass, and existing fixture unlink/byte-preservation assertions are retained with explicit fixture handle closure.
-- Affected module regression: 70 passed, 1 display-dependent skip, 1 warning. Final storage-specific tests: 12 passed, 1 warning. Four real inventory passes remain covered.
-- SQLite read-only opener and deterministic close on all paths; fixture transactions still commit or roll back, then close. Five older direct SQLite context-manager test fixtures corrected, original tests retained.
-- Ruff: PASS. Source hygiene: PASS. Process v170 independent release readiness: PASS (all 25 review dispositions).
-- Companion process regression: 198 passed, 20 skipped, 1 warning (2.39 seconds).
-- Local Python 3.12.14, pytest 9.2.0, Ruff 0.17.6; not the pinned native environment (Python 3.13.16, pytest 9.1.1, Ruff 0.16.10).
-- Raw evidence: docs/validation/*746*.txt. Native hardware and Windows installer/signing acceptance pending. No native Windows rerun has occurred here.
+Final local Python 3.12 test suite:
+- 3,357 passed, 41 skipped, one deselected; eight subtests passed.
+- 128.80 seconds; two warnings (pytest dependency deprecation and an intentional duplicate ZIP member fixture).
+- 72 new review-finding parameterized tests passed.
+- The single excluded test, test_process_pool_crash_retains_completed_groups, was attempted separately; the environment denies AF_UNIX socket creation for the multiprocessing manager, so that test failed to start (PermissionError/EOFError). No application result for that test is claimed.
+- Other skips are native Windows, PowerShell/Forms, Tk/display and unavailable FLAC fixture-encoder tests; these remain required when the platform/dependencies exist.
+
+Ruff 0.17.6 with project configuration, current document/canonical requirements-catalog consistency, release-readiness and source hygiene all passed locally. The test suite used copies of the earlier external master data, repaired using the included tool; none of those databases is delivered in the source ZIP.
+
+The new suite covers immutable Tag Copy operation completion and archival rewrites, fail-closed legacy operations, hardware placeholders, markerless subfolders, storage names/history/migration, Windows path case, foreign UNC evidence, Add Shows logger isolation, archive token validation, SQL data guard and installer exclusions. Existing artist/venue/date and transfer regression cases also pass.
+
+## Reference masters
+
+All three SQLite integrity and foreign-key checks passed. The staged city master has 11,676 canonical records, 3,579 alternate city names, 7,071 alternate region names and 1,142 fuzzy review guards. The venue master has 56,316 distinct anchors. The repair tool merged 375 equivalent city rows, normalized 19 region records and removed one dead guard; 17 malformed venue displays were corrected or removed. Retention of genuinely distinct or unresolved historical places is intentional.
+
+Run the report-first tool against the actual external master folder before invoking the native process. The workspace baseline copies are test-only. Do not ship them or overwrite more recent master data with them.
+
+## Companion process
+
+216 tests passed, 21 skipped, no failures. Native PowerShell and companion package checks remain required on supported hosts. ZIP artifacts have exact member/checksum verification and no database payload files.
+
+## Native acceptance remaining
+
+Native hosted platform tests and pinned lint, native PowerShell/WiX and signed MSI upgrade, security scanning, release signing and publication checks remain mandatory. This is a complete source candidate, not an attestation that signed binaries have been built or installed.

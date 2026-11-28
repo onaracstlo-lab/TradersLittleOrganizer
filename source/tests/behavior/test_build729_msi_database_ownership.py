@@ -53,7 +53,7 @@ class TestInstalledDatabaseOwnership(unittest.TestCase):
         self.assertIsNotNone(db)
         files = db.findall(".//w:File", NSMAP)
         self.assertEqual({Path(node.get("Source")).name for node in files}, set(MANAGED_DATABASES))
-        self.assertEqual(len(files), 4)
+        self.assertEqual(len(files), 3)
         program = root.find(".//w:Directory[@Id='INSTALLFOLDER']", NSMAP)
         self.assertFalse(any(Path(node.get("Source")).name in MANAGED_DATABASES
                              for node in program.findall(".//w:File", NSMAP)))

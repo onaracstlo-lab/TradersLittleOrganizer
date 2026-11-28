@@ -1,4 +1,5 @@
 """Build 414 regressions for location-safe artist headers and bare-number tracks."""
+from tests.venue_fixture import write_venue_catalog
 from tests import _release_artifacts as RA
 
 from pathlib import Path
@@ -69,7 +70,7 @@ def _matcher(include_herbie=True, ambiguous_herbie=False):
 
 
 def _write_info(tmp_path: Path) -> Path:
-    (tmp_path / "venues.txt").write_text("Kennedy Center\nConcert Hall\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Kennedy Center\nConcert Hall\n")
     info = tmp_path / "corea-hancock2015-04-10.txt"
     info.write_text(INFO, encoding="utf-8")
     return info

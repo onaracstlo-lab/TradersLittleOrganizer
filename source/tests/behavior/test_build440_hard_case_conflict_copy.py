@@ -1,4 +1,5 @@
 """Build 441 regressions for hard-case identity conflicts and copy/delete gating."""
+from tests.venue_fixture import write_venue_catalog
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -42,7 +43,7 @@ def _config(tmp_path: Path):
 
 def _taj_hard_case(tmp_path: Path):
     tmp_path.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "venues.txt").write_text("Capitol Theatre\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Capitol Theatre\n")
     show_dir = (
         tmp_path
         / "Mahal, Taj"

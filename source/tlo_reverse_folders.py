@@ -7,6 +7,7 @@ __version__ = _TLO_CANONICAL_VERSION
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -35,6 +36,7 @@ class FolderOperation:
     code: str
     source: str
     destination: str
+    completed_ns: int | None = None
 
     @property
     def operation(self) -> str:
@@ -52,6 +54,7 @@ class ReversePlan:
     requested_path: str
     log_path: str
     operations: tuple[FolderOperation, ...]
+    skipped_log_lines: int = 0
 
 
 @dataclass
@@ -99,21 +102,45 @@ def _candidate_tag_logs(tlo_home: str) -> list[str]:
     return sorted({os.path.normpath(p) for p in found if os.path.isfile(p)})
 
 
-def operations_from_log(log_path: str) -> list[FolderOperation]:
-    result: list[FolderOperation] = []
+def operations_from_log(log_path: str, skipped: list | None = None) -> list[FolderOperation]:
+    from tlo_storage_identities import OPERATION_PREFIX, _validated_operation, StorageIdentityError
+    from dataclasses import replace
+    result = []
+    stamps = {}
     try:
         with open(log_path, "r", encoding="utf-8", errors="replace") as infile:
             for line_number, raw in enumerate(infile, start=1):
-                match = _TRANSFER_RE.match(raw.strip())
-                if not match:
-                    continue
-                source = _norm(match.group("source"))
-                destination = _norm(match.group("destination"))
-                if not source or not destination:
-                    continue
-                result.append(FolderOperation(log_path, line_number, match.group("code").upper(), source, destination))
+                try:
+                    if raw.startswith(OPERATION_PREFIX):
+                        record = _validated_operation(json.loads(raw[len(OPERATION_PREFIX):]))
+                        if record["code"] == "TAG_COPY":
+                            key = (_key(_norm(record["source"])), _key(_norm(record["destination"])))
+                            bucket = stamps.setdefault(key, (set(), set()))
+                            if "recorded_ns" in record:
+                                bucket[0].add(record["recorded_ns"])
+                            if "completed_ns" in record:
+                                bucket[1].add(record["completed_ns"])
+                        continue
+                    match = _TRANSFER_RE.match(raw.strip())
+                    if not match:
+                        continue
+                    source = _norm(match.group("source"))
+                    destination = _norm(match.group("destination"))
+                    if not source or not destination:
+                        raise ValueError("missing endpoint")
+                    result.append(FolderOperation(log_path, line_number, match.group("code").upper(), source, destination))
+                except (ValueError, OSError, StorageIdentityError, KeyError, TypeError):
+                    if skipped is not None:
+                        skipped.append(line_number)
     except OSError:
         return []
+    # Archive deduplication may leave several distinct events for the same
+    # paths. Never choose a timestamp from another copy of those paths.
+    for index, operation in enumerate(result):
+        if operation.code == "TAG_COPY":
+            started, completed = stamps.get((_key(operation.source), _key(operation.destination)), (set(), set()))
+            if len(started) == len(completed) == 1 and min(started) <= min(completed):
+                result[index] = replace(operation, completed_ns=min(completed))
     return result
 
 
@@ -133,8 +160,8 @@ def _operation_is_already_reversed(op: FolderOperation) -> bool:
     return src and not dst
 
 
-def _matching_operations(log_path: str, requested_path: str) -> list[FolderOperation]:
-    return [op for op in operations_from_log(log_path) if _related(op.source, requested_path) or _related(op.destination, requested_path)]
+def _matching_operations(log_path: str, requested_path: str, skipped=None) -> list[FolderOperation]:
+    return [op for op in operations_from_log(log_path, skipped) if _related(op.source, requested_path) or _related(op.destination, requested_path)]
 
 
 def prepare_reverse_plan(
@@ -149,18 +176,19 @@ def prepare_reverse_plan(
     if not requested or not os.path.isabs(requested):
         raise ReverseFoldersError("Path must be a fully qualified folder path.")
 
+    skipped = []
     if log_path:
         chosen = _norm(log_path)
         if not os.path.isfile(chosen):
             raise ReverseFoldersError(f"Specified log does not exist: {chosen}")
-        ops = _matching_operations(chosen, requested)
+        ops = _matching_operations(chosen, requested, skipped)
         if not ops:
             raise ReverseFoldersError("The specified log contains no folder operation matching the requested path.")
-        return ReversePlan(resolved_home, requested, chosen, tuple(ops))
+        return ReversePlan(resolved_home, requested, chosen, tuple(ops), len(skipped))
 
     candidates: list[tuple[str, list[FolderOperation], int, float]] = []
     for candidate in _candidate_tag_logs(resolved_home):
-        ops = _matching_operations(candidate, requested)
+        ops = _matching_operations(candidate, requested, skipped)
         if not ops:
             continue
         current_count = sum(1 for op in ops if _operation_is_current(op))
@@ -201,7 +229,7 @@ def prepare_reverse_plan(
             "More than one logged run matches the requested path and current folder state: " + names + ". Use a narrower path or --log."
         )
     chosen = active_best[0] if active_best else max(best, key=lambda item: item[3])
-    return ReversePlan(resolved_home, requested, chosen[0], tuple(chosen[1]))
+    return ReversePlan(resolved_home, requested, chosen[0], tuple(chosen[1]), len(skipped))
 
 
 def _raise_walk_error(error: OSError) -> None:
@@ -263,22 +291,24 @@ def _trees_exactly_match_preserving_symlinks(left_root: str, right_root: str) ->
 def _possible_post_copy_replacements(op: FolderOperation) -> list[str]:
     """Return copied files whose timestamps indicate modification after the logged run.
 
-    Tag Copy intentionally changes tag bytes after the folder copy, so byte/size
-    equality is not a safe deletion gate.  The tag log is written through the run;
-    a destination file newer than that completed log, with a timestamp different
-    from its source peer, is therefore treated conservatively as a possible later
-    user replacement.
+    Tag Copy may change tag bytes during tagging. Require immutable completion
+    evidence captured after tagging, not the mutable log file modification time.
+    Also consider Unix change time, which detects backdated replacements.
     """
-    log_mtime_ns = os.stat(op.log_path).st_mtime_ns
+    if op.completed_ns is None:
+        return ["no immutable copy-completion evidence (legacy, incomplete or ambiguous operation)"]
+    cutoff = op.completed_ns
     suspicious: list[str] = []
-    for relative in sorted(_relative_file_names(op.destination)):
-        source = os.path.join(op.source, relative)
-        destination = os.path.join(op.destination, relative)
-        source_stat = os.stat(source, follow_symlinks=False)
-        destination_stat = os.stat(destination, follow_symlinks=False)
-        if destination_stat.st_mtime_ns > log_mtime_ns and destination_stat.st_mtime_ns != source_stat.st_mtime_ns:
-            suspicious.append(relative)
-    return suspicious
+    # A newly added empty directory or directory symlink is also user data.
+    for root, dirs, files in os.walk(op.destination, onerror=_raise_walk_error, followlinks=False):
+        for destination in [root, *(os.path.join(root, name) for name in dirs + files)]:
+            destination_stat = os.stat(destination, follow_symlinks=False)
+            changed = (destination_stat.st_mtime_ns > cutoff or
+                       (os.name != "nt" and destination_stat.st_ctime_ns > cutoff) or
+                       (os.name == "nt" and getattr(destination_stat, "st_birthtime_ns", destination_stat.st_ctime_ns) > cutoff))
+            if changed:
+                suspicious.append(os.path.relpath(destination, op.destination))
+    return sorted(set(suspicious))
 
 
 def _append_audit(tlo_home: str, lines: Iterable[str]) -> str:
@@ -320,20 +350,13 @@ def reverse_folder_operations(
         if emit:
             emit(text)
 
+    if plan.skipped_log_lines:
+        report(f"Skipped {plan.skipped_log_lines} unsupported or malformed log evidence line(s).")
     # Reverse deepest destinations first so nested mappings cannot invalidate parents.
     operations = sorted(plan.operations, key=lambda op: (op.destination.count(os.sep), op.line_number), reverse=True)
     from tlo_storage_identities import check_folder_operation
     verified = {}
     for op in operations:
-        try:
-            if not check_folder_operation(plan.tlo_home, op.code, op.source, op.destination, verified, evidence_path=plan.log_path):
-                result.conflicts += 1
-                report(f"CONFLICT: logged storage identity cannot be verified; folders left untouched | {op.source} | {op.destination}")
-                continue
-        except Exception as exc:
-            result.errors += 1
-            report(f"ERROR: storage identity verification failed; folders left untouched | {exc}")
-            continue
         src_exists = os.path.isdir(op.source)
         dst_exists = os.path.isdir(op.destination)
         prefix = f"{op.operation.upper()} line {op.line_number}"
@@ -343,6 +366,15 @@ def reverse_folder_operations(
             report(f"ALREADY_REVERSED: {prefix}: {op.destination} -> {op.source}")
             continue
 
+        try:
+            if not check_folder_operation(plan.tlo_home, op.code, op.source, op.destination, verified, evidence_path=plan.log_path):
+                result.conflicts += 1
+                report(f"CONFLICT: logged storage identity cannot be verified; folders left untouched | {op.source} | {op.destination}")
+                continue
+        except Exception as exc:
+            result.errors += 1
+            report(f"ERROR: storage identity verification failed; folders left untouched | {exc}")
+            continue
         if op.operation == "copy":
             if not src_exists or not dst_exists:
                 result.skipped += 1

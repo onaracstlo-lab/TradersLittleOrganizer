@@ -1,3 +1,4 @@
+from tests.venue_fixture import write_venue_catalog
 import pytest
 
 pytestmark = pytest.mark.behavior
@@ -13,7 +14,7 @@ def test_build388_inline_setlist_artist_date_header_is_recognized():
 def test_build388_inline_setlist_artist_date_venue_is_recognized_with_known_venue(tmp_path):
     dbdir = tmp_path / "db"
     dbdir.mkdir()
-    (dbdir / "venues.txt").write_text("Lone Star Cafe\n", encoding="utf-8")
+    write_venue_catalog(dbdir, "Lone Star Cafe\n")
     support = setmeta._SupportData(str(dbdir))
     artist, venue, confidence = setmeta._extract_inline_artist_date_header(["Kinky Friedman January 17, 1987 Lone Star Cafe"], support)
     assert artist == "Kinky Friedman"

@@ -196,12 +196,13 @@ def _archive_tokens(home, tokens, prefix):
     from logging_lib import LOG_FILE_PREFIXES, _log_path_for_prefix, _suspend_file_log_handlers, archive_folder_operations
     if not tokens:
         return
+    tokens = list(tokens)
+    if any(not str(token).isascii() or not str(token).isalnum() for token in tokens):
+        raise ValueError("Invalid inventory log token.")
     archive_folder_operations(home, tokens)
     target = _history_dir(home) / _unique_name(prefix)
     target.mkdir()
     for token in tokens:
-        if not str(token).isalnum():
-            raise ValueError("Invalid inventory log token.")
         for log_prefix in set(LOG_FILE_PREFIXES.values()):
             path = _log_path_for_prefix(str(Path(home) / "logs"), log_prefix, token)
             if os.path.isfile(path):

@@ -1,6 +1,7 @@
 """Build 543 corrupt-input isolation regressions for standalone Tag and Add Shows."""
 
 from __future__ import annotations
+from tests.venue_fixture import write_venue_catalog
 
 import io
 import shutil
@@ -54,7 +55,7 @@ def _write_artist_db(home: Path, artists: list[str]) -> None:
         conn.execute("INSERT INTO terms VALUES (?, ?, ?, ?, ?)", (number, number, artist, "master", 0))
     conn.commit()
     conn.close()
-    (db_dir / "venues.txt").write_text("Fillmore East\nBarton Hall\n", encoding="utf-8")
+    write_venue_catalog(db_dir, "Fillmore East\nBarton Hall\n")
 
 
 def _write_corrupt_deflate_docx(path: Path) -> None:

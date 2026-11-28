@@ -18,7 +18,12 @@ def _home(tmp_path: Path) -> Path:
 
 def _write_log(home: Path, name: str, lines: list[str]) -> Path:
     p = home / "logs" / name
-    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    from tlo_storage_identities import folder_operation_identity_line
+    evidence = []
+    for line in lines:
+        if line.startswith("TAG_COPY:"):
+            evidence.extend((folder_operation_identity_line(str(home), line).strip(), folder_operation_identity_line(str(home), line.replace("TAG_COPY:", "TAG_COPY_COMPLETE:", 1)).strip()))
+    p.write_text("\n".join(lines + evidence) + "\n", encoding="utf-8")
     return p
 
 

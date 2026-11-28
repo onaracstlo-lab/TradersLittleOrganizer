@@ -1,0 +1,3 @@
+TLO v1.7 Build 748 — source candidate
+Database-free solution source bundle. No SQLite database, database sidecar, legacy database text file or database-related CSV is delivered with the source. Process v171 rejects contaminated raw source before staging or public source publication, copies the four approved external masters from dev/ArtistDB-Master into the temporary native build snapshot, and verifies their SHA-256. Runnable MSI/complete and database-inclusive update packages retain their existing reference-data policy. Runtime behavior and prior MSI progress change are unchanged.
+Native signed build acceptance pending.

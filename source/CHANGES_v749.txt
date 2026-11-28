@@ -1,3 +1,20 @@
+TLO v1.7 Build 749
+
+Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements.
+
+Prior changes (historical):
+TLO v1.7 Build 748
+
+Database-free solution source bundle. No SQLite database, database sidecar, legacy database text file or database-related CSV is delivered with the source. Process v171 rejects contaminated raw source before staging or public source publication, copies the four approved external masters from dev/ArtistDB-Master into the temporary native build snapshot, and verifies their SHA-256. Runnable MSI/complete and database-inclusive update packages retain their existing reference-data policy. Runtime behavior and prior MSI progress change are unchanged.
+
+Historical log:
+
+TLO v1.7 Build 747
+
+Replace the blank Windows MSI auto-update console with a responsive, independent progress window. Report installer and signature verification, shutdown waits, installation and restart, with an animated indeterminate progress bar and elapsed time. Show explicit errors and reboot-required notice. Keep all signed update gates and file-lock safeguards unchanged. Build Process v170 and database masters unchanged.
+
+Historical log:
+
 TLO v1.7 Build 746
 
 Close legacy storage-identity SQLite connections explicitly on success and failure, including test setup. Use the existing read-only catalog opener. Preserve log-owned identity, migration backups and reversal safeguards. Build Process v170 and database masters unchanged.

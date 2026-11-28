@@ -1,0 +1,23 @@
+TLO v1.7 Build 749 — LOCAL SOURCE VERIFICATION / NOT RELEASE-ATTESTED
+Companion native GitHub Build Process v172.
+
+Local application pytest (Python 3.12; repaired disposable external masters):
+3357 passed, 41 skipped, 1 deselected, 2 warnings, 8 subtests passed (128.80 s).
+No failures in that run. The 72 new review-finding parameterized cases passed.
+The excluded process-pool test was attempted separately; sandbox denial of
+AF_UNIX socket creation (PermissionError 1, subsequent EOFError) prevented
+its multiprocessing manager from starting. It remains a native CI requirement.
+Skipped tests require native Windows, PowerShell/Forms, graphical display,
+or the unavailable fixture encoder; see Regression_Test_Report.md.
+
+Ruff 0.17.6 local project-config lint: all checks passed.
+Release-readiness and source documentation/metadata hygiene: pass.
+SQLite integrity_check and foreign_key_check for all three staged masters: pass.
+City and venue staging validators: pass on remediated disposable reference copies.
+External master repair baseline: 375 city merges, 19 region normalizations,
+one dead guard removed; 17 malformed venue displays corrected/removed.
+Actual user master directory not modified; repair script must be run there.
+ZIP SHA-256 member inventory and no-DB/no-data-CSV validation: pass.
+Companion process regression: 216 passed, 21 skipped, no failures.
+Native signed releases, hosted lint/tests/scanners, Windows MSI install,
+upgrade/uninstall, and native hardware/UI acceptance are NOT ATTESTED.

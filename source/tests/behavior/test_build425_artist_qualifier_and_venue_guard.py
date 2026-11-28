@@ -1,4 +1,5 @@
 """Build 425 regressions for qualified artist headers and venue-name collisions."""
+from tests.venue_fixture import write_venue_catalog
 from tests import _release_artifacts as RA
 
 from pathlib import Path
@@ -90,7 +91,7 @@ def _group(show_dir: Path, setlist: Path, tag_artist=""):
 
 
 def _write_show(tmp_path: Path):
-    (tmp_path / "venues.txt").write_text("Eddie's Attic\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Eddie's Attic\n")
     show_dir = tmp_path / "The Travelin' McCoury's - Early Show 2022-11-04 Eddie's Attic Decatur, GA"
     show_dir.mkdir()
     setlist = show_dir / "traveling2022-11-04e.txt"
@@ -169,7 +170,7 @@ def test_build425_tag_artist_is_cleaned_and_db_confirmed_before_path_fallback(tm
 
 
 def test_build425_setlist_only_qualifier_survives_artist_correction(tmp_path: Path):
-    (tmp_path / "venues.txt").write_text("Eddie's Attic\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Eddie's Attic\n")
     setlist = tmp_path / "traveling2022-11-04e.txt"
     setlist.write_text(SETLIST, encoding="utf-8")
     record = ShowMetadata(

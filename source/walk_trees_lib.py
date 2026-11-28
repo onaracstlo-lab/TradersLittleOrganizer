@@ -32,7 +32,7 @@ def _config_snapshot(config, force_silent=False):
         "logs": None,
         "tlo_dbs_dir": "",
         "artist_sqlite_db_file": "",
-        "venue_reference_db_file": "",
+        "venue_sqlite_db_file": "",
         "current_search_path": "",
         "current_search_index": 0,
         "current_slam": "",

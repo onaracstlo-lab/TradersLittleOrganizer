@@ -1,5 +1,6 @@
 """Build 700: parser preserves internal venue punctuation on every inventory pass."""
 from __future__ import annotations
+from tests.venue_fixture import write_venue_catalog
 
 import os
 import shutil
@@ -31,7 +32,7 @@ def _prepare_db(home: Path) -> None:
         INSERT INTO aliases VALUES (1,1,'Grateful Dead',1);
         INSERT INTO terms VALUES (1,1,'Grateful Dead','master',0);
         """)
-    (db / "venues.txt").write_text("Barton Hall, Cornell University\nBarton Hall\n", encoding="utf-8")
+    write_venue_catalog(db, "Barton Hall, Cornell University\nBarton Hall\n")
 
 
 def test_path_venue_parser_keeps_internal_comma_not_boundary_comma():

@@ -82,9 +82,9 @@ def test_gui_tag_initializes_database_paths_before_validation(tmp_path, monkeypa
         etree_lookup=False, setlistfm_lookup=False)
     paths_seen = []
     def check(c):
-        paths_seen.append((c.artist_sqlite_db_file, c.venue_reference_db_file))
+        paths_seen.append((c.artist_sqlite_db_file, c.venue_sqlite_db_file))
         assert c.artist_sqlite_db_file == str(home / "TLO_DBs" / "artists.sqlite")
-        assert c.venue_reference_db_file == str(home / "TLO_DBs" / "venues.txt")
+        assert c.venue_sqlite_db_file == str(home / "TLO_DBs" / "venues.sqlite")
     monkeypatch.setattr(tagger, "validate_required_databases", check)
     monkeypatch.setattr(tagger, "load_artist_matcher", lambda _c: object())
     monkeypatch.setattr(tagger, "_groups_from_inventory_discovery", lambda *_args: [])

@@ -313,8 +313,8 @@ def test_venue_tail_cleaning_strips_airdate_and_date():
 
 def _support():
     base = tempfile.mkdtemp()
-    with open(os.path.join(base, "venues.txt"), "w") as fh:
-        fh.write("Parc des Expos\nStadthalle\nMadison Square Garden\n")
+    from tests.venue_fixture import write_venue_catalog
+    write_venue_catalog(base, "Parc des Expos\nStadthalle\nMadison Square Garden\n")
     from tests._city_fixture import city_db
     city_db(os.path.join(base, "cities.sqlite"), [("Reims", "France", ()), ("St. Ingbert", "Germany", ())])
     with open(os.path.join(base, "countries.csv"), "w") as fh:
@@ -8157,7 +8157,7 @@ def test_v337_add_shows_preview_is_non_destructive(tmp_path):
         etree_lookup=False,
         setlistfm_lookup=False,
         artist_sqlite_db_file="",
-        venue_reference_db_file="",
+        venue_sqlite_db_file="",
     )
 
     result = preview_add_shows(config, mode="new")
@@ -8490,7 +8490,7 @@ def test_v342_current_documentation_contract():
     assert "CHANGES_v344.txt" not in requirements
     assert "eight ZIP assets" in requirements
     assert "TLO_DBs/artists.sqlite" in requirements
-    assert "TLO_DBs/venues.txt" in requirements
+    assert "TLO_DBs/venues.sqlite" in requirements
     assert "v1.1 Build" not in requirements
     assert "Build 340 checkbox" not in requirements
 
@@ -8498,7 +8498,7 @@ def test_v342_current_documentation_contract():
     assert "V1.3Build351" not in manual_rtf
     assert f"Version {__import__('tlo_version').DISPLAY_VERSION}" in manual_rtf
     assert "update_downloads = msi" in manual_rtf and "update_downloads = zip" in manual_rtf
-    assert "artists.sqlite" in manual_rtf and "venues.txt" in manual_rtf
+    assert "artists.sqlite" in manual_rtf and "venues.sqlite" in manual_rtf
     assert "Checking either box only selects the mode" in manual_rtf
     assert "Dry Run" in requirements and "Dry Run" in manual_rtf and "Dry Run" in faq
     assert "Compliant and Rename Compliantly are also mutually exclusive" in requirements
@@ -8803,7 +8803,7 @@ def _v345_add_shows_config(tlo_home, **overrides):
         setlistfm_lookup=False,
         performance_mode="balanced",
         artist_sqlite_db_file="",
-        venue_reference_db_file="",
+        venue_sqlite_db_file="",
     )
     values.update(overrides)
     return SimpleNamespace(**values)

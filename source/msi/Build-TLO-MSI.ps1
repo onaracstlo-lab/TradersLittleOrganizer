@@ -92,7 +92,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
     $smokeTestDataHome = Join-Path $working 'native test data'
     $dbDir = Join-Path $smokeTestDataHome 'TLO_DBs'
     New-Item -ItemType Directory -Path $dbDir -Force | Out-Null
-    $databases = @('artists.sqlite', 'venues.txt', 'cities.sqlite', 'venues.sqlite')
+    $databases = @('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
     foreach ($db in $databases) {
         # Existing unversioned and user-modified files must be replaced by MSI.
         $path = Join-Path $dbDir $db

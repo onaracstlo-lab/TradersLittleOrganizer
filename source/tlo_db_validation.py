@@ -68,26 +68,15 @@ def validate_artist_sqlite(config) -> str:
     return path
 
 
-def validate_venue_reference(config) -> str:
-    path = ensure_readable_file(_require_path(config, "venue_reference_db_file", "Venue database"), "Venue database")
-    try:
-        with open(path, "r", encoding="utf-8") as infile:
-            count = sum(1 for line in infile if line.strip() and not line.lstrip().startswith("#"))
-    except OSError as exc:
-        raise DatabaseAccessError(f"Unable to read venue database: {path} | {exc}") from exc
-
-    if count <= 0:
-        raise DatabaseAccessError(f"Venue database loaded but no venue records were found: {path}")
-    return path
-
-
 def validate_required_databases(config) -> Tuple[str, str]:
     artist = validate_artist_sqlite(config)
     from tlo_venue_sqlite import get_matcher
-    directory = str(getattr(config, "tlo_dbs_dir", "") or "")
-    if directory and get_matcher(directory) is not None:
-        return artist, os.path.join(directory, "venues.sqlite")
-    return artist, validate_venue_reference(config)
+    directory = str(getattr(config, "tlo_dbs_dir", "") or os.path.dirname(artist))
+    path = ensure_readable_file(os.path.join(directory, "venues.sqlite"), "Venue SQLite database")
+    matcher = get_matcher(directory)
+    if matcher is None or not matcher.index:
+        raise DatabaseAccessError(f"Venue SQLite database is invalid or empty: {path}")
+    return artist, path
 
 
 def optional_database_status(config):

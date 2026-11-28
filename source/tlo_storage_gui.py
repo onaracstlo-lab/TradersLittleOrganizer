@@ -148,7 +148,7 @@ def manage_storage_identities(parent, home):
                     resolve_root(home, path, register=True, separate=True)
             refresh()
             messagebox.showinfo("Storage Identities", "Storage identity saved. No music or inventory rows were deleted.", parent=dialog)
-        except (OSError, RuntimeError, ValueError) as exc:
+        except Exception as exc:
             messagebox.showerror("Storage Identities", str(exc), parent=dialog)
 
     def unlink_collection():
@@ -162,7 +162,7 @@ def manage_storage_identities(parent, home):
                     latest[key]["collection_id"] = str(uuid.uuid4())
                     save_registry(home, latest)
                 refresh()
-            except (OSError, RuntimeError, ValueError) as exc:
+            except Exception as exc:
                 messagebox.showerror("Storage Identities", str(exc), parent=dialog)
 
     buttons = ttk.Frame(dialog)
@@ -173,7 +173,7 @@ def manage_storage_identities(parent, home):
         ttk.Button(buttons, text=label, command=action).pack(side="left", padx=3)
     try:
         refresh()
-    except (OSError, RuntimeError, ValueError) as exc:
+    except Exception as exc:
         messagebox.showerror("Storage Identities", str(exc), parent=dialog)
         dialog.destroy()
         return

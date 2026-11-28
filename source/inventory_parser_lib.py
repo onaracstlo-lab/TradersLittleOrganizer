@@ -36,7 +36,7 @@ class Config:
     logs: object = None
     tlo_dbs_dir: str = ""
     artist_sqlite_db_file: str = ""
-    venue_reference_db_file: str = ""
+    venue_sqlite_db_file: str = ""
     current_search_path: str = ""
     current_search_index: int = 0
     current_slam: str = ""

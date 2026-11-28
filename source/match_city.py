@@ -24,7 +24,7 @@ import sys
 import unicodedata
 
 REPLACEMENTS = {"ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "ð": "d", "þ": "th"}
-GB_LABELS = {"uk", "unitedkingdom", "greatbritain", "england", "scotland", "wales", "northernireland"}
+GB_LABELS = {"uk", "unitedkingdom", "greatbritain", "england", "scotland", "wales", "northernireland", "nireland"}
 US_STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
 CA_PROVS = set("AB BC MB NB NL NS NT NU ON PE QC SK YT".split())
 
@@ -104,7 +104,7 @@ class CityMatcher:
             return 0
         matches = self.connection.execute(
             "SELECT region_norm FROM region_names WHERE city_id=? AND "
-            "(region_norm=? OR region_norm IN ('uk','unitedkingdom','greatbritain','england','scotland','wales','northernireland'))",
+            "(region_norm=? OR region_norm IN ('uk','unitedkingdom','greatbritain','england','scotland','wales','northernireland','nireland'))",
             (city_id, state_norm),
         ).fetchall()
         if any(r[0] == state_norm for r in matches):
@@ -151,7 +151,7 @@ class CityMatcher:
             # Multiple master rows with identical city names but different states
             # remain ambiguous when no state was supplied.
             canon = {normalize(item[0]["canonical_city"]) for item in exact}
-            if len(canon) == 1 and (state or len(exact) == 1):
+            if len(canon) == 1 and len(exact) == 1:
                 r, _, method = exact[0]
                 return {"status": method, "input_city": city, "input_state": state,
                         "canonical_city": r["canonical_city"], "canonical_state": r["region"],

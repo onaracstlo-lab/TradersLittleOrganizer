@@ -96,6 +96,14 @@ def _regional_spelling_key(value: str) -> str:
     return re.sub(r'\b(?:centre|center)\b', 'center', value)
 
 
+def malformed_venue_display(display: str) -> bool:
+    """Reject source corruption rather than inventing a venue name."""
+    return (not display.strip() or display != " ".join(display.split())
+            or display.endswith((",", ";", ":", "-"))
+            or bool(re.search(r",\s*[,/]", display))
+            or display == "1) Virgin Megastore 2) BBC's Radio 2 studios *")
+
+
 def safe_venue_display(value: str, candidate) -> str:
     """Guard database display quality; recognize unsafe aliases without renaming.
 
@@ -105,7 +113,7 @@ def safe_venue_display(value: str, candidate) -> str:
     display = candidate.venue
     if _regional_spelling_key(value) == _regional_spelling_key(display):
         return value
-    if not display.strip() or display != display.strip() or display.endswith((",", ";", ":", "-")):
+    if malformed_venue_display(display):
         return value
     if set(re.findall(r'[\\/:*?"<>|]', display)) - set(re.findall(r'[\\/:*?"<>|]', value)):
         return value

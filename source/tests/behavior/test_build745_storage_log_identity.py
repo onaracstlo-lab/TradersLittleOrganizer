@@ -266,7 +266,7 @@ def test_legacy_read_closes_connection_on_success_and_failure(setup, monkeypatch
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("CREATE TABLE operations (code TEXT, source TEXT, destination TEXT, identities TEXT)")
         conn.execute("INSERT INTO operations VALUES (?,?,?,?)",
-                     ("RENAME_COMPLIANTLY", "before", "after", "invalid" if invalid_json else "[]"))
+                     ("RENAME_COMPLIANTLY", "before", "after", "invalid" if invalid_json else "[null,null]"))
     original_connect = sqlite3.connect
     opened = []
 
@@ -279,11 +279,11 @@ def test_legacy_read_closes_connection_on_success_and_failure(setup, monkeypatch
     monkeypatch.setattr(sqlite3, "connect", tracking_connect)
     try:
         if invalid_json:
-            with pytest.raises(json.JSONDecodeError):
+            with pytest.raises(storage.StorageIdentityError, match="Cannot migrate legacy"):
                 storage._legacy_operation_records(str(home))
         else:
             assert storage._legacy_operation_records(str(home)) == [
-                {"code": "RENAME_COMPLIANTLY", "source": "before", "destination": "after", "identities": []}
+                {"code": "RENAME_COMPLIANTLY", "source": "before", "destination": "after", "identities": [None, None]}
             ]
         assert len(opened) == 1
         with pytest.raises(sqlite3.ProgrammingError, match="closed database"):

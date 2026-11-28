@@ -16,7 +16,7 @@ from tlo_bootlist_volume_policy import format_log_volume_path, format_volume_pat
 TLO_DBS_DIRNAME = "TLO_DBs"
 LOGS_DIRNAME = "logs"
 ARTIST_SQLITE_DB_FILENAME = "artists.sqlite"
-VENUE_REFERENCE_DB_FILENAME = "venues.txt"
+VENUE_SQLITE_DB_FILENAME = "venues.sqlite"
 LOG_FILE_PREFIXES = {
     "dead_end": "dead",
     "duplicate": "dups",
@@ -223,7 +223,7 @@ def archive_folder_operations(tlo_home, tokens, operation_lines=None):
     fails, abort the destructive log rewrite rather than silently lose undo data.
     """
     logs_dir = ensure_logs_dir(tlo_home)
-    from tlo_storage_identities import IDENTITY_PREFIX, ARCHIVED_PREFIX, OPERATION_PREFIX
+    from tlo_storage_identities import IDENTITY_PREFIX, ARCHIVED_PREFIX, OPERATION_PREFIX, compact_identity_lines
     preserved = []
     if operation_lines is not None:
         for line in operation_lines:
@@ -266,7 +266,7 @@ def archive_folder_operations(tlo_home, tokens, operation_lines=None):
         if new_lines:
             if original and not original[-1].endswith("\n"):
                 original[-1] += "\n"
-            _atomic_rewrite_log(destination, original + new_lines)
+            _atomic_rewrite_log(destination, compact_identity_lines(original + new_lines))
     return len(new_lines)
 
 
@@ -629,7 +629,7 @@ class LogManager:
         self.logs_dir = ensure_logs_dir(tlo_home)
         self.tlo_dbs_dir = self._tlo_dbs_dir()
         self.artist_sqlite_db_file = os.path.join(self.tlo_dbs_dir, ARTIST_SQLITE_DB_FILENAME)
-        self.venue_reference_db_file = os.path.join(self.tlo_dbs_dir, VENUE_REFERENCE_DB_FILENAME)
+        self.venue_sqlite_db_file = os.path.join(self.tlo_dbs_dir, VENUE_SQLITE_DB_FILENAME)
         self.search_counter = 0
         self.current_scope_label = ""
         self.current_log_token = ""
@@ -832,5 +832,5 @@ def setup_logging(config):
     config.tlo_dbs_dir = config.logs.tlo_dbs_dir
     config.logs_dir = config.logs.logs_dir
     config.artist_sqlite_db_file = config.logs.artist_sqlite_db_file
-    config.venue_reference_db_file = config.logs.venue_reference_db_file
+    config.venue_sqlite_db_file = config.logs.venue_sqlite_db_file
     return config.logs

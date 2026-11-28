@@ -58,7 +58,7 @@ def _config(tmp_path):
                            as_is_artist_name=False, compliant_artist_mode="master",
                            etree_lookup=False, setlistfm_lookup=False, tlo_dbs_dir=str(DB),
                            artist_sqlite_db_file=str(DB / "artists.sqlite"),
-                           venue_reference_db_file=str(DB / "venues.txt"),
+                           venue_sqlite_db_file=str(DB / "venues.sqlite"),
                            TLOHome=str(tmp_path), debug=False, rename_compliantly=True,
                            tag_copy_during_inventory=False)
 

@@ -12,10 +12,123 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# Keep the UI independent of blocking signature, hash, process and MSI calls.
+# A synchronized state table is the only communication between runspaces.
+$progressState = [hashtable]::Synchronized(@{
+    Status = 'Preparing the update...'
+    Ready = $false
+    DisplayedStatus = ''
+    Closing = $false
+    Error = ''
+})
+$progressRunspace = $null
+$progressPipeline = $null
+$progressInvocation = $null
+$installationSucceeded = $false
+
+function Start-TloUpdateProgress {
+    $script:progressRunspace = [runspacefactory]::CreateRunspace()
+    $progressRunspace.ApartmentState = 'STA'
+    $progressRunspace.ThreadOptions = 'ReuseThread'
+    $progressRunspace.Open()
+    $progressRunspace.SessionStateProxy.SetVariable('progressState', $progressState)
+    $script:progressPipeline = [powershell]::Create()
+    $progressPipeline.Runspace = $progressRunspace
+    [void]$progressPipeline.AddScript({
+        $ErrorActionPreference = 'Stop'
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            [System.Windows.Forms.Application]::EnableVisualStyles()
+            $form = New-Object System.Windows.Forms.Form
+            $form.Text = 'Traders Little Organizer Update'
+            $form.ClientSize = [System.Drawing.Size]::new(480, 184)
+            $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+            $form.StartPosition = 'CenterScreen'
+            $form.FormBorderStyle = 'FixedDialog'
+            $form.ControlBox = $false
+            $form.ShowInTaskbar = $true
+
+            $heading = New-Object System.Windows.Forms.Label
+            $heading.Text = 'Updating Traders Little Organizer'
+            $heading.Font = [System.Drawing.Font]::new('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
+            $heading.SetBounds(20, 18, 440, 28)
+            $status = New-Object System.Windows.Forms.Label
+            $status.Text = $progressState.Status
+            $status.SetBounds(20, 54, 440, 32)
+            $bar = New-Object System.Windows.Forms.ProgressBar
+            $bar.SetBounds(20, 91, 440, 19)
+            $bar.Style = 'Marquee'
+            $bar.MarqueeAnimationSpeed = 30
+            $note = New-Object System.Windows.Forms.Label
+            $note.Text = 'This may take several minutes. Please leave TLO closed.'
+            $note.SetBounds(20, 120, 440, 25)
+            $elapsed = New-Object System.Windows.Forms.Label
+            $elapsed.SetBounds(20, 151, 440, 22)
+            $form.Controls.AddRange(@($heading, $status, $bar, $note, $elapsed))
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $timer = New-Object System.Windows.Forms.Timer
+            $timer.Interval = 250
+            $timer.Add_Tick({
+                if ($progressState.Closing) {
+                    $timer.Stop()
+                    $form.Close()
+                    return
+                }
+                $status.Text = $progressState.Status
+                $progressState.DisplayedStatus = $status.Text
+                $elapsed.Text = 'Elapsed: ' + $clock.Elapsed.ToString('hh\:mm\:ss')
+            })
+            $form.Add_FormClosing({
+                param($sender, $eventArgs)
+                # No cancel button: interruption during MSI replacement is unsafe.
+                if (-not $progressState.Closing -and
+                    $eventArgs.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing) {
+                    $eventArgs.Cancel = $true
+                }
+            })
+            $form.Add_Shown({
+                $form.Activate()
+                $progressState.Ready = $true
+                $timer.Start()
+            })
+            try { [void]$form.ShowDialog() }
+            finally { $timer.Dispose(); $form.Dispose() }
+        } catch {
+            $progressState.Error = $_.Exception.Message
+        }
+    })
+    $script:progressInvocation = $progressPipeline.BeginInvoke()
+    $readyDeadline = (Get-Date).AddSeconds(15)
+    while (-not $progressState.Ready) {
+        if ($progressInvocation.IsCompleted -or (Get-Date) -gt $readyDeadline) {
+            throw "Could not display the update progress window. $($progressState.Error)"
+        }
+        Start-Sleep -Milliseconds 50
+    }
+}
+
+function Stop-TloUpdateProgress {
+    $progressState.Closing = $true
+    # Cleanup is best effort; never mask the real installer error.
+    try {
+        if ($null -ne $progressInvocation -and $progressInvocation.AsyncWaitHandle.WaitOne(3000)) {
+            [void]$progressPipeline.EndInvoke($progressInvocation)
+            $progressPipeline.Dispose()
+            $progressRunspace.Dispose()
+        }
+    } catch { }
+}
+
 trap {
-    $message = "TLO MSI automatic update failed: $($_.Exception.Message)"
+    if ($installationSucceeded) {
+        $message = "TLO update installed, but the post-installation handoff encountered a problem: $($_.Exception.Message)"
+    } else {
+        $message = "TLO MSI automatic update failed: $($_.Exception.Message)"
+    }
+    Stop-TloUpdateProgress
     $failureLog = Join-Path ([IO.Path]::GetTempPath()) ('TLO-MSI-Update-LastError-' + [guid]::NewGuid().ToString('N') + '.txt')
-    $message | Out-File -LiteralPath $failureLog -Encoding UTF8
+    try { $message | Out-File -LiteralPath $failureLog -Encoding UTF8 } catch { $failureLog = "Could not write failure log: $($_.Exception.Message)" }
     try {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(
@@ -25,6 +138,8 @@ trap {
     } catch { [Console]::Error.WriteLine($message) }
     exit 1
 }
+Start-TloUpdateProgress
+$progressState.Status = 'Checking the downloaded installer and its signature...'
 $InstallerState = Get-ItemProperty -LiteralPath 'HKCU:\Software\TradersLittleOrganizer\Installer' -ErrorAction Stop
 if ($InstallerState.InstallMethod -ne 'msi') { throw 'Not an MSI-owned installation.' }
 $registeredRoot = [string]$InstallerState.InstallPath
@@ -71,6 +186,7 @@ if ($signature.SignerCertificate.Thumbprint -ine $installedSignature.SignerCerti
     throw 'TLO MSI signer certificate has changed. Automatic rotation is blocked; install the new verified MSI manually.'
 }
 
+$progressState.Status = 'Waiting for TLO to close...'
 $deadline = (Get-Date).AddSeconds($ShutdownTimeoutSeconds)
 while (Get-Process -Id $WaitForPid -ErrorAction SilentlyContinue) {
     if ((Get-Date) -gt $deadline) { throw 'TLO did not exit; leaving installed version unchanged.' }
@@ -78,6 +194,7 @@ while (Get-Process -Id $WaitForPid -ErrorAction SilentlyContinue) {
 }
 # A different TLO GUI, CLI, or helper process may still have files locked.
 # Enumerate actual executable paths to avoid matching unrelated portable TLOs.
+$progressState.Status = 'Waiting for all other installed TLO processes to close...'
 while ($true) {
     $otherTlo = @(Get-CimInstance -ClassName Win32_Process | Where-Object {
         $_.ExecutablePath -and $_.ExecutablePath.StartsWith(
@@ -89,6 +206,7 @@ while ($true) {
     }
     Start-Sleep -Seconds 2
 }
+$progressState.Status = 'Performing the final installer integrity check...'
 # Prevent writes and replacement during final verification and installer use.
 $msiHandle = [IO.File]::Open($msi, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
 try {
@@ -98,7 +216,8 @@ if ((Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -ine $ExpectedSha256
 $log = Join-Path ([IO.Path]::GetTempPath()) ('TLO-MSI-Update-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 $quoted = '"' + $msi + '"'
 $msiArgs = @('/i', $quoted, '/qn', '/norestart', '/L*v', ('"' + $log + '"'))
-$result = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'msiexec.exe') -ArgumentList $msiArgs -Wait -PassThru
+$progressState.Status = 'Installing the update. Please keep TLO closed...'
+$result = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'msiexec.exe') -ArgumentList $msiArgs -WindowStyle Hidden -Wait -PassThru
 } finally { $msiHandle.Dispose() }
 if ($result.ExitCode -notin @(0,3010)) {
     $sourceHint = switch ($result.ExitCode) {
@@ -109,10 +228,32 @@ if ($result.ExitCode -notin @(0,3010)) {
     }
     throw "MSI upgrade failed (Windows Installer code $($result.ExitCode)); $sourceHint New MSI: $msi. Log: $log. The downloaded MSI was not removed."
 }
-if ($RestartExe -and $result.ExitCode -eq 0) {
-    if ($RestartExe.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $RestartExe -PathType Leaf)) {
-        Start-Process -FilePath $RestartExe
+$installationSucceeded = $true
+if ($result.ExitCode -eq 3010) {
+    Stop-TloUpdateProgress
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][System.Windows.Forms.MessageBox]::Show(
+        'The TLO update was installed. Restart Windows before using the updated application.',
+        'Traders Little Organizer Update',
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Information)
+} elseif ($RestartExe) {
+    $progressState.Status = 'Update installed. Starting TLO...'
+    if (-not ($RestartExe.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and
+            (Test-Path -LiteralPath $RestartExe -PathType Leaf))) {
+        throw 'Update installed, but the TLO restart executable is missing or outside the installation root. Start TLO from the Start menu.'
     }
+    try {
+        $restarted = Start-Process -FilePath $RestartExe -PassThru
+    } catch {
+        throw "Update installed, but TLO could not restart. Start TLO from the Start menu. $($_.Exception.Message)"
+    }
+    # Give the GUI a bounded chance to initialize. Some packaged loaders do
+    # not expose a message loop; this wait is advisory, not an install gate.
+    try { [void]$restarted.WaitForInputIdle(15000) } catch { }
+    Stop-TloUpdateProgress
+} else {
+    Stop-TloUpdateProgress
 }
 # Deliberately do not delete the MSI immediately after handoff; it is useful
 # for diagnostics, recovery, and MSI source repair if the cache is unavailable.

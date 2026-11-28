@@ -79,9 +79,10 @@ def test_show_number_disambiguates_same_date_even_when_venue_missing():
 
 
 def test_explicit_regionless_known_venue_and_city_are_not_dropped(tmp_path):
-    venue = tmp_path / 'venues.txt'
-    venue.write_text('Shepherds Bush Empire\n', encoding='utf8')
-    config = SimpleNamespace(venue_reference_db_file=str(venue))
+    venue = tmp_path / 'venues.sqlite'
+    from tests.venue_fixture import write_venue_catalog
+    write_venue_catalog(tmp_path, "Shepherds Bush Empire\n")
+    config = SimpleNamespace(venue_sqlite_db_file=str(venue))
     record = SimpleNamespace(artist='Wilco', date='2005-06-20',
         main_dir_name='Wilco 2005-06-20 Shepherds Bush Empire, London',
         venue='', city='London', region='', country='', location='', album_name='')

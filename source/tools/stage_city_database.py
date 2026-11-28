@@ -31,6 +31,17 @@ def validate(path: Path) -> None:
                 db.execute(query + ' LIMIT 1').fetchone()
             if not db.execute('SELECT 1 FROM cities LIMIT 1').fetchone():
                 raise ValueError('cities.sqlite has no cities')
+            from tools.remediate_reference_masters import equivalent_city_groups, one_edit_city_pairs
+            duplicates = list(equivalent_city_groups(db))
+            if duplicates:
+                raise ValueError(f'cities.sqlite has {len(duplicates)} equivalent-region duplicate group(s); run tools/remediate_reference_masters.py.')
+            dead = db.execute('SELECT city_norm,region_norm FROM fuzzy_review_guards WHERE region_norm NOT IN (SELECT DISTINCT region_norm FROM region_names)').fetchall()
+            if dead:
+                raise ValueError(f'cities.sqlite has dead fuzzy review guards: {dead[:5]}')
+            # Genuine towns can differ by one letter. Report rather than merge or reject.
+            pairs = one_edit_city_pairs(db)
+            if pairs:
+                print(f'City master: {len(pairs)} same-region one-edit candidate pairs for manual review (not automatically merged).')
     except sqlite3.Error as exc:
         raise ValueError(f'Invalid cities.sqlite schema: {path}') from exc
 

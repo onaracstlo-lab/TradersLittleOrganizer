@@ -1,4 +1,5 @@
 """Build 460 regressions for Artist + place + Date + technical-suffix folders."""
+from tests.venue_fixture import write_venue_catalog
 from tests import _release_artifacts as RA
 
 from pathlib import Path
@@ -36,7 +37,7 @@ def _config(tmp_path: Path, *, etree=False):
         setlistfm_lookup=False,
         thorough_setlist_matching=False,
         tlo_dbs_dir=str(tmp_path),
-        venue_reference_db_file=str(tmp_path / "venues.txt"),
+        venue_sqlite_db_file=str(tmp_path / "venues.sqlite"),
         debug=False,
     )
 
@@ -103,7 +104,7 @@ def test_build460_full_case_retains_single_word_place_only_as_last_resort(tmp_pa
 
 
 def test_build460_exact_venues_file_match_is_used_as_venue(tmp_path: Path):
-    (tmp_path / "venues.txt").write_text("Lone Star Cafe\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Lone Star Cafe\n")
     show_dir = tmp_path / "RTF Lone Star Cafe 7 March 76 flac16"
     show_dir.mkdir()
 

@@ -38,7 +38,7 @@ except Exception:  # pragma: no cover - optional fallback imports vary by mutage
 from inventory_parser_lib import Config
 from tlo_path_inputs import strip_optional_quotes, normalize_platform_input_path, resolve_tlo_home as resolve_tlo_home_common
 from tlo_options import defensive_corruption_policy_values, validate_compliant_rename_exclusivity, validate_corruption_policy, validate_setlistfm_upgrade_environment
-from logging_lib import ARTIST_SQLITE_DB_FILENAME, TLO_DBS_DIRNAME, VENUE_REFERENCE_DB_FILENAME, setup_logging
+from logging_lib import ARTIST_SQLITE_DB_FILENAME, TLO_DBS_DIRNAME, VENUE_SQLITE_DB_FILENAME, setup_logging
 from tlo_artist_db import load_artist_matcher
 from tlo_audio_tags import collect_group_flac_tag_info
 from tlo_db_validation import validate_required_databases
@@ -565,7 +565,7 @@ def build_tagger_config(
     config.standalone_tagger_corruption_enabled = True
     config.tlo_dbs_dir = os.path.join(config.TLOHome, TLO_DBS_DIRNAME)
     config.artist_sqlite_db_file = os.path.join(config.tlo_dbs_dir, ARTIST_SQLITE_DB_FILENAME)
-    config.venue_reference_db_file = os.path.join(config.tlo_dbs_dir, VENUE_REFERENCE_DB_FILENAME)
+    config.venue_sqlite_db_file = os.path.join(config.tlo_dbs_dir, VENUE_SQLITE_DB_FILENAME)
     return config
 
 
@@ -3477,10 +3477,9 @@ def prepare_inventory_tagging_target(
             raise
         except Exception as exc:
             raise TaggerError(f"Tag Copy failed: {exc}") from exc
-        return (
-            _rewrite_group_paths(group, source_root, destination_root, mutate=False),
-            _rewrite_record_paths(record, source_root, destination_root, mutate=False),
-        )
+        copied_group = _rewrite_group_paths(group, source_root, destination_root, mutate=False)
+        copied_group["_tag_copy_endpoints"] = (source_root, destination_root)
+        return copied_group, _rewrite_record_paths(record, source_root, destination_root, mutate=False)
 
     if use_compliant_name:
         parent_dir = os.path.dirname(source_root)
@@ -5541,6 +5540,9 @@ def tag_group_with_record(
         stats["show_removed"] = _apply_confirmed_tag_write_failures(
             config, group, record, tag_write_corrupt, tag_write_unverifiable, emit=emit
         )
+    endpoints = group.get("_tag_copy_endpoints")
+    if endpoints and not (stats["skipped"] or stats["errors"] or stats.get("show_removed") or is_cancel_requested()):
+        _emit(emit, f"TAG_COPY_COMPLETE: {endpoints[0]} -> {endpoints[1]}")
     return stats
 
 

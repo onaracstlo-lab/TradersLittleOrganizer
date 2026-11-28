@@ -21,6 +21,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
+import sqlite3
 import uuid
 from contextlib import closing
 from datetime import datetime
@@ -88,12 +90,28 @@ def _signature(path):
         return None
 
 
+_PLACEHOLDERS = {"unknown", "none", "n/a", "0", "00000000", "not specified",
+                 "00000000-0000-0000-0000-000000000000", "00000000000000000000000000000000"}
+
+
+def _hardware_value(value):
+    text = str(value if value is not None else "").strip().strip("{}").strip()
+    return "" if text.casefold() in _PLACEHOLDERS else text
+
+
 def _minimal_hardware(data):
     """Keep only useful identification evidence and the present label/mount."""
     keys = ("disk_serial", "disk_unique_id", "partition_guid", "partition_offset",
             "partition_start_sector", "partition_size", "filesystem_uuid",
             "filesystem_serial", "label", "mount", "kind")
     result = {k: v for k, v in data.items() if k in keys and v not in (None, "")}
+    for key in tuple(result):
+        if key not in ("label", "mount", "kind"):
+            value = _hardware_value(result[key])
+            if value:
+                result[key] = value
+            else:
+                result.pop(key)
     # A GUID is the preferred partition ID. Offset/start and size are the
     # fallback only when the operating system cannot provide a GUID.
     if result.get("partition_guid"):
@@ -105,8 +123,11 @@ def _minimal_hardware(data):
 def _minimal_entry(item):
     entry = copy.deepcopy(item)
     entry["hardware"] = _minimal_hardware(entry.get("hardware", {}))
+    unique = {}
     for location in entry.get("previous_locations", []):
         location["hardware"] = _minimal_hardware(location.get("hardware", {}))
+        unique.setdefault((_path_key(location["path"]), json.dumps({k:v for k,v in location["hardware"].items() if k not in ("label", "mount")}, sort_keys=True)), location)
+    entry["previous_locations"] = list(unique.values())
     return entry
 
 
@@ -125,14 +146,28 @@ def _decode(line, prefix):
     return value
 
 
-def _identity_record(line, prefix):
-    value = _decode(line, prefix)
-    ident, item = value.get("root_id"), value.get("entry")
+def _validated_entry(ident, item):
     if not isinstance(item, dict) or _uuid(ident) != ident:
         raise StorageIdentityError("Invalid inventory identity in TLO log.")
     if not all(isinstance(item.get(k), str) and item[k] for k in ("name", "path", "prefix", "volume_id", "collection_id")):
         raise StorageIdentityError("Incomplete inventory identity in TLO log.")
-    return ident, _minimal_entry(item)
+    if any(k in item and not isinstance(item[k], str) for k in ("generation", "last_seen", "created")):
+        raise StorageIdentityError("Invalid inventory metadata.")
+    if not isinstance(item.get("hardware", {}), dict) or not isinstance(item.get("previous_locations", []), list):
+        raise StorageIdentityError("Invalid inventory hardware or location history.")
+    for location in item.get("previous_locations", []):
+        if not isinstance(location, dict) or not isinstance(location.get("path"), str) or not isinstance(location.get("hardware", {}), dict):
+            raise StorageIdentityError("Invalid previous inventory location.")
+    relative = item.get("partition_relative")
+    if relative is not None and (not isinstance(relative, str) or posixpath.isabs(relative) or ".." in relative.split("/")):
+        raise StorageIdentityError("Invalid partition-relative inventory path.")
+    return _minimal_entry(item)
+
+
+def _identity_record(line, prefix):
+    value = _decode(line, prefix)
+    ident, item = value.get("root_id"), value.get("entry")
+    return ident, _validated_entry(ident, item)
 
 
 @lru_cache(maxsize=16)
@@ -188,7 +223,13 @@ def _legacy_registry(home):
         raise StorageIdentityError("Legacy storage identity data cannot be read. Restore it from backup.") from exc
     if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("roots"), dict):
         raise StorageIdentityError("Unrecognized legacy storage identity data.")
-    return data["roots"]
+    validated = {}
+    for ident, item in data["roots"].items():
+        try:
+            validated[ident] = _validated_entry(ident, item)
+        except (StorageIdentityError, ValueError, TypeError, KeyError) as exc:
+            raise StorageIdentityError(f"Cannot migrate legacy {REGISTRY} entry {ident}: {exc}. Restore or repair the legacy file; nothing was migrated.") from exc
+    return validated
 
 
 def load_registry(home):
@@ -232,11 +273,46 @@ def _legacy_operation_records(home):
     from tlo_catalog_io import open_catalog_readonly
     # sqlite3.Connection.__exit__ completes a transaction but does not close
     # the handle. Explicit close is required on success and failure (Windows).
-    with closing(open_catalog_readonly(path)) as connection:
-        return [{"code": code, "source": source, "destination": destination,
-                 "identities": json.loads(ids)}
-                for code, source, destination, ids in connection.execute(
-                    "SELECT code, source, destination, identities FROM operations")]
+    try:
+        with closing(open_catalog_readonly(path)) as connection:
+            return [_validated_operation({"code": code, "source": source, "destination": destination,
+                        "identities": json.loads(ids)})
+                    for code, source, destination, ids in connection.execute(
+                        "SELECT code, source, destination, identities FROM operations")]
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, StorageIdentityError) as exc:
+        raise StorageIdentityError(f"Cannot migrate legacy {path}: {exc}. Restore or repair it; nothing was migrated.") from exc
+
+
+def _validated_operation(value):
+    if not isinstance(value, dict) or value.get("code") not in {"TAG_COPY", "TAG_COPY_DELETE_MOVE", "TAG_COPY_DELETE_COPY", "RENAME_COMPLIANTLY"}:
+        raise StorageIdentityError("Invalid storage operation code.")
+    if not all(isinstance(value.get(k), str) and value[k] for k in ("source", "destination")):
+        raise StorageIdentityError("Invalid storage operation path.")
+    ids = value.get("identities")
+    if not isinstance(ids, list) or len(ids) != 2 or any(
+        entry is not None and (not isinstance(entry, list) or len(entry) != 3 or not all(isinstance(x, str) and x for x in entry))
+        for entry in ids):
+        raise StorageIdentityError("Invalid storage operation evidence.")
+    for name in ("recorded_ns", "completed_ns"):
+        if name in value and (type(value[name]) is not int or value[name] <= 0):
+            raise StorageIdentityError("Invalid storage operation timestamp.")
+    return value
+
+
+def compact_identity_lines(lines):
+    """Keep latest identity snapshot per generation; leave operations untouched."""
+    latest = {}
+    for index, line in enumerate(lines):
+        if line.startswith((IDENTITY_PREFIX, ARCHIVED_PREFIX)):
+            prefix = IDENTITY_PREFIX if line.startswith(IDENTITY_PREFIX) else ARCHIVED_PREFIX
+            ident, item = _identity_record(line, prefix)
+            key = (prefix, ident, item.get("generation", ident))
+            seen = item.get("last_seen", "")
+            if key not in latest or seen >= latest[key][0]:
+                latest[key] = (seen,index)
+    keep = {pair[1] for pair in latest.values()}
+    return [line for index, line in enumerate(lines)
+            if not line.startswith((IDENTITY_PREFIX, ARCHIVED_PREFIX)) or index in keep]
 
 
 def _append_journal(home, records):
@@ -254,7 +330,8 @@ def _append_journal(home, records):
             lines = []
         if lines and not lines[-1].endswith("\n"):
             lines[-1] += "\n"
-        _atomic_rewrite_log(path, lines + records)
+        combined = lines + records
+        _atomic_rewrite_log(path, compact_identity_lines(combined))
     _journal_state.cache_clear()
     _cached_headers.cache_clear()
     _current_roots.cache_clear()
@@ -266,10 +343,14 @@ def save_registry(home, roots):
     current, _archived, migrated = _journal_state(path, _signature(path))
     lines = []
     for ident, item in roots.items():
-        entry = _minimal_entry(item)
-        if current.get(ident) != entry:
+        entry = _validated_entry(ident, item)
+        prior = current.get(ident)
+        if prior and {k: v for k, v in prior.items() if k != "last_seen"} == {k: v for k, v in entry.items() if k != "last_seen"} and prior.get("last_seen", "")[:10] == entry.get("last_seen", "")[:10]:
+            continue
+        if prior != entry:
             lines.append(_encode(IDENTITY_PREFIX, {"root_id": ident, "entry": entry}))
     if not migrated:
+        _legacy_registry(home)  # validate the original even when called directly
         lines.extend(_encode(OPERATION_PREFIX, record) for record in _legacy_operation_records(home))
         # The legacy originals remain untouched as recovery evidence, never as
         # active stores after this atomic commit.
@@ -339,8 +420,7 @@ def _run(args, *, binary=False):
 
 
 def _clean_fields(data):
-    return {k: str(v).strip().strip("{}") for k, v in data.items()
-            if v is not None and str(v).strip() and str(v).strip() not in ("0", "00000000-0000-0000-0000-000000000000")}
+    return {k: cleaned for k, v in data.items() if (cleaned := _hardware_value(v))}
 
 
 def _windows_info(path, wsl=False):
@@ -360,7 +440,7 @@ def _windows_info(path, wsl=False):
         except (AttributeError, OSError):
             pass
     if not ps:
-        return data
+        return _clean_fields(data)
     script = (
         "$ErrorActionPreference='Stop'; "
         f"$p=Get-Partition -DriveLetter '{letter}'; $d=Get-Disk -Number $p.DiskNumber; "
@@ -378,7 +458,7 @@ def _windows_info(path, wsl=False):
             data.update(fields)
     except (ValueError, TypeError):
         pass
-    return data
+    return _clean_fields(data)
 
 
 def _linux_info(path):
@@ -455,13 +535,14 @@ def _partition_relative(path, info):
 
 
 def _same_value(a, b, key):
-    left, right = str(a.get(key) or "").casefold(), str(b.get(key) or "").casefold()
-    return bool(left and left == right and left not in {"unknown", "none", "n/a", "0", "00000000", "not specified"})
+    left, right = _hardware_value(a.get(key)).casefold(), _hardware_value(b.get(key)).casefold()
+    return bool(left and left == right)
 
 
 def _conflict(a, b):
     # Missing hardware data isn't a contradiction. Never accept a known changed
     # partition/filesystem (e.g. a clone, reformat, or different partition).
+    a, b = _minimal_hardware(a), _minimal_hardware(b)
     if any(a.get(k) and b.get(k) and not _same_value(a, b, k) for k in (
         "disk_serial", "partition_guid", "filesystem_uuid", "filesystem_serial",
     )):
@@ -552,7 +633,7 @@ def _verified(item, root, info, marker_id, root_id):
         return marker_id == root_id
     return (not item.get("marker_required", False)
             and _strong_partition_match(item.get("hardware", {}), info)
-            and item.get("partition_relative") == _partition_relative(root, info))
+            and _path_key(os.path.join(info.get("mount") or root, item.get("partition_relative") or ".")) == _path_key(root))
 
 
 def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id="", separate=False, collection_id="", _info=None, suggested_name=""):
@@ -561,6 +642,8 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
     if not os.path.isdir(path):
         raise StorageIdentityError(f"Storage folder is not accessible: {path}")
     roots = load_registry(home)
+    if (register or replacement_id) and not _journal_state(_journal_path(home), _signature(_journal_path(home)))[2]:
+        _legacy_operation_records(home)  # validate both legacy inputs before touching markers
     info = _minimal_hardware(capture_storage(path) if _info is None else _info)
     mount = info.get("mount") or path
     marked_root, marker = _find_marker(path, mount)
@@ -616,18 +699,36 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
         ident = ""
         old = None
         if marker and separate and marker in roots and _path_key(roots[marker]["path"]) == _path_key(path) and not _conflict(roots[marker].get("hardware", {}), info):
-            raise StorageIdentityError("This is already the registered original folder. Choose the separate copy instead.")
+            raise StorageIdentityError("This is already the registered inventory root." if not collection_id else "This is already the registered original folder. Choose the separate copy instead.")
         if marker and separate and marked_root != path:
-            raise StorageIdentityError("Choose the copied inventory root itself.")
-        if not separate:
-            candidates = [(key, item) for key, item in roots.items()
-                          if not item.get("marker_required", False)
-                          and _strong_partition_match(item.get("hardware", {}), info)
-                          and item.get("partition_relative") == _partition_relative(root, info)]
-            if len(candidates) == 1:
-                ident, old = candidates[0]
-            elif len(candidates) > 1:
-                raise StorageIdentityError("More than one inventory matches this storage. Use Manage Storage Identities.")
+            raise StorageIdentityError("Choose an unregistered inventory root, not a subfolder." if not collection_id else "Choose the copied inventory root itself.")
+        if not marker:
+            candidates = []
+            for key, item in roots.items():
+                rel = item.get("partition_relative")
+                if item.get("marker_required", False) or rel is None or not _strong_partition_match(item.get("hardware", {}), info):
+                    continue
+                registered_root = os.path.normpath(os.path.join(mount, *rel.split("/")))
+                if _relative(registered_root, mount) is None:
+                    continue
+                if _relative(root, registered_root) is not None:
+                    candidates.append((key, item, registered_root))
+                elif _relative(registered_root, root) is not None:
+                    raise StorageIdentityError("This folder contains another registered inventory. Select that inventory root instead.")
+            if candidates:
+                if separate:
+                    raise StorageIdentityError("This folder is already registered or lies inside a registered inventory. Select an unregistered root.")
+                candidates.sort(key=lambda x: len(_path_key(x[2])), reverse=True)
+                if len(candidates) > 1 and _path_key(candidates[0][2]) == _path_key(candidates[1][2]):
+                    raise StorageIdentityError("More than one inventory matches this storage. Use Manage Storage Identities.")
+                ident, old, root = candidates[0]
+                prior = old["path"]
+                if _path_key(prior) != _path_key(root) and os.path.isdir(prior):
+                    prior_info = _minimal_hardware(capture_storage(prior))
+                    if _strong_partition_match(old.get("hardware", {}), prior_info) and _verified(old, prior, prior_info, "", ident) and not os.path.samefile(prior, root):
+                        raise StorageIdentityError("Multiple connected locations match this markerless inventory. Select a verified root.")
+                if register:
+                    marker_written = _create_marker(root, ident)
         if not ident:
             if not register:
                 return None
@@ -645,7 +746,7 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
         all_names = {item["name"].casefold() for item in roots.values()}
         legacy_rows = read_bootlist_rows(home) + read_group_log_volume_rows(home)
         legacy_names = {str(row.get("Volume", "")).casefold() for row in legacy_rows}
-        suggested = str(info.get("label") or suggested_name or os.path.basename(root.rstrip(os.sep)) or "Storage").replace("[", "(").replace("]", ")")
+        suggested = str(suggested_name or info.get("label") or os.path.basename(root.rstrip(os.sep)) or "Storage").replace("[", "(").replace("]", ")")
         prefix = storage_path_without_drive(root) or "/"
         if legacy_name is not None:
             name = str(legacy_name).strip()
@@ -661,7 +762,7 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
                 name += " ~" + ident[:8]
         old = {"name": name, "prefix": prefix, "collection_id": collection_id or ident,
                "created": _now(), "previous_locations": []}
-    if old.get("path") and old["path"] != root and not replacement_id:
+    if old.get("path") and _path_key(old["path"]) != _path_key(root) and not replacement_id:
         old.setdefault("previous_locations", []).append({"path": old["path"], "hardware": old.get("hardware", {})})
     old["marker_required"] = marker_written
     if replacement_id or not old.get("generation"):
@@ -776,7 +877,9 @@ def physical_path(item, actual_root, stored):
         return ""
     if ".." in str(stored).replace("\\", "/").split("/") or "\x00" in str(stored):
         return ""
-    relative = posixpath.relpath(value, prefix)
+    from tlo_bootlist_volume_policy import _strip_storage_root_for_compare
+    original = posixpath.normpath(_strip_storage_root_for_compare(stored))
+    relative = "/".join(original.strip("/").split("/")[len(prefix.strip("/").split("/")) if prefix.strip("/") else 0:]) or "."
     candidate = os.path.normpath(os.path.join(actual_root, *relative.split("/")))
     if _relative(os.path.realpath(candidate), os.path.realpath(actual_root)) is None:
         return ""
@@ -833,15 +936,18 @@ def operation_evidence_key(line):
 
 def folder_operation_identity_line(home, line):
     """Encode evidence adjacent to the operation in its existing tag log."""
-    key = folder_operation_key(line)
+    completed = line.startswith("TAG_COPY_COMPLETE: ")
+    key = folder_operation_key(line.replace("TAG_COPY_COMPLETE: ", "TAG_COPY: ", 1) if completed else line)
     if not key:
         return ""
     code, source, destination = key
     ids = folder_operation_roots(home, source, destination)
-    if not any(ids):
+    if not any(ids) and code != "TAG_COPY":
         return ""
-    return _encode(OPERATION_PREFIX, {"code": code, "source": source,
-                   "destination": destination, "identities": ids})
+    evidence = {"code": code, "source": source, "destination": destination, "identities": ids}
+    if code == "TAG_COPY":
+        evidence["completed_ns" if completed else "recorded_ns"] = time.time_ns()
+    return _encode(OPERATION_PREFIX, evidence)
 
 
 def record_folder_operation(home, line):
@@ -860,10 +966,9 @@ def _operation_evidence(home, extra_path=""):
     if extra_path:
         candidates.append(extra_path)
     def add(value):
+        value = _validated_operation(value)
         key = (value["code"], value["source"], value["destination"])
         ids = value["identities"]
-        if not isinstance(ids, list) or len(ids) != 2:
-            raise StorageIdentityError("Invalid storage operation evidence.")
         bucket = records.setdefault(key, [])
         if ids not in bucket:
             bucket.append(ids)

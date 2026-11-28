@@ -35,7 +35,11 @@ def _write_reverse_log(home: Path, name: str, line: str) -> Path:
     logs = home / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     path = logs / name
-    path.write_text(line + "\n", encoding="utf-8")
+    from tlo_storage_identities import folder_operation_identity_line
+    evidence = ""
+    if line.startswith("TAG_COPY:"):
+        evidence = folder_operation_identity_line(str(home), line) + folder_operation_identity_line(str(home), line.replace("TAG_COPY:", "TAG_COPY_COMPLETE:", 1))
+    path.write_text(line + "\n" + evidence, encoding="utf-8")
     return path
 
 
@@ -165,9 +169,9 @@ def test_build526_tag_copy_tag_byte_difference_before_log_completion_can_still_r
     _touch_tree(original)
     _touch_tree(copied)
     (copied / "01.flac").write_bytes(b"audio-with-different-tags")
-    log = _write_reverse_log(home, "tags2.txt", f"TAG_COPY: {original} -> {copied}")
-    prior = log.stat().st_mtime - 10
+    prior = __import__("time").time() - 10
     os.utime(copied / "01.flac", (prior, prior))
+    _write_reverse_log(home, "tags2.txt", f"TAG_COPY: {original} -> {copied}")
 
     result = RF.reverse_folder_operations(RF.prepare_reverse_plan(str(copied), tlo_home=str(home)))
 

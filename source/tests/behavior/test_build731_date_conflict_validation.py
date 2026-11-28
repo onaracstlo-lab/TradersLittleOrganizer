@@ -1,4 +1,5 @@
 """Date conflicts require independent online/local performance corroboration."""
+from tests.venue_fixture import write_venue_catalog
 from datetime import date
 from io import BytesIO
 from pathlib import Path
@@ -199,7 +200,7 @@ class LegacyVenueDateConflictTest(DateConflictTest):
         super().setUp()
         support = self.root / "TLO_DBs"
         support.mkdir()
-        (support / "venues.txt").write_text("Crossroads\n", encoding="utf-8")
+        write_venue_catalog(support, "Crossroads\n")
         self.config.tlo_dbs_dir = str(support)
 
     def test_explicit_conflicting_venue_is_not_expanded(self):

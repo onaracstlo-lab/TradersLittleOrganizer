@@ -30,7 +30,7 @@ def _extract(tmp_path: Path, folder: str, *, compliant=False, setlistfm=False, c
     config = SimpleNamespace(
         compliant=compliant, current_volume_label="", current_slam="",
         as_is_artist_name=False, compliant_artist_mode="master", etree_lookup=False,
-        setlistfm_lookup=setlistfm, venue_reference_db_file=str(db_dir / "venues.txt"),
+        setlistfm_lookup=setlistfm, venue_sqlite_db_file=str(db_dir / "venues.sqlite"),
         tlo_dbs_dir=str(db_dir), TLOHome=str(tmp_path), debug=False,
     )
     group = {

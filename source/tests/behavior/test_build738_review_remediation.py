@@ -113,7 +113,7 @@ def test_valid_venue_sqlite_does_not_require_legacy_text():
     from tlo_db_validation import validate_required_databases
     db = ROOT / "TLO_DBs"
     config = SimpleNamespace(tlo_dbs_dir=str(db), artist_sqlite_db_file=str(db / "artists.sqlite"),
-                             venue_reference_db_file=str(db / "not-present.txt"))
+                             venue_sqlite_db_file=str(db / "not-present.txt"))
     artist, venue = validate_required_databases(config)
     assert Path(artist).name == "artists.sqlite"
     assert Path(venue).name == "venues.sqlite"

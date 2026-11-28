@@ -110,26 +110,6 @@ def _read_caret_csv(path: Path) -> List[Dict[str, str]]:
             return []
 
 
-def _load_venues(tlo_dbs_dir: str) -> List[str]:
-    venues_path = Path(tlo_dbs_dir) / "venues.txt"
-    venues: List[str] = []
-    if not venues_path.exists():
-        return []
-    with venues_path.open("r", encoding="utf-8", errors="replace") as handle:
-        for raw in handle:
-            value = _clean_spaces(raw.lstrip("\ufeff"))
-            if value and not value.startswith("#") and not value.lower().startswith("sep="):
-                venues.append(safe_title(value))
-    seen = set()
-    out: List[str] = []
-    for venue in venues:
-        key = _norm_key(venue)
-        if len(key) >= 3 and key not in seen:
-            seen.add(key)
-            out.append(venue)
-    return sorted(out, key=lambda item: (-len(_norm_key(item)), item.casefold()))
-
-
 def _load_cities(tlo_dbs_dir: str) -> List[Dict[str, object]]:
     """Load the same conservative catalog used by the folder parser.
 
@@ -199,8 +179,6 @@ def _load_countries(tlo_dbs_dir: str) -> Dict[str, str]:
 class _SupportData:
     def __init__(self, tlo_dbs_dir: str):
         self.tlo_dbs_dir = str(tlo_dbs_dir or "")
-        self.venues = _load_venues(self.tlo_dbs_dir)
-        self.venue_terms = [(venue, _norm_key(venue)) for venue in self.venues if _norm_key(venue)]
         self.cities = _load_cities(self.tlo_dbs_dir)
         self.city_catalog = catalog_for_tlo(self.tlo_dbs_dir)
         self.regions = _load_regions(self.tlo_dbs_dir)
@@ -1204,7 +1182,8 @@ def _split_unlabeled_combined_venue_location_line(line: str, support: _SupportDa
         if not (city and (region or country)):
             continue
         if _parsed_location_city_is_only_region_or_country(city, support):
-            continue
+            if not (region and match_full_venue(venue_candidate, support.tlo_dbs_dir, city=city, state=region)):
+                continue
         return venue_candidate, city, region, country, raw or location_candidate, pattern_id or "LOCATION_COMBINED_VENUE_LOCATION", max(confidence, 88)
 
     return "", "", "", "", "", "", 0
@@ -1651,52 +1630,62 @@ def _extract_structured_unlabeled_header_block(lines: List[str], support: _Suppo
 
 
 def _best_venue_from_lines(lines: List[str], support: _SupportData) -> Tuple[str, str, int, int]:
+    """Use indexed SQLite evidence, retaining conservative header fragments.
+
+    A complete explicit venue is preferred. A strong catalog fragment in
+    early header text can corroborate metadata, but is not a complete venue
+    name and cannot authorize unrelated expansion during date conflicts.
+    """
     best: Tuple[str, str, int, int] = ("", "", 0, -1)
-    usable_lines = [
-        (idx, line, f" {_norm_key(line)} ")
-        for idx, line in enumerate(lines[:80])
-        if _is_usable_metadata_candidate_line(line)
-        and not _looks_like_comma_separated_performer_list(line, support)
-    ]
-    if not usable_lines:
+    matcher = get_matcher(support.tlo_dbs_dir)
+    if matcher is None:
         return best
-    for venue, key in support.venue_terms:
-        if len(key) < 3 or _is_unknown_venue(venue):
+    for idx, line in enumerate(lines[:80]):
+        if not _is_usable_metadata_candidate_line(line) or _looks_like_comma_separated_performer_list(line, support):
             continue
-        line_index = -1
-        raw_line = venue
-        for idx, line, line_norm in usable_lines:
-            if f" {key} " in line_norm:
-                if not _short_one_word_venue_match_allowed(venue, line):
-                    continue
-                line_index = idx
-                raw_line = line
-                break
-        if line_index < 0:
+        explicit = _explicit_metadata_match(line)
+        if explicit and explicit[0] != "venue":
             continue
-        score = 72 + min(20, len(key) // 4) - max(0, line_index) // 2
-        if line_index < 10:
-            score += 15
-        if score > best[2]:
-            best = (venue, raw_line, score, line_index)
-    if not best[0] and get_matcher(support.tlo_dbs_dir) is not None:
-        # SQLite recognition is deliberately a fallback to the existing header
-        # interpretation. Require a complete, independently place-like line;
-        # do not scan track titles or match a venue substring in an artist name.
-        for idx, line, _ in usable_lines:
-            if len(lines) > 1:
-                if idx == 0 or not _looks_like_unlabeled_venue_line(line):
+        value = _sanitize_explicit_metadata_value(*explicit) if explicit else line
+        # An independently qualified venue/location header outranks a
+        # substring found in an artist line (e.g. Walter's in Robert Walter's
+        # 20th Congress). Do not assign venue geography from an opaque phrase.
+        if not explicit and "," in value:
+            venue, city, region, country, *_ = _split_unlabeled_combined_venue_location_line(value, support)
+            if venue and city and (region or country):
+                qualified = match_full_venue(venue, support.tlo_dbs_dir, city=city, state=region, corroborated=True)
+                if qualified is not None:
+                    score = 99 - idx // 2
+                    if score > best[2]:
+                        best = (safe_venue_display(venue, qualified), line, score, idx)
                     continue
-                nearby = lines[max(0, idx - 2):idx] + lines[idx + 1:idx + 3]
-                if not any(_looks_like_date_header_line(x) or _parse_location_from_text(x, support)[0] for x in nearby):
-                    continue
-            c = match_full_venue(line, support.tlo_dbs_dir)
-            if c is not None and _short_one_word_venue_match_allowed(c.venue, line):
+        candidate = match_full_venue(value, support.tlo_dbs_dir, explicit=bool(explicit))
+        if candidate is not None and _short_one_word_venue_match_allowed(candidate.venue, line):
+            if len(lines) == 1 or explicit or idx > 0:
                 score = 84 - idx // 2
                 if score > best[2]:
-                    best = (safe_venue_display(line, c), line, score, idx)
+                    best = (safe_venue_display(value, candidate), line, score, idx)
+        if idx >= 10 or not _looks_like_unlabeled_venue_line(line):
+            continue
+        # Restrict fragment recognition to strong, exact, non-ambiguous
+        # indexed spellings in the header. Never accept a compact-only hit.
+        for c in matcher.candidates(value, explicit=True):
+            if c.strength not in {"strong", "supported"} or c.ambiguous or c.reason == "legacy_compact":
+                continue
+            if _is_unknown_venue(c.venue) or not _short_one_word_venue_match_allowed(c.venue, line):
+                continue
+            raw = value[c.start:c.end]
+            # The opening artist line is not general venue-bearing text.
+            # A trailing compact geographic abbreviation (Crossroads KC)
+            # is the narrow legacy fragment case corroborated elsewhere.
+            if idx == 0 and c.start > 0 and not re.fullmatch(r"[A-Z]{2,3}", value[c.end:].strip()):
+                continue
+            if not match_full_venue(raw, support.tlo_dbs_dir):
+                continue
+            score = 72 + min(20, len(_norm_key(raw)) // 4) + 15 - idx // 2
+            if score > best[2]:
+                best = (safe_venue_display(raw,c), line, score, idx)
     return best
-
 
 
 def _confirmed_event_date_location_header(lines: List[str], support: _SupportData) -> Tuple[str, str, str, str, str, str]:
@@ -1798,7 +1787,7 @@ def extract_setlist_venue_location(setlist_file: str, tlo_dbs_dir: str) -> Setli
     """Extract venue/location from one selected setlist text file.
 
     This is intentionally local-only and intended for the non-compliant path.
-    It uses TLOHome/TLO_DBs support files: venues.txt plus optional cities.sqlite,
+    It uses TLOHome/TLO_DBs support files: venues.sqlite and cities.sqlite,
     states_regions.csv, and countries.csv.
     """
     if not setlist_file:

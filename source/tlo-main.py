@@ -2024,7 +2024,7 @@ class App:
                 "An operation is still running. Finish it before installing the downloaded MSI.", parent=self.root)
             return True
         if not messagebox.askyesno(_dialog_title("TLO MSI update"),
-            result.message + "\n\nInstall now? TLO will close; other TLO windows must also close.",
+            result.message + "\n\nInstall now? TLO will close. Please close any other TLO windows.\nFor an MSI-installed copy, an update progress window will remain visible while TLO installs and restarts.",
             default=messagebox.NO, parent=self.root):
             return True
         try:

@@ -1,4 +1,5 @@
 """Build 382 regressions for structured unlabeled setlist artist evidence."""
+from tests.venue_fixture import write_venue_catalog
 
 
 from types import SimpleNamespace
@@ -30,7 +31,7 @@ def _matcher():
 
 
 def _write_kinky_setlist(tmp_path):
-    (tmp_path / "venues.txt").write_text("Lone Star Cafe\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Lone Star Cafe\n")
     setlist = tmp_path / "Kinky Friedman Lone Star Cafe.txt"
     setlist.write_text(
         "Kinky Friedman\n"
@@ -125,7 +126,7 @@ def test_build382_structured_artist_does_not_override_slam(tmp_path):
 def test_build382_unmatched_structured_header_cannot_override_path_artist(tmp_path):
     import tlo_phase23_v2 as phase
 
-    (tmp_path / "venues.txt").write_text("Some Venue\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Some Venue\n")
     setlist = tmp_path / "unknown.txt"
     setlist.write_text(
         "Unknown Header Name\n"

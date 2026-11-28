@@ -1,3 +1,4 @@
+from tests.venue_fixture import write_venue_catalog
 from pathlib import Path
 """Build 606: organizational path buckets and missing-venue setlist headers."""
 
@@ -146,7 +147,7 @@ def test_build606_nearby_short_artist_is_valid_without_stronger_dir(tmp_path):
 def test_build606_missing_venue_marker_is_never_promoted(tmp_path):
     from tlo_setlist_metadata_lookup import extract_setlist_venue_location
 
-    (tmp_path / "venues.txt").write_text("Unknown Venue\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Unknown Venue\n")
     setlist = _actual_setlist(tmp_path / "info.txt")
     result = extract_setlist_venue_location(str(setlist), str(tmp_path))
     assert result.venue == ""

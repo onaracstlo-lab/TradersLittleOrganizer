@@ -2686,31 +2686,13 @@ def _match_artist_place_date_technical_suffix(
 
 
 def _known_venue_exact(config, value: str) -> str:
-    """Recognize an exact venue; retain legacy venues.txt fallback."""
+    """Recognize an exact venue in the SQLite catalog."""
     hint = compact_ws(value)
     if not hint:
         return ""
-    candidate = match_full_venue(hint, getattr(config, "tlo_dbs_dir", ""))
+    candidate = match_full_venue(hint, getattr(config, "tlo_dbs_dir", "") or os.path.dirname(getattr(config, "venue_sqlite_db_file", "")))
     if candidate is not None:
         return safe_venue_display(hint, candidate)
-    venue_path = compact_ws(getattr(config, "venue_reference_db_file", "") or "")
-    if not venue_path:
-        db_dir = compact_ws(getattr(config, "tlo_dbs_dir", "") or "")
-        if db_dir:
-            venue_path = os.path.join(db_dir, "venues.txt")
-    if not venue_path or not os.path.isfile(venue_path):
-        return ""
-    target = normalized_compare_value(hint)
-    try:
-        with open(venue_path, "r", encoding="utf-8", errors="replace") as handle:
-            for raw in handle:
-                candidate = compact_ws(raw.lstrip("\ufeff"))
-                if not candidate or candidate.startswith("#") or candidate.lower().startswith("sep="):
-                    continue
-                if normalized_compare_value(candidate) == target:
-                    return candidate
-    except OSError:
-        return ""
     return ""
 
 
@@ -2718,7 +2700,7 @@ def _pre_date_place_hint_kind(config, place_hint: str) -> Tuple[str, Dict[str, s
     """Classify a guarded pre-date place hint without broad place guessing.
 
     Strong state/country anchored text uses the existing String2 parser.  An
-    exact venues.txt entry is a venue.  Otherwise only a single plain word may
+    exact venues.sqlite entry is a venue.  Otherwise only a single plain word may
     survive as a low-confidence display hint; multi-word unknown text is left
     unused so album/title phrases are not turned into locations.
     """
@@ -2841,7 +2823,7 @@ def _known_venue_with_trailing_city(config, place: str) -> Tuple[str, str]:
     """Split a regionless ``Venue City`` only with an exact known venue.
 
     A trailing capitalized city alone is not sufficient to guess where a
-    multi-word venue ends.  The venues.txt match supplies the missing
+    multi-word venue ends.  The venues.sqlite match supplies the missing
     boundary; it does not supply an unmentioned state/country.
     """
     text = compact_ws(place).strip(" ,")
@@ -2998,7 +2980,7 @@ def _match_comma_artist_city_date(
     """Recognize a uniquely DB-backed ``Artist, City Date`` show folder.
 
     The comma supplies the artist/city boundary.  A single ordinary city word
-    need not be present in venues.txt or cities.sqlite; multiword cities must be
+    need not be present in venues.sqlite or cities.sqlite; multiword cities must be
     in the city reference.  The date token must be at the end of the folder,
     but its numeric *interpretation* is deferred to normal setlist and online
     corroboration.  No venue, state, or country is guessed.
@@ -5153,7 +5135,7 @@ def _resolve_tag_date_conflict(config, record, group, dates, date_matches, evide
             tail_key = _conflict_place_key(tail)
             if tail_key:
                 folder_tails.add(tail_key)
-    # The legacy text catalog may recognize only a fragment of an unlabeled
+    # The venue catalog may recognize only a fragment of an unlabeled
     # header (e.g. Crossroads in Black Keys Crossroads KC). It must not veto
     # the complete name independently present in both the folder and header.
     # Explicit/structured venue fields and other independent venue evidence

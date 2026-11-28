@@ -1,4 +1,5 @@
 """Build 395 setlist venue/location regressions migrated from the legacy suite."""
+from tests.venue_fixture import write_venue_catalog
 
 import pytest
 import tlo_phase23_v2 as P
@@ -10,7 +11,7 @@ pytestmark = pytest.mark.behavior
 def _support_files(tmp_path):
     dbs = tmp_path / "TLO_DBs"
     dbs.mkdir()
-    (dbs / "venues.txt").write_text("Van\nLone Star Cafe\n", encoding="utf-8")
+    write_venue_catalog(dbs, "Van\nLone Star Cafe\n")
     (dbs / "states_regions.csv").write_text("abbrev^name^country\nMB^Manitoba^Canada\n", encoding="utf-8")
     (dbs / "countries.csv").write_text("country^canonical\nCanada^Canada\n", encoding="utf-8")
     from tests._city_fixture import city_db

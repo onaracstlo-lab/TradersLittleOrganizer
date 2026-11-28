@@ -1,3 +1,4 @@
+from tests.venue_fixture import write_venue_catalog
 import pytest
 
 pytestmark = pytest.mark.behavior
@@ -7,7 +8,7 @@ import tlo_setlist_metadata_lookup as M
 
 
 def _minimal_support(tmp_path: Path) -> M._SupportData:
-    (tmp_path / "venues.txt").write_text("The Catalyst\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "The Catalyst\n")
     return M._SupportData(str(tmp_path))
 
 

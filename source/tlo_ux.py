@@ -418,7 +418,7 @@ class _PreviewLogSink:
 
 
 def _preview_config_for_root(config, root: str, complete_path_file: str, result: PreviewResult):
-    from logging_lib import ARTIST_SQLITE_DB_FILENAME, TLO_DBS_DIRNAME, VENUE_REFERENCE_DB_FILENAME
+    from logging_lib import ARTIST_SQLITE_DB_FILENAME, TLO_DBS_DIRNAME, VENUE_SQLITE_DB_FILENAME
 
     preview_config = copy.copy(config)
     preview_config.current_search_path = os.path.normpath(root)
@@ -440,9 +440,9 @@ def _preview_config_for_root(config, root: str, complete_path_file: str, result:
         preview_config.artist_sqlite_db_file = os.path.join(
             preview_config.TLOHome, TLO_DBS_DIRNAME, ARTIST_SQLITE_DB_FILENAME
         )
-    if not str(getattr(preview_config, "venue_reference_db_file", "") or "").strip():
-        preview_config.venue_reference_db_file = os.path.join(
-            preview_config.TLOHome, TLO_DBS_DIRNAME, VENUE_REFERENCE_DB_FILENAME
+    if not str(getattr(preview_config, "venue_sqlite_db_file", "") or "").strip():
+        preview_config.venue_sqlite_db_file = os.path.join(
+            preview_config.TLOHome, TLO_DBS_DIRNAME, VENUE_SQLITE_DB_FILENAME
         )
     return preview_config
 

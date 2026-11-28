@@ -1,0 +1,187 @@
+..............................................s......................... [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+.......................................s................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+...........s............................................................ [ 28%]
+..................................F..................................... [ 30%]
+..............................................................ss........ [ 32%]
+..s..........s.......................................................... [ 34%]
+........ssssssss........................................................ [ 36%]
+..........ssss...............s.....................F...............ss.s. [ 38%]
+.......s................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+.......................................................ssss..ss......... [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................s............................................... [ 58%]
+....s................................................................... [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+................................................................ [ 69%]
+...s..................ss................................................ [ 71%]
+.........................................................ss............. [ 73%]
+........................................................................ [ 75%]
+...............sss...................................................... [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+....................................................s................... [ 90%]
+....................................................................F... [ 92%]
+...................................F.................................... [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+......................                                                   [100%]
+=================================== FAILURES ===================================
+_ test_build548_faq_describes_current_behavior_and_default_destructive_corruption_action _
+
+    def test_build548_faq_describes_current_behavior_and_default_destructive_corruption_action():
+        faq = (ROOT / "TLO-FAQ.txt").read_text(encoding="utf-8")
+        assert "Q: Does TLO inventory absolutely every music file?\nA: No." in faq
+        assert "the default corruption policies are Keep and report for files and Never for folders" in faq
+        assert "A user must explicitly select deletion" in faq
+        assert "Keep and report" in faq
+        assert "SHA-256" in faq
+        assert "Q: What does Close do in Redundancy Groups?" in faq
+        assert "Q: What support email is shown in Help > About?" in faq
+>       assert not re.search(r"\bBuild\s+\d+\b", faq)
+E       AssertionError: assert not <re.Match object; span=(48371, 48380), match='Build 747'>
+E        +  where <re.Match object; span=(48371, 48380), match='Build 747'> = <function search at 0x7f30feda9bc0>('\\bBuild\\s+\\d+\\b', 'Venue catalog: Recognize complete, context-supported venue names using read-only venues.sqlite; preserve historical n... warn to re-inventory after moves; align home options, safe confirmation defaults, auxiliary search and CLI preview.\n')
+E        +    where <function search at 0x7f30feda9bc0> = re.search
+
+tests/behavior/test_build548_documentation_spec_cleanup.py:90: AssertionError
+___________ test_version_neutral_faq_does_not_break_legacy_contract ____________
+
+    def test_version_neutral_faq_does_not_break_legacy_contract():
+        faq = (ROOT / 'TLO-FAQ.txt').read_text(encoding='utf8')
+        assert 'GitHub native build-process note:' in faq
+        assert 'The separately versioned TLO GitHub Build Process acquires' in faq
+        assert 'TLO GitHub Build Process v122' not in faq
+>       assert not re.search(r'\bBuild\s+\d+\b', faq)
+E       AssertionError: assert not <re.Match object; span=(48371, 48380), match='Build 747'>
+E        +  where <re.Match object; span=(48371, 48380), match='Build 747'> = <function search at 0x7f30feda9bc0>('\\bBuild\\s+\\d+\\b', 'Venue catalog: Recognize complete, context-supported venue names using read-only venues.sqlite; preserve historical n... warn to re-inventory after moves; align home options, safe confirmation defaults, auxiliary search and CLI preview.\n')
+E        +    where <function search at 0x7f30feda9bc0> = re.search
+
+tests/behavior/test_build602_ci_test_isolation.py:32: AssertionError
+____ test_release_source_has_one_current_report_set_without_stale_versions _____
+
+    def test_release_source_has_one_current_report_set_without_stale_versions():
+        for prefix in ("CHANGES", "BUILD_VERIFICATION", "REGRESSION_RESULTS",
+                       "SOURCE_BUNDLE_README", "SHA256SUMS"):
+            candidates = sorted(ROOT.glob(prefix + "_v[0-9]*.txt"))
+>           assert [p.name for p in candidates] == [f"{prefix}_{V.VERSION}.txt"]
+E           AssertionError: assert [] == ['SHA256SUMS_v747.txt']
+E             
+E             Right contains one more item: 'SHA256SUMS_v747.txt'
+E             Use -v to get more diff
+
+tests/contracts/test_build663_release_preflight.py:37: AssertionError
+_____________ test_current_requirements_catalog_locators_and_text ______________
+
+    def test_current_requirements_catalog_locators_and_text():
+        with zipfile.ZipFile(ROOT / f"TLO_Inventory_Requirements_Working_v{BUNDLE_BUILD}.docx") as archive:
+            body = ET.fromstring(archive.read("word/document.xml")).find("w:body", NS)
+        paragraphs = body.findall("w:p", NS)
+        tables = body.findall("w:tbl", NS)
+        with (ROOT / f"TLO_Requirements_Catalog_v{BUNDLE_BUILD}.csv").open(
+            encoding="utf-8-sig", newline=""
+        ) as catalog:
+            rows = list(csv.DictReader(catalog))
+        assert len({row["Requirement_ID"] for row in rows}) == len(rows)
+        counts = {"paragraph": 0, "table": 0}
+        for row in rows:
+            locator = row["Source_Locator"]
+            match = re.fullmatch(r"paragraph (\d+)", locator)
+            if match:
+                index = int(match[1])
+                expected = _paragraph_text(paragraphs[index])
+                counts["paragraph"] += 1
+            else:
+                match = re.fullmatch(r"table (\d+), row (\d+)", locator)
+                if not match:
+                    continue  # supplemental requirements retain separate provenance
+                table, number = map(int, match.groups())
+                cells = tables[table - 1].findall("w:tr", NS)[number - 1].findall("w:tc", NS)
+                # Match Word's merged-cell expansion when a cell spans columns.
+                values = []
+                for cell in cells:
+                    value = " ".join(_paragraph_text(p) for p in cell.findall("w:p", NS))
+                    span = cell.find("w:tcPr/w:gridSpan", NS)
+                    values.extend([value] * (int(span.attrib[f"{{{NS['w']}}}val"]) if span is not None else 1))
+                expected = " | ".join(values)
+                counts["table"] += 1
+>           assert _norm(expected) == _norm(row["Requirement_Text"]), (row["Requirement_ID"], locator)
+E           AssertionError: ('TLO-14-0094', 'paragraph 747')
+E           assert 'REQ-COPY-004...copy failure.' == 'REQ-COPY-003...foreign data.'
+E             
+E             - REQ-COPY-003 Copy data must be written to a TLO-owned temporary sibling, verified, and only then published under the final folder name. The ownership marker remains through publish until completion state is persisted. If TLO is interrupted after publish but before completion state is finalized, the next pass must recognize the owned verified tree without deleting foreign data.
+E             + REQ-COPY-004 Copy Requests must provide Cancel Copy while a copy pass is active. Cancellation is checked between files, cleans only the current TLO-owned pending transaction, preserves previous...
+E             
+E             ...Full output truncated, use '-vv' to show
+
+tests/contracts/test_build734_documentation.py:62: AssertionError
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+tests/behavior/test_build509_review_remediation.py::test_build509_zip_rejects_duplicate_ads_and_windows_device_names
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'a.txt'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/behavior/test_build407_artist_and_research_gui.py:102: Tk display unavailable: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build501_review_remediation.py:83: Tk display is unavailable: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build533_cleanup_batch_label_safety.py:60: native cmd.exe confirmation requires Windows
+SKIPPED [1] tests/behavior/test_build559_cleanup_windows_label_guard.py:94: cmd.exe and actual-volume verification require native Windows
+SKIPPED [1] tests/behavior/test_build559_cleanup_windows_label_guard.py:131: native Windows required
+SKIPPED [1] tests/behavior/test_build560_recycle_fail_closed.py:181: requires native Windows with real Recycle Bin
+SKIPPED [1] tests/behavior/test_build561_trusted_windows_powershell.py:73: Requires native Windows host
+SKIPPED [4] tests/behavior/test_build585_corruption_ffp.py:48: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:54: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:66: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:75: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:89: FLAC test-fixture encoder unavailable
+SKIPPED [2] tests/behavior/test_build595_review_vertical_scroll.py:32: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build595_review_vertical_scroll.py:81: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build595_review_vertical_scroll.py:102: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build598_live_window_icons.py:87: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build603_preferences.py:111: Tk display required
+SKIPPED [1] tests/behavior/test_build603_preferences.py:169: Tk display required
+SKIPPED [1] tests/behavior/test_build603_preferences.py:202: Tk display required
+SKIPPED [1] tests/behavior/test_build604_preferences_validation.py:112: Tk display required
+SKIPPED [4] tests/behavior/test_build638_preferences_editor.py:15: Tk display required
+SKIPPED [2] tests/behavior/test_build639_windows_path_drops.py:89: Tk display required
+SKIPPED [1] tests/behavior/test_build686_review_integrity.py:120: Tk display is required
+SKIPPED [1] tests/behavior/test_build696_windows_stage_recovery.py:60: native Win32 PID behavior
+SKIPPED [1] tests/behavior/test_build732_aux_search_album.py:159: Tk display required
+SKIPPED [1] tests/behavior/test_build735_powershell_home.py:50: Native Windows PowerShell acceptance
+SKIPPED [1] tests/behavior/test_build735_powershell_home.py:76: Native Windows PowerShell acceptance
+SKIPPED [1] tests/behavior/test_build747_msi_update_progress.py:78: Windows PowerShell syntax acceptance
+SKIPPED [1] tests/behavior/test_build747_msi_update_progress.py:92: Windows Forms smoke acceptance
+SKIPPED [1] tests/behavior/test_gui_behavior.py:43: A graphical display is required for Tkinter GUI behavior tests
+SKIPPED [1] tests/behavior/test_gui_behavior.py:72: A graphical display is required for Tkinter GUI behavior tests
+SKIPPED [1] tests/behavior/test_gui_behavior.py:88: A graphical display is required for Tkinter GUI behavior tests
+SKIPPED [1] tests/behavior/test_research_behavior.py:200: Tk display unavailable: no display name and no $DISPLAY environment variable
+FAILED tests/behavior/test_build548_documentation_spec_cleanup.py::test_build548_faq_describes_current_behavior_and_default_destructive_corruption_action
+FAILED tests/behavior/test_build602_ci_test_isolation.py::test_version_neutral_faq_does_not_break_legacy_contract
+FAILED tests/contracts/test_build663_release_preflight.py::test_release_source_has_one_current_report_set_without_stale_versions
+FAILED tests/contracts/test_build734_documentation.py::test_current_requirements_catalog_locators_and_text
+4 failed, 3281 passed, 41 skipped, 1 deselected, 2 warnings, 8 subtests passed in 116.16s (0:01:56)

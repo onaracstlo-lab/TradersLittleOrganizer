@@ -89,7 +89,8 @@ def launch_verified_msi_upgrade(msi_file, trusted_expected_sha256, *,
     if restart:
         args += ["-RestartExe", str(current_exe)]
     subprocess.Popen(args, close_fds=True,
-                     creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                     creationflags=(getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                                    | getattr(subprocess, "CREATE_NO_WINDOW", 0)))
     return True
 
 

@@ -336,7 +336,7 @@ $MainRuntimeIcons = @(
     '--add-data', ($MainIconPng + ';icons'),
     '--add-data', ($MainIcon + ';icons')
 )
-# City data is external in TLO_DBs/cities.sqlite, beside artists.sqlite and venues.txt.
+# City data is external in TLO_DBs/cities.sqlite, beside artists.sqlite and venues.sqlite.
 # Never put it inside a PyInstaller executable.
 $SearchRuntimeIcons = @(
     '--add-data', ($SearchIconPng + ';icons'),

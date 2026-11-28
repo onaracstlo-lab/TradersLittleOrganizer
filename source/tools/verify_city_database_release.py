@@ -47,7 +47,7 @@ def verify(zip_path: Path, source_root: Path, build: int) -> dict:
         if not isinstance(declared,list):
             raise ValueError('database_files manifest list missing')
         present = {name for name in names if name.startswith('TLO_DBs/') and not name.endswith('/')}
-        wanted = (DBS | ({"TLO_DBs/venues.sqlite"} if build >= 726 else set())) if included else set()
+        wanted = ((DBS - ({'TLO_DBs/venues.txt'} if build >= 749 else set())) | ({"TLO_DBs/venues.sqlite"} if build >= 726 else set())) if included else set()
         if present != wanted:
             raise ValueError(f'database files mismatch: expected {sorted(wanted)}, found {sorted(present)}')
         if set(declared) != {name.removeprefix('TLO_DBs/') for name in wanted} or len(declared) != len(wanted):

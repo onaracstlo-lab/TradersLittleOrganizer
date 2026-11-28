@@ -1,4 +1,5 @@
 """Build 416 regressions for Live-at header interpretation and artist precedence."""
+from tests.venue_fixture import write_venue_catalog
 from tests import _release_artifacts as RA
 
 from pathlib import Path
@@ -77,7 +78,7 @@ def _config(tmp_path: Path):
 
 
 def _write_info(tmp_path: Path) -> Path:
-    (tmp_path / "venues.txt").write_text("Gürzenich\n", encoding="utf-8")
+    write_venue_catalog(tmp_path, "Gürzenich\n")
     info = tmp_path / "dimeola1978-10-13.txt"
     info.write_text(INFO, encoding="utf-8")
     return info

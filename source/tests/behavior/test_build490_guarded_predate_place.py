@@ -32,7 +32,7 @@ def _config(tmp_path: Path, *, compliant=False):
         setlistfm_lookup=False,
         thorough_setlist_matching=False,
         tlo_dbs_dir=str(tmp_path),
-        venue_reference_db_file=str(tmp_path / "venues.txt"),
+        venue_sqlite_db_file=str(tmp_path / "venues.sqlite"),
         debug=False,
     )
 

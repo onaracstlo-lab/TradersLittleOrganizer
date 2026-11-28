@@ -22,14 +22,14 @@ def _matcher():
 def _extract(tmp_path: Path, folder: str, *, venues: str = "", compliant: bool = False):
     source = tmp_path / folder
     source.mkdir()
-    venue_file = tmp_path / "venues.txt"
+    venue_file = tmp_path / "venues.sqlite"
     if venues:
-        venue_file.write_text(venues, encoding="utf-8")
+        __import__("tests.venue_fixture", fromlist=["write_venue_catalog"]).write_venue_catalog(tmp_path, venues)
     config = SimpleNamespace(
         compliant=compliant, current_volume_label="", current_slam="",
         as_is_artist_name=False, compliant_artist_mode="master",
         etree_lookup=False, setlistfm_lookup=False,
-        venue_reference_db_file=str(venue_file),
+        venue_sqlite_db_file=str(venue_file),
         tlo_dbs_dir=str(tmp_path), TLOHome=str(tmp_path), debug=False,
     )
     group = {

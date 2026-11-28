@@ -91,12 +91,12 @@ def test_explicit_room_numeric_historical_and_noise_guards():
     assert match_full_venue('812club', str(DB)) is None
 
 
-def test_missing_corrupt_catalog_and_legacy_fallback(tmp_path):
+def test_missing_corrupt_catalog_without_text_fallback(tmp_path):
     cfg = SimpleNamespace(tlo_dbs_dir=str(tmp_path))
     (tmp_path / 'venues.txt').write_text('Legacy Hall\n', encoding='utf-8')
-    assert _known_venue_exact(cfg, 'Legacy Hall') == 'Legacy Hall'
+    assert _known_venue_exact(cfg, 'Legacy Hall') == ''
     (tmp_path / 'venues.sqlite').write_text('invalid', encoding='utf-8')
-    assert _known_venue_exact(cfg, 'Legacy Hall') == 'Legacy Hall'
+    assert _known_venue_exact(cfg, 'Legacy Hall') == ''
     assert normalized_venue('Pauley Pavillion', str(tmp_path), explicit=True) == 'Pauley Pavillion'
     p = tmp_path / 'info.txt'
     p.write_text('Artist: Phish\nVenue: A Quux Hall\nLocation: Unknownshire, NH\nDate: 1997-01-02\n', encoding='utf-8')

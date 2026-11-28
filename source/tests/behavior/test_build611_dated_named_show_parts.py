@@ -62,7 +62,7 @@ def test_metadata_resolves_one_show_without_child_qualifiers_or_setlist(tmp_path
         compliant=False, current_volume_label="", current_slam="", as_is_artist_name=False,
         compliant_artist_mode="master", etree_lookup=False, setlistfm_lookup=False,
         thorough_setlist_matching=False, tlo_dbs_dir=str(tmp_path),
-        venue_reference_db_file=str(tmp_path / "venues.txt"), debug=False,
+        venue_sqlite_db_file=str(tmp_path / "venues.sqlite"), debug=False,
     )
     record, _dates, unresolved = phase._extract_metadata_for_group(conf, group, matcher)
     assert not unresolved

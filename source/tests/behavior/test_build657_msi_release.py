@@ -79,7 +79,7 @@ def test_wix_payload_stable_and_data_seed_not_source_modified(tmp_path):
     (source / "tlo-main.exe").write_bytes(b"main")
     (source / "tlo-search.exe").write_bytes(b"search")
     db = tmp_path / "database"; db.mkdir()
-    for name in ("artists.sqlite", "venues.txt", "cities.sqlite", "venues.sqlite"):
+    for name in ("artists.sqlite", "cities.sqlite", "venues.sqlite"):
         (db / name).write_bytes(b"base")
     (db / "cities.csv").write_bytes(b"obsolete")
     prepared = tmp_path / "prepared"
