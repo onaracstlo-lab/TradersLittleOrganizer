@@ -1,5 +1,5 @@
 {
-  "build": 752,
+  "build": 754,
   "reviewed_baseline": 685,
   "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
   "findings": {
@@ -649,35 +649,35 @@
     },
     "L3": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "L4": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "L7": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "L8": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "C1": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "C2": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "C4": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "C5": {
       "status": "documented-or-remediated",
-      "disposition": "REVIEW_749_DISPOSITION_v752.md"
+      "disposition": "REVIEW_749_DISPOSITION_v754.md"
     },
     "C3": {
       "status": "build-provenance-fixed; master-internal metadata deferred",

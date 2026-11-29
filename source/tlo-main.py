@@ -1250,6 +1250,10 @@ class App:
         checkbox_frame.columnconfigure(1, weight=0)
         checkbox_frame.columnconfigure(2, weight=0)
         checkbox_frame.columnconfigure(3, weight=0)
+        # All checkbox rows have the same pitch; wrapped labels use otherwise
+        # vacant cells in their own columns instead of stretching a shared row.
+        for checkbox_row in range(1 + max(option.gui_row for option in GUI_CHECKBOX_OPTIONS)):
+            checkbox_frame.rowconfigure(checkbox_row, weight=0, uniform="main_checkbox_rows")
         self.checkbox_widgets = {}
         for option in GUI_CHECKBOX_OPTIONS:
             checkbox_command = None
@@ -1282,9 +1286,12 @@ class App:
                 "padx": (0, 1 if option.gui_col in (0, 1, 2) else 0),
                 "pady": (0, 0),
             }
-            # Let this wrapped label occupy the following otherwise-unused cell so
-            # it does not make row 2 taller and push Thorough Setlist Matching down.
-            if option.config_field == "tag_copy_and_delete_enabled":
+            # These wrapped labels have no checkbox directly beneath them in
+            # their columns. Span two compact rows, leaving adjacent one-line
+            # checkboxes evenly spaced and the next group immediately below.
+            if option.config_field in {
+                "tag_copy_and_delete_enabled", "thorough_setlist_matching", "delete_extra_tags",
+            }:
                 grid_options["rowspan"] = 2
             checkbox.grid(**grid_options)
             self.checkbox_widgets[option.config_field] = checkbox

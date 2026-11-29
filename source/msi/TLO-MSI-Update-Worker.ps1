@@ -133,6 +133,53 @@ function Stop-TloUpdateProgress {
     } catch { }
 }
 
+# Compare a durable Microsoft Artifact Signing Public Trust certificate profile.
+# The generic Public Trust marker is not a profile identity. Require exactly
+# one profile-specific OID, plus the normal code-signing and Public Trust EKUs.
+function Get-TloArtifactProfileId($Certificate) {
+    try {
+        $extensions = @($Certificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' })
+        if ($extensions.Count -ne 1) { return '' }
+        $eku = [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new(
+            $extensions[0], $extensions[0].Critical)
+        $oids = @($eku.EnhancedKeyUsages | ForEach-Object { $_.Value })
+        if ('1.3.6.1.5.5.7.3.3' -notin $oids -or '1.3.6.1.4.1.311.97.1.0' -notin $oids) { return '' }
+        $profiles = @($oids | Where-Object { $_ -match '^1\.3\.6\.1\.4\.1\.311\.97\.(?:[0-9]+\.){3}[0-9]+$' })
+        if ($profiles.Count -eq 1) { return [string]$profiles[0] }
+    } catch { }
+    return ''
+}
+
+# Authenticode separately validates the signature and timestamp. This historical
+# chain lookup is ONLY to bind a profile OID to the same issuing CA certificate,
+# not an alternative to Authenticode or a relaxation of its trust checks.
+function Get-TloIssuerAnchor($Certificate) {
+    $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+    try {
+        $chain.ChainPolicy.VerificationTime = $Certificate.NotBefore.AddMinutes(1)
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $chain.ChainPolicy.UrlRetrievalTimeout = [TimeSpan]::FromSeconds(10)
+        if (-not $chain.Build($Certificate) -or $chain.ChainElements.Count -lt 2) { return '' }
+        return [string]$chain.ChainElements[1].Certificate.Thumbprint
+    } catch { return '' }
+    finally { $chain.Dispose() }
+}
+
+function Test-TloSignerContinuity($InstalledCertificate, $CandidateCertificate) {
+    if ($null -eq $InstalledCertificate -or $null -eq $CandidateCertificate) { return $false }
+    if ([string]::IsNullOrWhiteSpace($InstalledCertificate.Subject) -or
+        $InstalledCertificate.Subject -ine $CandidateCertificate.Subject) { return $false }
+    # Preserve the exact-certificate path for all other signing providers.
+    if (-not [string]::IsNullOrWhiteSpace($InstalledCertificate.Thumbprint) -and
+        $InstalledCertificate.Thumbprint -ieq $CandidateCertificate.Thumbprint) { return $true }
+    $oldProfile = Get-TloArtifactProfileId $InstalledCertificate
+    $newProfile = Get-TloArtifactProfileId $CandidateCertificate
+    if (-not $oldProfile -or $oldProfile -cne $newProfile) { return $false }
+    $oldAnchor = Get-TloIssuerAnchor $InstalledCertificate
+    $newAnchor = Get-TloIssuerAnchor $CandidateCertificate
+    return (-not [string]::IsNullOrWhiteSpace($oldAnchor) -and $oldAnchor -ieq $newAnchor)
+}
+
 trap {
     if ($installationSucceeded) {
         $message = "TLO update installed, but the post-installation handoff encountered a problem: $($_.Exception.Message)"
@@ -178,12 +225,9 @@ $signature = Get-AuthenticodeSignature -LiteralPath $msi
 if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate) {
     throw "MSI Authenticode signature not valid: $($signature.Status)"
 }
-# The installed signed TLO executable establishes the expected publisher.
-# Match the actual signing certificate, not just its subject: unrelated valid
-# certificates can carry visually identical publisher names. Automatic
-# certificate rotation is intentionally NOT permitted. When signing changes,
-# install the independently verified new MSI interactively, then subsequent
-# automatic updates use that newly installed executable's certificate.
+# The installed signed EXE establishes the expected publisher. Exact cert
+# continuity OR the same validated Artifact Signing profile and issuing CA is
+# required. A genuine publisher/profile/CA change still requires manual review.
 $existingExe = Join-Path $root 'tlo-main.exe'
 if (-not (Test-Path -LiteralPath $existingExe -PathType Leaf)) {
     throw 'Cannot establish installed TLO publisher: tlo-main.exe is missing.'
@@ -195,8 +239,8 @@ if ($installedSignature.Status -ne 'Valid' -or $null -eq $installedSignature.Sig
 if ($signature.SignerCertificate.Subject -ine $installedSignature.SignerCertificate.Subject) {
     throw 'MSI publisher does not match the verified installed TLO publisher.'
 }
-if ($signature.SignerCertificate.Thumbprint -ine $installedSignature.SignerCertificate.Thumbprint) {
-    throw 'TLO MSI signer certificate has changed. Automatic rotation is blocked; install the new verified MSI manually.'
+if (-not (Test-TloSignerContinuity $installedSignature.SignerCertificate $signature.SignerCertificate)) {
+    throw 'TLO MSI signer identity has changed or could not be verified. Automatic installation is blocked; install the new verified MSI manually.'
 }
 
 $progressState.Status = 'Waiting for TLO to close...'

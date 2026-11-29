@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tlo_version import BUNDLE_BUILD, DISPLAY_VERSION, OFFICIAL_GITHUB_OWNER, OFFICIAL_GITHUB_REPO, PUBLIC_VERSION
+from tlo_version import BUNDLE_BUILD, DISPLAY_VERSION, OFFICIAL_GITHUB_OWNER, OFFICIAL_GITHUB_REPO, PUBLIC_VERSION as PUBLIC_VERSION
 from tlo_network_io import MAX_METADATA_RESPONSE_BYTES, read_bounded_text
 from tlo_update_trust import pinned_key_configured, verify_metadata_signature
 from tlo_security import windows_reserved_folder_name
@@ -307,6 +307,26 @@ def _asset_release_identity(asset_name: str) -> tuple[int | None, str, str] | No
         "macos": "macos",
     }[platform_token]
     return int(match.group("build")), match.group("kind").casefold(), platform_key
+
+
+def _release_display_version(build: int, *identities: Any) -> str:
+    """Format the TARGET version from release identifiers, never from TLO itself.
+
+    A missing/malformed public version is displayed as just Build N instead of
+    inventing a version. Only identities bound to the requested build qualify.
+    """
+    for identity in identities:
+        value = str(identity or "").strip()
+        # Canonical signed asset names, tags (v2.0-build752), and release titles.
+        match = re.fullmatch(
+            r"(?i)(?:TLO[_ ]+)?v(?P<version>\d+(?:\.\d+){1,2})[-_ ]*"
+            r"build[ _-]*(?P<build>\d{1,6})(?:_[A-Za-z0-9_]+\.(?:msi|zip))?",
+            value,
+        )
+        if match and int(match.group("build")) == build:
+            return f"v{match.group('version')} Build {build}"
+    return f"Build {build}"
+
 
 
 def update_download_preference(tlo_home: str | os.PathLike[str] | None) -> str:
@@ -989,13 +1009,14 @@ def _download_and_report_verified_asset(
         )
     else:
         kind_text, extra = _package_message(package_kind, databases_included, latest_build)
+    target_version = _release_display_version(latest_build, asset_name)
     if downloaded:
         title = "TLO update downloaded"
-        lead = f"TLO v{PUBLIC_VERSION} Build {latest_build} {kind_text} was downloaded to:"
+        lead = f"TLO {target_version} {kind_text} was downloaded to:"
         status = "downloaded"
     else:
         title = "TLO update already downloaded"
-        lead = f"TLO v{PUBLIC_VERSION} Build {latest_build} {kind_text} is already available at:"
+        lead = f"TLO {target_version} {kind_text} is already available at:"
         status = "already_downloaded"
     return UpdateCheckResult(
         status=status, title=title,
@@ -1105,16 +1126,20 @@ def check_for_updates(
         # releases as update-security failures (for example, installed Build
         # 514 while GitHub /releases/latest still points at unsigned Build
         # 512).
+        target_version = _release_display_version(
+            latest_build, release.get("tag_name"), release.get("name"),
+            *(_asset_name(item) for item in assets),
+        )
         if latest_build <= BUNDLE_BUILD:
             settings_warning = _write_last_check(tlo_home, latest_build)
             if latest_build < BUNDLE_BUILD:
                 message = (
                     f"Installed: {DISPLAY_VERSION}\n"
-                    f"Latest published GitHub release: v{PUBLIC_VERSION} Build {latest_build}\n\n"
+                    f"Latest published GitHub release: {target_version}\n\n"
                     "No newer TLO release is available."
                 )
             else:
-                message = f"Installed: {DISPLAY_VERSION}\nLatest: v{PUBLIC_VERSION} Build {latest_build}"
+                message = f"Installed: {DISPLAY_VERSION}\nLatest: {target_version}"
             if settings_warning:
                 message += f"\n\n{settings_warning}"
             return UpdateCheckResult(
@@ -1134,6 +1159,7 @@ def check_for_updates(
         if signed_tag != str(release.get("tag_name") or ""):
             raise ValueError("The independently signed TLO metadata release tag does not match the GitHub release.")
 
+        target_version = _release_display_version(latest_build, signed_tag)
         asset, package_kind, platform_key = _choose_asset(release, latest_build, tlo_home)
         if not asset:
             settings_warning = _write_last_check(tlo_home, latest_build)
@@ -1142,7 +1168,7 @@ def check_for_updates(
                 if platform_key == "windows_msi" else
                 f"No update ZIP or complete ZIP matching {platform_key} was found in the latest GitHub Release."
             )
-            message = f"Installed: {DISPLAY_VERSION}\nLatest: v{PUBLIC_VERSION} Build {latest_build}\n\n{missing_message}"
+            message = f"Installed: {DISPLAY_VERSION}\nLatest: {target_version}\n\n{missing_message}"
             if settings_warning:
                 message += f"\n\n{settings_warning}"
             return UpdateCheckResult(
@@ -1154,12 +1180,13 @@ def check_for_updates(
         asset = _apply_signed_asset_metadata(
             asset, signed_metadata, expected_build=latest_build, expected_kind=package_kind, expected_platform_key=platform_key
         )
+        target_version = _release_display_version(latest_build, asset_name, signed_tag)
         if not download:
             settings_warning = _write_last_check(tlo_home, latest_build)
             kind_text = "MSI installer" if package_kind == "msi" else ("update" if package_kind == "update" else "complete distribution")
             message = (
                 f"Installed: {DISPLAY_VERSION}\n"
-                f"Latest: v{PUBLIC_VERSION} Build {latest_build}\n\n"
+                f"Latest: {target_version}\n\n"
                 f"A matching {kind_text} is available. Download it to your Downloads folder?"
             )
             if settings_warning:

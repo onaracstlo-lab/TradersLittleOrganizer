@@ -1,3 +1,11 @@
+TLO v2.0 Build 754 — Main window checkbox spacing
+
+Keep the existing checkbox positions and behavior, but span the wrapped Thorough Setlist Matching, Tag Copy/Delete Original and Delete Extra Tags labels over two rows. Uniform row heights align Deep Audio Check with its column and naturally move Corruption Handling upward. Retain Build 753 update identity and signer security. Companion Process v177 refreshes release metadata and documentation only.
+
+TLO v2.0 Build 753 — Update release identity
+
+Display the target release version in discovery, missing-asset, downloaded, cached, and older/equal update messages. Permit only verified Microsoft Artifact Signing renewals under the same publisher, profile-specific EKU and issuing CA; otherwise require verified manual install. Preserve installed-version GUI titles and all signed update and installer gates. Companion Process v176 corrects the publication ZIP guard for all major versions and makes PowerShell probes portable.
+
 TLO v2.0 Build 752 — Build readiness correction
 
 Correct User Manual and Requirements metadata, operator commands, signed historical fixture and current Search labels. Preserve all gates; no database data added. Companion process v175.

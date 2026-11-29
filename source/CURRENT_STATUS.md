@@ -1,3 +1,3 @@
-# TLO v2.0 Build 752 / Process v175
+# TLO v2.0 Build 754 / Process v177
 
-Correct Build 751 release-readiness defects. User Manual and Requirements metadata, operator examples, and signed regression vector repaired. Search labels unchanged from Build 751; external masters remain excluded. Native acceptance pending.
+Main-window checkbox rows are uniformly spaced; wrapped labels span two otherwise available rows, moving Deep Audio Check and the Corruption Handling box upwards. Checkbox labels, settings, defaults, actions and corruption behavior are unchanged. Build 753's update-version and signing-profile continuity fixes are retained. External masters required. Native acceptance pending.

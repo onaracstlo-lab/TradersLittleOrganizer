@@ -57,7 +57,7 @@ def test_progress_updates_surround_existing_verification_wait_install_and_restar
         '$restarted.WaitForInputIdle(15000)',
     ]
     assert [source.index(stage) for stage in stages] == sorted(source.index(stage) for stage in stages)
-    assert 'SignerCertificate.Thumbprint -ine $installedSignature.SignerCertificate.Thumbprint' in source
+    assert 'Test-TloSignerContinuity $installedSignature.SignerCertificate $signature.SignerCertificate' in source
     assert "'/qn', '/norestart', '/L*v'" in source
     assert 'finally { $msiHandle.Dispose() }' in source
 

@@ -1,3 +1,0 @@
-TLO v2.0 Build 752 / Process v175
-
-Build-readiness correction: preserve the Search menu labels Inventory, Artist DB, City DB and Venue DB; leave auxiliary selection labels unchanged. Correct release metadata, documentation, operator commands and immutable signed regression evidence. No database data changes. Native CI and signing remain mandatory.

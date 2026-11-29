@@ -96,7 +96,7 @@ def test_cross_root_read_only_does_not_trigger_expensive_preflight(monkeypatch):
 def test_current_msi_worker_prevents_implicit_signing_certificate_rotation():
     contents = (Path(__file__).resolve().parents[2] / 'msi' /
                 'TLO-MSI-Update-Worker.ps1').read_text(encoding='utf-8')
-    assert '$signature.SignerCertificate.Thumbprint -ine $installedSignature.SignerCertificate.Thumbprint' in contents
+    assert 'Test-TloSignerContinuity $installedSignature.SignerCertificate $signature.SignerCertificate' in contents
     assert 'install the new verified MSI manually' in contents
 
 

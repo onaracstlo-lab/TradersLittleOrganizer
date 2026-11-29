@@ -48,9 +48,20 @@ if ($InstalledExe -and $CandidateMsi) {
         $old = Get-AuthenticodeSignature -LiteralPath $InstalledExe
         $new = Get-AuthenticodeSignature -LiteralPath $CandidateMsi
         if ($old.Status -ne 'Valid' -or $new.Status -ne 'Valid') { throw 'Authenticode signature invalid' }
-        if ($old.SignerCertificate.Thumbprint -ine $new.SignerCertificate.Thumbprint) {
-            Report 'MSI signer continuity' 'FAIL' 'New certificate: manual verified MSI install required'
-        } else { Report 'MSI signer continuity' 'PASS' $old.SignerCertificate.Thumbprint }
+        # Load ONLY the three production continuity function definitions, not
+        # the worker's main script (which would install the MSI).
+        $worker = Join-Path (Split-Path -Parent $PSScriptRoot) 'msi/TLO-MSI-Update-Worker.ps1'
+        $tokens = $null; $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($worker, [ref]$tokens, [ref]$errors)
+        if ($errors.Count) { throw 'MSI worker PowerShell syntax invalid' }
+        foreach ($name in @('Get-TloArtifactProfileId','Get-TloIssuerAnchor','Test-TloSignerContinuity')) {
+            $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+            if ($null -eq $definition) { throw "Missing MSI worker helper $name" }
+            . ([scriptblock]::Create($definition.Extent.Text))
+        }
+        if (-not (Test-TloSignerContinuity $old.SignerCertificate $new.SignerCertificate)) {
+            Report 'MSI signer continuity' 'FAIL' 'Different/unverifiable certificate profile: manual verified MSI install required'
+        } else { Report 'MSI signer continuity' 'PASS' 'Same verified signer or Artifact Signing profile' }
     } catch { Report 'MSI signer continuity' 'FAIL' $_.Exception.Message }
 } else { Report 'MSI signer continuity' 'SKIP' 'Supply both signed EXE and candidate MSI' }
 Report 'MSI fresh/upgrade/repair/uninstall' 'SKIP' 'Must be tested manually; this script never installs or uninstalls'

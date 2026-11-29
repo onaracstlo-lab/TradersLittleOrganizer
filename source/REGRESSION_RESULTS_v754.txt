@@ -1,0 +1,6 @@
+TLO v2.0 Build 754 — NOT RELEASE-ATTESTED
+Companion native GitHub Build Process v177.
+
+Full staged application regression (CPython 3.13.16, pytest 9.1.1, pinned dependencies, actual three external SQLite masters, injected v177 workflow and stamped assembler): 3419 passed, 42 skipped, 1 failed, 8 subtests passed, 1 warning in 125.17 s. The sole failure is the unchanged Build 752/753 environment restriction on Unix sockets (test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups, PermissionError/EOFError). Build 753 had 3418 passing tests, 41 skipped and the same failure. No native gate removed. New static layout contract passed; the new actual Tk geometry comparison is skipped because the sandbox has no display. Focused layout and Deep Audio Check tests: 17 passed, 1 skipped.
+
+Process v177 complete suite: 241 passed, 2 skipped. Exact toolchain and Ruff passed; both source release gates, database-free check, staged master provenance and all 15 PowerShell syntax checks passed. The application code change is limited to the checkbox geometry, plus canonical version metadata. All Build 753 update identity and signing continuity logic is byte-identical. Native visual, Authenticode, MSI upgrade and platform build acceptance remain mandatory.
