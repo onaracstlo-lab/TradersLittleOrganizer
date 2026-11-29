@@ -1,9 +1,10 @@
-TLO Source Bundle v750 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
-Traders Little Organizer v1.7 Build 750
-Native GitHub Build Process: v173
+TLO Source Bundle v752 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
+Traders Little Organizer v2.0 Build 752
+Native GitHub Build Process: v175
 
 Current functionality
 ---------------------
+Public version 2.0; Search menu labels Inventory, Artist DB, City DB and Venue DB. Auxiliary Artist, City and Venue checkboxes and routing remain unchanged.
 Remediate Build 749 review: recover pre-registration Reverse safely, record content-based Tag Copy completion, isolate failing inventory roots, repair legacy registration migration, preserve venue punctuation, prioritize exact artist names, constrain ambiguous artist aliases, and make MSI progress display best-effort. Clarify errors, donation details, and documentation. External masters unchanged. The database-free solution ZIP stages no databases; the companion process stages exactly three approved masters externally and verifies bytes.
 
 Replace the blank Windows MSI auto-update console with a responsive, independent progress window. Report installer and signature verification, shutdown waits, installation and restart, with an animated indeterminate progress bar and elapsed time. Show explicit errors and reboot-required notice. Keep all signed update gates and file-lock safeguards unchanged. Database master contents unchanged in that preceding application change.
@@ -19,7 +20,7 @@ Bound generic ancestor artist evidence to the selected root and prevent explicit
 
 Fix native Windows re-inventory metadata backup finalization: finish the ZIP, flush and fsync the writable stream, close it, then atomically publish it. A durability failure still prevents inventory replacement and preserves prior metadata. Build 741 used Process v169; the database masters remain unchanged.
 
-Correct source-owned remediation evidence: match the packaged build number, keep the exact 25 Build 681 review dispositions, and preserve STORAGE736 and RENAME737 in supplemental_findings. Source hygiene now rejects stale identity, invalid/missing dispositions and contaminated finding namespaces. The independent release-readiness gate introduced before Build 741 remains mandatory in Process v173.
+Correct source-owned remediation evidence: match the packaged build number, keep the exact 25 Build 681 review dispositions, and preserve STORAGE736 and RENAME737 in supplemental_findings. Source hygiene now rejects stale identity, invalid/missing dispositions and contaminated finding namespaces. The independent release-readiness gate introduced before Build 741 remains mandatory in Process v175.
 
 
 Use same-volume retained originals and declared FLAC audio MD5 equality in duplicate repair; improve Artist/City/Venue search, shared read-only home resolution and explicit setlist.fm upgraded-access preference; fail CI startup without Tk; reconcile current documents and archive superseded notes.
@@ -30,11 +31,11 @@ Rename Compliantly expands verified alphanumeric Artist DB trading aliases and o
 
 Manage Storage Identities is available in Main. Registration separates physical disk/partition, inventory folder and logical backup relationship. Numbered log headers contain minimal disk and partition IDs and last-seen observations. The existing folderOperations.log preserves durable registration and reversal history; no active storage JSON or SQLite database is required. Legacy stores are read once for migration and left intact as backups. The root marker remains a fallback and distinguishes folders on the same partition. Re-inventory requires explicit approval at 25% or more previous performances lost/changed; fresh logs and prior metadata snapshots safeguard the previous inventory. Use the GUI, not system commands. See the manual and FAQ.
 
-This source candidate contains TLO inventory, tagging, Add New Shows, Manual Tweaks, copy requests, search, log research, folder reversal and duplicate cleanup. The Main hamburger includes Search (Inventory, Artist, Cities, Venues) and Reverse. Search preloads the clipboard; Reverse uses a single fully qualified Path(s), requires affirmative default-No confirmation, honors Dry Run, and uses the existing locked folder reversal engine. Ordinary Reverse does not restore audio tags or inventory records. See the User Manual for workflow details.
+This source candidate contains TLO inventory, tagging, Add New Shows, Manual Tweaks, copy requests, search, log research, folder reversal and duplicate cleanup. The Main hamburger includes Search (Inventory, Artist DB, City DB, Venue DB) and Reverse. Search preloads the clipboard; Reverse uses a single fully qualified Path(s), requires affirmative default-No confirmation, honors Dry Run, and uses the existing locked folder reversal engine. Ordinary Reverse does not restore audio tags or inventory records. See the User Manual for workflow details.
 
 Undated Artist - Album writes the album title only even with Artist In Album Tag checked. Rename Compliantly normalizes the artist/album separator with one space on each side of the dash and preserves other identity information. The date-conflict validator compares distinct dates and only accepts uniquely corroborated performance evidence. Metadata evidence retains full drive, UNC and WSL mount paths. Venue matching preserves historical names and rejects unsafe or ambiguous changes.
 
-The local createWindowsDist.ps1 helper builds eight onefile executables; v173 regenerates the hosted hybrid/shared-onedir distribution script.
+The local createWindowsDist.ps1 helper builds eight onefile executables; v175 regenerates the hosted hybrid/shared-onedir distribution script.
 
 No GitHub Build Process artifact is included in this source bundle.
 The build process is independently versioned and distributed as its own separate package.
@@ -52,20 +53,20 @@ tlo-deleteDupes.py: duplicate-folder review/cleanup.
 
 Current release files
 ---------------------
-TLO_Inventory_User_Manual_v750.rtf
-TLO_Inventory_Requirements_Working_v750.docx
-TLO_Requirements_Catalog_v750.csv
+TLO_Inventory_User_Manual_v752.rtf
+TLO_Inventory_Requirements_Working_v752.docx
+TLO_Requirements_Catalog_v752.csv
 TLO-FAQ.txt
-CHANGES_v750.txt
-SOURCE_BUNDLE_README_v750.txt
-BUILD_VERIFICATION_v750.txt
-REGRESSION_RESULTS_v750.txt
-RELEASE_NOTES_v750.txt
-REMEDIATION_PLAN_v750.md
-FINAL_DOCUMENTATION_AUDIT_v750.md
+CHANGES_v752.txt
+SOURCE_BUNDLE_README_v752.txt
+BUILD_VERIFICATION_v752.txt
+REGRESSION_RESULTS_v752.txt
+RELEASE_NOTES_v752.txt
+REMEDIATION_PLAN_v752.md
+FINAL_DOCUMENTATION_AUDIT_v752.md
 TLO_RELEASE_REMEDIATION.json
 CURRENT_STATUS.md
-SHA256SUMS_v750.txt
+SHA256SUMS_v752.txt
 SOURCE.txt
 THIRD_PARTY_NOTICES.txt
 LICENSE
@@ -75,15 +76,15 @@ docs/history/WINDOWS_TEST_REMEDIATION_v680.csv (archival Windows CI checklist)
 
 Build and publication
 ---------------------
-Use TLO_GitHub_Build_Process_v173.zip separately. From PowerShell:
-  .\Run-TLO-GitHub-Build.ps1 -vnumber 1.7 -bnumber 750 -RepositoryPreflightOnly
-  .\Run-TLO-GitHub-Build.ps1 -vnumber 1.7 -bnumber 750
+Use TLO_GitHub_Build_Process_v175.zip separately. From PowerShell:
+  .\Run-TLO-GitHub-Build.ps1 -vnumber 2.0 -bnumber 752 -RepositoryPreflightOnly
+  .\Run-TLO-GitHub-Build.ps1 -vnumber 2.0 -bnumber 752
 
 Every successful build is a public pre-release by default; production promotion is manual. Preserve each build ZIP; never overwrite or reuse an earlier build. Full native Windows, Linux and macOS tests, pinned Ruff, build, scan, signing and MSI gates must pass before publication/promotion as applicable. Source Git SSH-signed commit and annotated pre-release tag must be GitHub-verified before source publication. The source tree must not contain bytecode or generated caches. The offline AST audit is not proof of Ruff success.
 
 Data and installation
 ---------------------
-A complete hosted distribution includes the three authoritative reference masters TLOHome/TLO_DBs/artists.sqlite, cities.sqlite and venues.sqlite. The delivered source ZIP contains no database data. Process v173 resolves C:\dev\ArtistDB-Master (WSL /mnt/c/dev/ArtistDB-Master) and stages only those three current masters in a temporary build snapshot, checking SHA-256. It refuses missing/empty masters or database contamination in the source. For standalone source tests or local native builds, copy the same three files from the external master directory into TLO_DBs of a disposable extracted working tree first; do not add them to the solution ZIP. The requirements catalog and historical test/requirements CSVs are documentation, not database exports. Only cities.sqlite is the physical city reference. Runtime never substitutes a database from the executable directory. An alternate TLOHome needs its own references.
+A complete hosted distribution includes the three authoritative reference masters TLOHome/TLO_DBs/artists.sqlite, cities.sqlite and venues.sqlite. The delivered source ZIP contains no database data. Process v175 resolves C:\dev\ArtistDB-Master (WSL /mnt/c/dev/ArtistDB-Master) and stages only those three current masters in a temporary build snapshot, checking SHA-256. It refuses missing/empty masters or database contamination in the source. For standalone source tests or local native builds, copy the same three files from the external master directory into TLO_DBs of a disposable extracted working tree first; do not add them to the solution ZIP. The requirements catalog and historical test/requirements CSVs are documentation, not database exports. Only cities.sqlite is the physical city reference. Runtime never substitutes a database from the executable directory. An alternate TLOHome needs its own references.
 
 Windows MSI directly manages these three database files; user preferences, inventory, logs, setlists and unmanaged TLOHome content are preserved across upgrades/uninstall. Back up customized database files before an upgrade; the installer can replace or remove its own database files. Linux/WSL/macOS use portable ZIPs. Portable overlay updates may leave obsolete artist-only search executables from earlier versions; remove only the obsolete utility after the new searchAuxDBs is installed. Do not remove TLOHome.
 
@@ -104,8 +105,8 @@ Examples:
 
 Documentation and evidence
 --------------------------
-User Manual, FAQ and Requirements describe current operation. Historical changes and results are in CHANGES_v750.txt, SOURCE_BUNDLE_HISTORY.txt and docs/history; the older incident matrices above are retained as evidence, not current acceptance claims. CURRENT_STATUS.md is the current summary. SOURCE.txt points to the corresponding source release tag. SHA256SUMS_v750.txt covers every source member except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.
+User Manual, FAQ and Requirements describe current operation. Historical changes and results are in CHANGES_v752.txt, SOURCE_BUNDLE_HISTORY.txt and docs/history; the older incident matrices above are retained as evidence, not current acceptance claims. CURRENT_STATUS.md is the current summary. SOURCE.txt points to the corresponding source release tag. SHA256SUMS_v752.txt covers every source member except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.
 
 External master policy: no database repair, content change or replacement is part of this build. The inherited report-only repair utility is optional and not a prerequisite for this remediation. The build still verifies the three required external master files and validates schema/integrity and existing staging quality gates.
  
-See REMEDIATION_PLAN_v750.md, FINAL_DOCUMENTATION_AUDIT_v750.md and REVIEW_749_DISPOSITION_v750.md for finding-by-finding disposition, including deferred data findings; REGRESSION_RESULTS_v750.txt and Regression_Test_Report.md for local results and native caveats.
+See REMEDIATION_PLAN_v752.md, FINAL_DOCUMENTATION_AUDIT_v752.md and REVIEW_749_DISPOSITION_v752.md for finding-by-finding disposition, including deferred data findings; REGRESSION_RESULTS_v752.txt and Regression_Test_Report.md for local results and native caveats.

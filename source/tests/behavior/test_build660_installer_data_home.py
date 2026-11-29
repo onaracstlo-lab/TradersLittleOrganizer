@@ -17,7 +17,7 @@ SPEC.loader.exec_module(WIX)
 NS = {"w": WIX.NS, "ui": WIX.UI_NS}
 
 
-def _generate(tmp_path, version="1.7.660"):
+def _generate(tmp_path, version="2.0.660"):
     stage = tmp_path / "signed"
     stage.mkdir()
     (stage / "tlo-main.exe").write_bytes(b"signed exe")

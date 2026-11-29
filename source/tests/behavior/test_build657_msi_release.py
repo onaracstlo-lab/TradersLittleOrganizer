@@ -20,15 +20,15 @@ SPEC.loader.exec_module(WIX)
 
 
 def test_official_msi_identity_and_unrecognized_assets():
-    assert U._asset_release_identity("TLO_V1.7Build657_Windows_x64.msi") == (657, "msi", "windows_msi")
-    assert U._asset_release_identity("TLO_V1.7Build654_Windows_x64.msi") == (654, "msi", "windows_msi")
+    assert U._asset_release_identity("TLO_V2.0Build657_Windows_x64.msi") == (657, "msi", "windows_msi")
+    assert U._asset_release_identity("TLO_V2.0Build654_Windows_x64.msi") == (654, "msi", "windows_msi")
     assert U._asset_release_identity("random_installer.msi") is None
 
 
 def release():
     return {"assets": [
-        {"name": "TLO_V1.7Build657_update_Windows_onedir.zip"},
-        {"name": "TLO_V1.7Build657_Windows_x64.msi"},
+        {"name": "TLO_V2.0Build657_update_Windows_onedir.zip"},
+        {"name": "TLO_V2.0Build657_Windows_x64.msi"},
     ]}
 
 
@@ -89,8 +89,8 @@ def test_wix_payload_stable_and_data_seed_not_source_modified(tmp_path):
     assert not (prepared / "TLO_DBs" / "cities.csv").exists()
     assert not (source / "TLO_DBs").exists()
     wxs = tmp_path / "out.wxs"
-    data = WIX.generate(prepared, wxs, "1.7.657")
-    assert data["version"] == "1.7.657"
+    data = WIX.generate(prepared, wxs, "2.0.657")
+    assert data["version"] == "2.0.657"
     tree = ET.parse(wxs)
     assert tree.find("w:Package", {"w": WIX.NS}).get("Scope") == "perUser"
     assert tree.find(".//w:MajorUpgrade", {"w": WIX.NS}) is not None
@@ -140,7 +140,7 @@ def test_wix_generator_creates_all_ancestor_directories(tmp_path):
         file_path.write_bytes(b"signed-placeholder")
 
     wxs = tmp_path / "generated.wxs"
-    result = WIX.generate(stage, wxs, "1.7.657")
+    result = WIX.generate(stage, wxs, "2.0.657")
     assert result["file_count"] == len(paths)
     tree = ET.parse(wxs)
     ns = {"w": WIX.NS}

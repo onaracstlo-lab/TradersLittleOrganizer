@@ -15,12 +15,12 @@ pytestmark = pytest.mark.behavior
 
 def _release(build: int, *, prerelease: object = False, draft: object = False) -> dict:
     return {
-        "tag_name": f"v1.7-build{build}",
-        "name": f"TLO v1.7 Build {build}",
+        "tag_name": f"v2.0-build{build}",
+        "name": f"TLO v2.0 Build {build}",
         "prerelease": prerelease,
         "draft": draft,
         "assets": [{
-            "name": f"TLO_V1.7Build{build}_update_Linux.zip",
+            "name": f"TLO_V2.0Build{build}_update_Linux.zip",
             "browser_download_url": "https://github.com/onaracstlo-lab/TradersLittleOrganizer/releases/download/test/package.zip",
             "size": 123,
             "digest": "sha256:" + "a" * 64,
@@ -116,5 +116,5 @@ def test_app_release_documentation_mentions_approval_gate():
     assert "pre-release" in text.lower()
     assert "promot" in text.lower()
     assert "Build Process v165" in (root / "docs/history/SOURCE_BUNDLE_README_v733.txt").read_text(encoding="utf-8")
-    assert "Native GitHub Build Process: v173" in (root / RA.SOURCE_README_FILENAME).read_text(encoding="utf-8")
+    assert "Native GitHub Build Process: v175" in (root / RA.SOURCE_README_FILENAME).read_text(encoding="utf-8")
     assert "Build Process v126" in (root / "SOURCE_BUNDLE_HISTORY.txt").read_text(encoding="utf-8")

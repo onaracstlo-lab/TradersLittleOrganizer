@@ -54,7 +54,7 @@ def test_build528_signed_metadata_requires_release_tag_binding(monkeypatch):
     monkeypatch.setattr(GU, "verify_metadata_signature", lambda _m, _s: True)
 
     with pytest.raises(ValueError, match="required release tag"):
-        GU._load_verified_release_metadata({"tag_name": "v1.7-build528"})
+        GU._load_verified_release_metadata({"tag_name": "v2.0-build528"})
 
 
 def test_build528_csv_formula_escape_round_trips_existing_apostrophes():

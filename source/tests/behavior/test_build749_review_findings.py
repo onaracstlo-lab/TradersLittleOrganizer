@@ -282,4 +282,4 @@ def test_msi_rejects_retired_text_master_in_payload(tmp_path):
         (db/name).write_bytes(b"db")
     (db/"venues.txt").write_text("retired data")
     with pytest.raises(ValueError,match="Unexpected MSI data payload"):
-        generate(stage,tmp_path/"test.wxs","1.7.749")
+        generate(stage,tmp_path/"test.wxs","2.0.749")

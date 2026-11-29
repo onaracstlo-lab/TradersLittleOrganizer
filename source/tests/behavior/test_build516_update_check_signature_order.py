@@ -10,8 +10,8 @@ pytestmark = pytest.mark.behavior
 
 def _release(build: int) -> dict:
     return {
-        "tag_name": f"v1.7-build{build}",
-        "name": f"TLO v1.7 Build {build}",
+        "tag_name": f"v2.0-build{build}",
+        "name": f"TLO v2.0 Build {build}",
         "assets": [],
         "prerelease": False, "draft": False,
     }

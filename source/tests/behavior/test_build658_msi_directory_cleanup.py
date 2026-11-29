@@ -42,7 +42,7 @@ def _cleanup(root: ET.Element) -> ET.Element:
 
 def test_wix_ice64_all_created_profile_directories_have_remove_entries(tmp_path):
     """Mimic hosted 657: intermediate THIRD_PARTY folders have no direct files."""
-    root = _render(tmp_path / "stage", "1.7.658", (
+    root = _render(tmp_path / "stage", "2.0.658", (
         "tlo-main.exe",
         "THIRD_PARTY/vendor/runtime.dll",
         "THIRD_PARTY/vendor/architecture/native.dll",
@@ -71,7 +71,7 @@ def test_wix_ice64_all_created_profile_directories_have_remove_entries(tmp_path)
 
 def test_wix_ice64_root_cleanup_without_root_level_files(tmp_path):
     """Installation root must still be removable when main.exe lives nested."""
-    root = _render(tmp_path / "stage", "1.7.658", (
+    root = _render(tmp_path / "stage", "2.0.658", (
         "bin/tlo-main.exe", "bin/tlo-search.exe", "THIRD_PARTY/vendor/native.dll",
     ))
     component = _cleanup(root)
@@ -94,7 +94,7 @@ def test_wix_directory_cleanup_component_stable_across_upgrades(tmp_path):
 
 
 def test_wix_cleanup_not_owned_by_file_component(tmp_path):
-    root = _render(tmp_path / "stage", "1.7.658", (
+    root = _render(tmp_path / "stage", "2.0.658", (
         "tlo-main.exe", "THIRD_PARTY/vendor/runtime.dll",
     ))
     cleanup = _cleanup(root)

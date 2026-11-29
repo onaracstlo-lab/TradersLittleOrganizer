@@ -141,10 +141,10 @@ def test_build458_manifest_platform_mismatch_is_rejected(tmp_path):
 
 def test_build458_check_for_updates_reports_database_refresh(monkeypatch, tmp_path):
     available_build = BUNDLE_BUILD + 1
-    name = f"TLO_V1.7Build{available_build}_update_Linux.zip"
+    name = f"TLO_V2.0Build{available_build}_update_Linux.zip"
     release = {
-        "tag_name": f"v1.7-build{available_build}",
-        "name": f"TLO v1.7 Build {available_build}",
+        "tag_name": f"v2.0-build{available_build}",
+        "name": f"TLO v2.0 Build {available_build}",
         "assets": [_asset(name)],
         "prerelease": False, "draft": False,
     }

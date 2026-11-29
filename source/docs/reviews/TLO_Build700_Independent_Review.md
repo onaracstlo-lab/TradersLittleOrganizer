@@ -1,4 +1,4 @@
-# Traders Little Organizer v1.7 Build 700 — Independent Source Review
+# Traders Little Organizer v2.0 Build 700 — Independent Source Review
 
 **Review date:** 2026-11-18  
 **Input:** `music_inventory_flat_bundle_v700.zip`  

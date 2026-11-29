@@ -1,4 +1,4 @@
-# TLO Inventory v1.7 Build 700: Deep Review Report
+# TLO Inventory v2.0 Build 700: Deep Review Report
 
 **Bundle reviewed:** `music_inventory_flat_bundle_v700.zip` (all 484 entries in `SHA256SUMS_v700.txt` match)
 **Baseline:** Build 694 and my report on it

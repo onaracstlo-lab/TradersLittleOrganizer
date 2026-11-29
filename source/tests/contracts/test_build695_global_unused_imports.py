@@ -44,5 +44,5 @@ def test_offline_audit_respects_explicit_reexport_and_documented_exception():
 def test_current_source_link_is_for_this_build_not_the_previous_one():
     import tlo_version as version
     source = (ROOT / "SOURCE.txt").read_text(encoding="utf-8")
-    assert f"/releases/tag/v1.7-build{version.BUNDLE_BUILD}" in source
-    assert f"/releases/tag/v1.7-build{version.BUNDLE_BUILD - 1}" not in source
+    assert f"/releases/tag/v2.0-build{version.BUNDLE_BUILD}" in source
+    assert f"/releases/tag/v2.0-build{version.BUNDLE_BUILD - 1}" not in source

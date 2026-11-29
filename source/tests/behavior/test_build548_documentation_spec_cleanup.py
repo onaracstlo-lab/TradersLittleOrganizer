@@ -68,7 +68,7 @@ def test_build548_manual_warns_about_corruption_defaults_and_fixes_stale_example
     assert "set Corrupt files to Keep and report" in manual
     assert "This also makes Folder removal effectively Never" in manual
     assert "The default corruption settings are Keep and report for files, Never for folders" in manual
-    assert "TLO_V1.7Build<BUILD>_complete_Linux.zip" in manual
+    assert "TLO_V2.0Build<BUILD>_complete_Linux.zip" in manual
     assert "Build524" not in release_history()
     assert "tlo-main, tlo-gi, tlo-tag, tlo-deleteDupes, tlo-research, tlo-reverse, tlo-search, searchAuxDBs" in manual
     assert manual.count("Copies are compared with one another as well as with unsuffixed folders.") == 1

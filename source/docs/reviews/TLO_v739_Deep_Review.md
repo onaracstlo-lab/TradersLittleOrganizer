@@ -1,4 +1,4 @@
-# TLO Inventory v1.7 Build 739: Deep Review — Bug Checks and Consistent User Behavior
+# TLO Inventory v2.0 Build 739: Deep Review — Bug Checks and Consistent User Behavior
 
 **Bundle reviewed:** `music_inventory_flat_bundle_v739.zip` (624 entries; all 623 entries listed in `SHA256SUMS_v739.txt` match; ZIP CRC clean; no duplicate member names)
 **Baseline:** Build 739 remediation plan (follow-up to the Build 732 review) and the still-open items from the Build 700 deep review in `docs/reviews/`

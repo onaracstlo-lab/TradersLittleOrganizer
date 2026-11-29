@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def release(build=664, *, onedir=True):
     assets = [
-        {'name': f'TLO_V1.7Build{build}_Windows_x64.msi'},
-        {'name': f'TLO_V1.7Build{build}_update_Windows.zip'},
-        {'name': f'TLO_V1.7Build{build}_complete_Windows.zip'},
+        {'name': f'TLO_V2.0Build{build}_Windows_x64.msi'},
+        {'name': f'TLO_V2.0Build{build}_update_Windows.zip'},
+        {'name': f'TLO_V2.0Build{build}_complete_Windows.zip'},
     ]
     if onedir:
-        assets.append({'name': f'TLO_V1.7Build{build}_update_Windows_onedir.zip'})
+        assets.append({'name': f'TLO_V2.0Build{build}_update_Windows_onedir.zip'})
     return {'assets': assets}
 
 
@@ -101,7 +101,7 @@ def test_zip_complete_fallback_remains_if_explicitly_requested(tmp_path, monkeyp
 @pytest.mark.parametrize('platform,layout', [('linux','linux'),('darwin','macos')])
 def test_non_windows_updater_remains_zip_based(monkeypatch, tmp_path, platform, layout):
     monkeypatch.setattr(U.sys, 'platform', platform)
-    rel = {'assets': [{'name': f'TLO_V1.7Build664_update_{"Linux" if platform == "linux" else "macOS"}.zip'}]}
+    rel = {'assets': [{'name': f'TLO_V2.0Build664_update_{"Linux" if platform == "linux" else "macOS"}.zip'}]}
     chosen, kind, key = U._choose_asset(rel, 664, tmp_path)
     assert (kind,key) == ('update', layout)
     assert chosen is not None

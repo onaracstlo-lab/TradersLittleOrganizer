@@ -32,7 +32,7 @@ def test_run_settings_two_processes_atomic(tmp_path):
 
 def test_etree_user_agent_tracks_version():
     assert 'DISPLAY_VERSION' in Path(E.__file__).read_text()
-    assert V.DISPLAY_VERSION.startswith('v1.7 Build ')
+    assert V.DISPLAY_VERSION.startswith('v2.0 Build ')
 
 
 def test_copy_request_ps_absolute():

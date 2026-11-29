@@ -1,4 +1,4 @@
-PyInstaller native build notes - TLO v1.7 Build 739
+PyInstaller native build notes - TLO v2.0 Build 739
 ==================================================
 
 TLO ships a restricted, source-built, audio-only FFmpeg 9.0.2 binary.

@@ -91,7 +91,7 @@ def test_msi_start_menu_shortcut_for_artist_search(tmp_path):
     for filename in ('tlo-main.exe', 'tlo-search.exe', 'searchAuxDBs.exe'):
         (stage / filename).write_bytes(b'fake stage executable')
     wxs = tmp_path / 'test.wxs'
-    gen.generate(stage, wxs, '1.7.686')
+    gen.generate(stage, wxs, '2.0.686')
     tree = ET.parse(wxs)
     node = tree.find('.//{*}Shortcut[@Id="TLOAuxDatabaseSearchShortcut"]')
     assert node is not None

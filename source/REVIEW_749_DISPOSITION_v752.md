@@ -1,5 +1,5 @@
 # Build 749 review disposition
-Application Build 750 / companion Process v173. The source package is not a native signed release.
+Application Build 752 / companion Process v175. The source package is not a native signed release.
 
 | Finding | Remediation and evidence |
 |---|---|
@@ -19,10 +19,10 @@ Application Build 750 / companion Process v173. The source package is not a nati
 | L6 | Classify Tag log by leading event code, not a folder name; retain known nonzero numeric summaries. |
 | L7 | Donate opens selectable copyable details; document redundancy versus backup registration. |
 | L8 | Move Reverse and Add Shows guidance to their respective manual sections. |
-| C1 | All current instructions reference Process v173 and Build 750. Historical evidence remains labeled as such. |
+| C1 | All current instructions reference Process v175 and Build 752. Historical evidence remains labeled as such. |
 | C2 | Use and record exactly pinned Ruff 0.16.10. |
 | C3 | Native process records verified SHA-256 values of the three staged masters in BUILD_VERIFICATION and reconciles its source checksum. Master-internal metadata changes deferred. |
-| C4 | Document reviewer-reported prior difference: 877 fewer artist masters, 314 retained as aliases, 563 no longer matched. Not a Build 750 data change; intent and reported comparison not independently confirmed. Prior inventories may require review before replacement. |
+| C4 | Document reviewer-reported prior difference: 877 fewer artist masters, 314 retained as aliases, 563 no longer matched. Not a Build 752 data change; intent and reported comparison not independently confirmed. Prior inventories may require review before replacement. |
 | C5 | Document earlier switch to SQLite venue matching (reviewer spot check: 8 of 10 headers versus 3 before). Real collection logs not supplied, so broader replay not performed. Regression fixtures exercise current parser. |
 | DV1 | Venue anchor corrections deferred per user request; no physical reference data changes. |
 | DC1 | City alias gaps deferred per user request; no physical reference data changes. |

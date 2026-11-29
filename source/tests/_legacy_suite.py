@@ -7632,10 +7632,10 @@ def test_v330_update_destination_uses_sanitized_basename_and_warns_without_diges
     from tlo_version import BUNDLE_BUILD
 
     available_build = BUNDLE_BUILD + 1
-    asset_name = f"TLO_V1.7Build{available_build}_update_Linux.zip"
+    asset_name = f"TLO_V2.0Build{available_build}_update_Linux.zip"
     release = {
-        "tag_name": f"v1.7-build{available_build}",
-        "name": f"TLO v1.7 Build {available_build}",
+        "tag_name": f"v2.0-build{available_build}",
+        "name": f"TLO v2.0 Build {available_build}",
         "assets": [
             {
                 "name": f"../{asset_name}",
@@ -8485,7 +8485,7 @@ def test_v342_current_documentation_contract():
         for name in ("createWindowsDist.ps1", "createLinuxDist.sh", "createMacOSDist.sh")
     )
 
-    assert f"Current document version: {__import__('tlo_version').VERSION} (TLO v1.7)." in requirements
+    assert f"Current document version: {__import__('tlo_version').VERSION} (TLO v2.0)." in requirements
     assert "Build 344" not in requirements
     assert "CHANGES_v344.txt" not in requirements
     assert "eight ZIP assets" in requirements

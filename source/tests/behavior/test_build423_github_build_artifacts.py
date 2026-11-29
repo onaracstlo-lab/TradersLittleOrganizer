@@ -24,7 +24,7 @@ def _doc_text(path: Path) -> str:
 def test_build423_public_version_and_current_documents():
     import tlo_version as V
 
-    assert V.PUBLIC_VERSION == "1.7"
+    assert V.PUBLIC_VERSION == "2.0"
     assert (ROOT / RA.REQUIREMENTS_FILENAME).is_file()
     assert (ROOT / RA.MANUAL_FILENAME).is_file()
 

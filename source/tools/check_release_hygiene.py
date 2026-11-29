@@ -105,7 +105,7 @@ def verify(root: Path, build: int) -> list[str]:
             errors.append('requirements current version content mismatches build')
         if f'Build {build}' not in ''.join(core.itertext()):
             errors.append('requirements core properties mismatch build')
-        if f'Version v1.7 Build {build}' not in manual_text:
+        if f'Version v2.0 Build {build}' not in manual_text:
             errors.append('manual current version content mismatches build')
         if f'TLO Inventory User Manual {suffix}' not in manual_text:
             errors.append('manual metadata mismatches build')

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.behavior
 
 
 def _asset(contents: bytes) -> dict:
-    return {'name': 'TLO_V1.7Build714_Windows_x64.msi',
+    return {'name': 'TLO_V2.0Build714_Windows_x64.msi',
             'browser_download_url': 'https://github.com/onaracstlo-lab/TradersLittleOrganizer/releases/download/tag/file.msi',
             'size': len(contents), 'digest': 'sha256:' + hashlib.sha256(contents).hexdigest()}
 
@@ -29,7 +29,7 @@ def _result(path: Path, contents: bytes) -> U.UpdateCheckResult:
 
 
 def test_published_msi_handoff_reuses_exact_filename_spaces_and_unicode(tmp_path, monkeypatch):
-    name = 'TLO_V1.7Build714_Windows_x64.msi'
+    name = 'TLO_V2.0Build714_Windows_x64.msi'
     downloads = tmp_path / 'My Downloads with spaces' / 'æ'
     downloads.mkdir(parents=True)
     payload = bytes.fromhex('d0cf11e0a1b11ae1') + b'msi fixture payload'
@@ -66,7 +66,7 @@ def test_after_download_file_removed_gives_path_not_false_success(tmp_path, monk
 
 
 def test_missing_after_download_refuses_launch_and_shows_actual_path(tmp_path, monkeypatch):
-    file = tmp_path / 'Downloads' / 'TLO_V1.7Build714_Windows_x64.msi'
+    file = tmp_path / 'Downloads' / 'TLO_V2.0Build714_Windows_x64.msi'
     file.parent.mkdir()
     payload = bytes.fromhex('d0cf11e0a1b11ae1') + b'fixture'
     file.write_bytes(payload)
@@ -81,7 +81,7 @@ def test_missing_after_download_refuses_launch_and_shows_actual_path(tmp_path, m
 
 
 def test_msi_handoff_refuses_modified_path_and_symlink(tmp_path, monkeypatch):
-    file = tmp_path / 'TLO_V1.7Build714_Windows_x64.msi'
+    file = tmp_path / 'TLO_V2.0Build714_Windows_x64.msi'
     payload = bytes.fromhex('d0cf11e0a1b11ae1') + b'original'
     file.write_bytes(payload)
     result = _result(file, payload)
@@ -114,7 +114,7 @@ def test_worker_arguments_pass_download_path_as_single_arg(tmp_path, monkeypatch
     root.mkdir()
     worker = root / 'TLO-MSI-Update-Worker.ps1'
     worker.write_text('# test')
-    file = tmp_path / 'download area' / 'TLO_V1.7Build714_Windows_x64.msi'
+    file = tmp_path / 'download area' / 'TLO_V2.0Build714_Windows_x64.msi'
     file.parent.mkdir()
     file.write_bytes(bytes.fromhex('d0cf11e0a1b11ae1')+b'1')
     calls = []

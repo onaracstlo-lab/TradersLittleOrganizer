@@ -157,7 +157,7 @@ def test_build521_packaged_help_names_are_executable_style(capsys):
 def test_build521_dialog_title_helper_versions_titles():
     gui = _load("tlo-main.py", "tlo_main_build521_dialog_title")
     title = gui._dialog_title("Manual Updates")
-    assert title.startswith("Manual Updates v1.7 Build ")
+    assert title.startswith("Manual Updates v2.0 Build ")
     source = (ROOT / "tlo-main.py").read_text(encoding="utf-8")
     assert 'messagebox.showinfo("tlo-main"' not in source
     assert 'messagebox.showwarning("tlo-main"' not in source

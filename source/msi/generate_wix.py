@@ -51,7 +51,7 @@ def stable_guid(path):
 def parse_version(value):
     match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", value)
     if not match:
-        raise ValueError("Use MSI 3-part version MAJOR.MINOR.BUILD, e.g. 1.7.654")
+        raise ValueError("Use MSI 3-part version MAJOR.MINOR.BUILD, e.g. 2.0.654")
     major, minor, build = map(int, match.groups())
     if major > 255 or minor > 255 or build > 65535 or build == 0:
         raise ValueError("MSI version out of supported range")

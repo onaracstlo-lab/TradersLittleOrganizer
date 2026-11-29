@@ -58,7 +58,7 @@ ___________ test_current_manual_and_historical_changelog_consistent ____________
         assert 'Historical record: CHANGES_v353.txt' in history
         assert f'Bundle v{V.BUNDLE_BUILD}' in readme.splitlines()[0]
 >       assert 'Native GitHub Build Process: v170' in readme
-E       AssertionError: assert 'Native GitHub Build Process: v170' in 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v1.7 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n'
+E       AssertionError: assert 'Native GitHub Build Process: v170' in 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v2.0 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n'
 
 tests/behavior/test_build650_current_documents.py:45: AssertionError
 ____________ test_app_release_documentation_mentions_approval_gate _____________
@@ -70,8 +70,8 @@ ____________ test_app_release_documentation_mentions_approval_gate _____________
         assert "promot" in text.lower()
         assert "Build Process v165" in (root / "docs/history/SOURCE_BUNDLE_README_v733.txt").read_text(encoding="utf-8")
 >       assert "Native GitHub Build Process: v170" in (root / RA.SOURCE_README_FILENAME).read_text(encoding="utf-8")
-E       AssertionError: assert 'Native GitHub Build Process: v170' in 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v1.7 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n'
-E        +  where 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v1.7 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n' = read_text(encoding='utf-8')
+E       AssertionError: assert 'Native GitHub Build Process: v170' in 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v2.0 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n'
+E        +  where 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v2.0 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n' = read_text(encoding='utf-8')
 E        +    where read_text = (PosixPath('/workspace/scratch/c32cc1c9c282/app') / 'SOURCE_BUNDLE_README_v748.txt').read_text
 E        +      where 'SOURCE_BUNDLE_README_v748.txt' = RA.SOURCE_README_FILENAME
 
@@ -82,7 +82,7 @@ _______________ test_current_readme_contents_and_source_pointer ________________
         text=(ROOT/RA.SOURCE_README_FILENAME).read_text(encoding='utf-8')
         assert text.splitlines()[0].startswith(f'TLO Source Bundle v{V.BUNDLE_BUILD}')
 >       assert 'Native GitHub Build Process: v171' in text
-E       AssertionError: assert 'Native GitHub Build Process: v170' in 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v1.7 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n'
+E       AssertionError: assert 'Native GitHub Build Process: v170' in 'TLO Source Bundle v748 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION\nTraders Little Organizer v2.0 Build 748\nNat...r except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.\n'
 
 tests/contracts/test_build678_documentation_cleanup.py:16: AssertionError
 =============================== warnings summary ===============================

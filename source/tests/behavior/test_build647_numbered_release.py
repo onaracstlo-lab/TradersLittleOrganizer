@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_new_numbered_release_not_a_v646_reissue():
     assert BUNDLE_BUILD >= 647
     assert VERSION == f'v{BUNDLE_BUILD}'
-    assert DISPLAY_VERSION == f'v1.7 Build {BUNDLE_BUILD}'
+    assert DISPLAY_VERSION == f'v2.0 Build {BUNDLE_BUILD}'
     for fn in (f'CHANGES_{VERSION}.txt',f'BUILD_VERIFICATION_{VERSION}.txt',
                f'REGRESSION_RESULTS_{VERSION}.txt',f'SOURCE_BUNDLE_README_{VERSION}.txt',
                f'TLO_Inventory_Requirements_Working_{VERSION}.docx',

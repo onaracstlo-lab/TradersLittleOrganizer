@@ -1171,7 +1171,7 @@ class App:
             command=lambda: self._run_after_menu_closes(self._open_redundancy_groups),
         )
         self.search_menu = tk.Menu(self.hamburger_menu, tearoff=False)
-        for label, database in (("Inventory", "Inventory"), ("Artist", "Artist"), ("Cities", "City"), ("Venues", "Venue")):
+        for label, database in (("Inventory", "Inventory"), ("Artist DB", "Artist"), ("City DB", "City"), ("Venue DB", "Venue")):
             self.search_menu.add_command(label=label, command=lambda db=database:
                 self._run_after_menu_closes(lambda: self._open_search(db)))
         self.hamburger_menu.add_cascade(label="Search", menu=self.search_menu)

@@ -1,7 +1,7 @@
-TLO v1.7 Build 750 — NOT RELEASE-ATTESTED
-Companion TLO GitHub Build Process v173.
-Current source candidate; hosted acceptance is NOT ATTESTED for Build 750.
-Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v750.txt.
+TLO v2.0 Build 752 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v175.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 752.
+Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v752.txt.
 
 Historical Build 532 / Build 613 evidence — PREVIOUS BUILDS ONLY:
   Xvfb display (CI=1): previous standalone GUI tests were run under virtual display.
@@ -30,11 +30,6 @@ Build 747: responsive MSI progress UI; native PowerShell parsing, UI smoke and f
 Build 749: database-free raw source, external master staging and contamination gate; native acceptance remains required.
 
 
-Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 750.
+Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 752.
 
-Build 750 local verification: 3398 application tests passed, 41 skipped, one
-environment-blocked multiprocessing test deselected following an attempted run;
-8 subtests passed. Process v173: 217 passed, 21 skipped. Pinned Ruff 0.16.10,
-source hygiene, current requirements catalog, and raw archive contamination and
-checksum gates verified locally. Actual native/hosted acceptance remains NOT
-ATTESTED. See REGRESSION_RESULTS_v750.txt and REVIEW_749_DISPOSITION_v750.md.
+Current local verification: see REGRESSION_RESULTS_v752.txt. Native hosted acceptance remains NOT ATTESTED.

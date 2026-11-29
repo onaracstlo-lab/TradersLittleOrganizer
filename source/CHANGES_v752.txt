@@ -1,3 +1,10 @@
+TLO v2.0 Build 752 — Build readiness correction
+
+Correct User Manual and Requirements metadata, operator commands, signed historical fixture and current Search labels. Preserve all gates; no database data added. Companion process v175.
+
+TLO v2.0 Build 751 — version transition and Search labels (superseded source candidate)
+
+Historical builds follow.
 TLO v1.7 Build 750 — Build 749 review remediation
 
 Remediate Build 749 review: recover pre-registration Reverse safely, record content-based Tag Copy completion, isolate failing inventory roots, repair legacy registration migration, preserve venue punctuation, prioritize exact artist names, constrain ambiguous artist aliases, and make MSI progress display best-effort. Clarify errors, donation details, and documentation. External masters unchanged.

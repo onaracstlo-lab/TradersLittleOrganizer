@@ -36,7 +36,7 @@ def test_wix_license_reference_is_real_rtf_file(tmp_path):
     stage.mkdir()
     (stage / 'tlo-main.exe').write_bytes(b'fake')
     wxs = tmp_path / 'generated.wxs'
-    WIX.generate(stage, wxs, '1.7.662')
+    WIX.generate(stage, wxs, '2.0.662')
     root = ET.parse(wxs).getroot()
     ns = {'w': WIX.NS, 'ui': WIX.UI_NS}
     license_vars = root.findall('.//w:WixVariable[@Id="WixUILicenseRtf"]', ns)
@@ -55,4 +55,4 @@ def test_missing_license_must_fail_closed(tmp_path, monkeypatch):
     (stage / 'tlo-main.exe').write_bytes(b'fake')
     monkeypatch.setattr(WIX, '__file__', str(fake_module))
     with pytest.raises(FileNotFoundError, match='Missing GNU GPL v3 MSI license'):
-        WIX.generate(stage, tmp_path / 'out.wxs', '1.7.662')
+        WIX.generate(stage, tmp_path / 'out.wxs', '2.0.662')

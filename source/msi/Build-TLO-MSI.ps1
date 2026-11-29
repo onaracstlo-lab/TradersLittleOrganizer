@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$DataSourceDirectory,
     [Parameter(Mandatory)][ValidateRange(1, 65535)][int]$BuildNumber,
-    [string]$VersionPrefix = '1.7',
+    [string]$VersionPrefix = '2.0',
     [string]$SignToolPath = $env:TLO_SIGNTOOL_PATH,
     [string]$MainExe
 )
