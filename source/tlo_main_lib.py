@@ -127,7 +127,6 @@ def run_inventory(config) -> int:
         validate_required_databases(config)
         for message in optional_database_status(config):
             console_print(config, message)
-        _preflight_cross_root_show_identities(config)
         config.storage_identity_enabled = True
         walk_trees(config)
         config.inventory_scanning_complete = True

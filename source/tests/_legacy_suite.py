@@ -9102,12 +9102,10 @@ def test_v351_inventory_hamburger_donate_cascades_and_details():
     build_source = inspect.getsource(gui.App._build)
 
     assert 'self.hamburger_menu.add_cascade(label="Donate", menu=self.donate_menu)' in build_source
-    assert 'self.donate_menu.add_cascade(label="Venmo", menu=self.venmo_menu)' in build_source
-    assert 'self.donate_menu.add_cascade(label="Check", menu=self.check_menu)' in build_source
-    assert 'self.venmo_menu.add_command(label="@James-Scarano-3")' in build_source
-    assert 'self.check_menu.add_command(label="James Scarano")' in build_source
-    assert 'self.check_menu.add_command(label="49 Majestic Ave.")' in build_source
-    assert 'self.check_menu.add_command(label="Nashua, NH 03063")' in build_source
+    assert 'self.donate_menu.add_command(label="Venmo", command=' in build_source
+    assert 'self.donate_menu.add_command(label="Check", command=' in build_source
+    assert '@James-Scarano-3' in build_source
+    assert 'James Scarano' in build_source and '49 Majestic Ave.' in build_source and 'Nashua, NH 03063' in build_source
 
 
 def test_v351_donate_details_are_documented():
@@ -9130,14 +9128,13 @@ def test_v351_donate_details_are_documented():
 
 def test_v351_donation_details_use_normal_menu_text():
     source = _source_text("tlo-main.py")
-    for label in ("@James-Scarano-3", "James Scarano", "49 Majestic Ave.", "Nashua, NH 03063"):
-        line = next(line for line in source.splitlines() if f'add_command(label="{label}"' in line)
-        assert 'state="disabled"' not in line
-    assert "normal dark menu text" in _source_text("TLO-FAQ.txt")
+    assert 'text.configure(state="disabled")' in source
+    assert 'Copy Details' in source and 'clipboard_append(details)' in source
+    assert "Copy Details" in _source_text("TLO-FAQ.txt")
     requirements = _docx_text(RA.REQUIREMENTS_FILENAME)
     manual = _source_text(RA.MANUAL_FILENAME)
-    assert "dark text rather than disabled gray text" in requirements
-    assert "normal dark menu text instead of disabled gray text" in manual
+    assert "Copy Details" in requirements
+    assert "Copy Details" in manual
 
 
 def test_v351_about_contact_uses_gmail_wording():

@@ -13,6 +13,7 @@ __version__ = _TLO_CANONICAL_VERSION
 import ctypes
 import copy
 import json
+import hashlib
 import os
 import platform
 import plistlib
@@ -47,6 +48,7 @@ OBSERVATION_PREFIX = "# STORAGE_OBSERVATION: "
 ARCHIVED_PREFIX = "# STORAGE_ARCHIVED_IDENTITY: "
 OPERATION_PREFIX = "# STORAGE_OPERATION: "
 MIGRATED = "# STORAGE_LEGACY_MIGRATED: 1"
+LEGACY_SKIPPED_PREFIX = "# STORAGE_LEGACY_SKIPPED: "
 SCHEMA = 1
 
 
@@ -91,12 +93,17 @@ def _signature(path):
 
 
 _PLACEHOLDERS = {"unknown", "none", "n/a", "0", "00000000", "not specified",
-                 "00000000-0000-0000-0000-000000000000", "00000000000000000000000000000000"}
+                 "00000000-0000-0000-0000-000000000000", "00000000000000000000000000000000",
+                 "to be filled by o.e.m.", "to be filled by oem", "default string", "system serial number",
+                 "not available", "not applicable", "no serial number", "123456789", "0123456789"}
 
 
 def _hardware_value(value):
     text = str(value if value is not None else "").strip().strip("{}").strip()
-    return "" if text.casefold() in _PLACEHOLDERS else text
+    normalized = text.casefold().replace("-", "")
+    if text.casefold() in _PLACEHOLDERS or re.fullmatch(r"0+", normalized) or (len(normalized) >= 4 and normalized.isalpha() and len(set(normalized)) == 1):
+        return ""
+    return text
 
 
 def _minimal_hardware(data):
@@ -213,22 +220,90 @@ def _cached_headers(path, _signature_value):
     return tuple(_header_identities(path))
 
 
-def _legacy_registry(home):
+def _legacy_raw(home):
+    path = os.path.join(home, REGISTRY)
     try:
-        with open(os.path.join(home, REGISTRY), encoding="utf-8") as src:
+        with open(path, encoding="utf-8") as src:
             data = json.load(src)
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:
-        raise StorageIdentityError("Legacy storage identity data cannot be read. Restore it from backup.") from exc
+        raise StorageIdentityError(f"Cannot read old storage identification file {path}. Restore it from backup; no entries were changed.") from exc
     if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("roots"), dict):
-        raise StorageIdentityError("Unrecognized legacy storage identity data.")
-    validated = {}
-    for ident, item in data["roots"].items():
+        raise StorageIdentityError(f"Unrecognized old storage identification file {path}. Restore it from backup.")
+    return data["roots"]
+
+
+def _legacy_fingerprint(item):
+    return hashlib.sha256(json.dumps(item, sort_keys=True, ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+def _legacy_skipped(home):
+    path = _journal_path(home)
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape") as src:
+            return {(v["id"], v["sha256"]) for line in src if line.startswith(LEGACY_SKIPPED_PREFIX)
+                    for v in [_decode(line, LEGACY_SKIPPED_PREFIX)]}
+    except FileNotFoundError:
+        return set()
+
+
+def _migrate_legacy_entry(ident, item):
+    """TLO owns its generated IDs; recover absent IDs deterministically."""
+    label = f"{item.get('name', '(unnamed)')} ({item.get('path', 'folder unknown')})" if isinstance(item, dict) else "(invalid entry)"
+    try:
+        root_uuid = uuid.UUID(ident)
+        if str(root_uuid) != ident or not isinstance(item, dict):
+            raise ValueError()
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise StorageIdentityError(f"Entry {ident} {label}: invalid entry identifier.") from exc
+    for field in ("name", "path", "prefix"):
+        if not isinstance(item.get(field), str) or not item[field].strip():
+            raise StorageIdentityError(f"Entry {ident} {label}: missing or invalid {field}.")
+    new = copy.deepcopy(item)
+    for field in ("volume_id", "collection_id"):
+        if not new.get(field):
+            new[field] = str(uuid.uuid5(root_uuid, field))
+    try:
+        return _validated_entry(ident, new)
+    except (StorageIdentityError, ValueError, TypeError, KeyError) as exc:
+        raise StorageIdentityError(f"Entry {ident} {label}: invalid storage metadata or location history.") from exc
+
+
+def legacy_migration_issues(home):
+    if _journal_state(_journal_path(home), _signature(_journal_path(home)))[2]:
+        return {}
+    skipped = _legacy_skipped(home)
+    issues = {}
+    for ident, item in _legacy_raw(home).items():
+        if (ident, _legacy_fingerprint(item)) in skipped:
+            continue
         try:
-            validated[ident] = _validated_entry(ident, item)
-        except (StorageIdentityError, ValueError, TypeError, KeyError) as exc:
-            raise StorageIdentityError(f"Cannot migrate legacy {REGISTRY} entry {ident}: {exc}. Restore or repair the legacy file; nothing was migrated.") from exc
+            _migrate_legacy_entry(ident, item)
+        except StorageIdentityError as exc:
+            issues[ident] = str(exc)
+    return issues
+
+
+def skip_legacy_entry(home, ident):
+    """Explicitly quarantine exactly one rejected old entry; original stays untouched."""
+    issues = legacy_migration_issues(home)
+    if ident not in issues:
+        raise StorageIdentityError("Select a rejected old entry; no valid entry can be skipped.")
+    item = _legacy_raw(home)[ident]
+    _append_journal(home, [_encode(LEGACY_SKIPPED_PREFIX, {"id": ident, "sha256": _legacy_fingerprint(item)})])
+
+
+def _legacy_registry(home):
+    skipped = _legacy_skipped(home)
+    validated = {}
+    for ident, item in _legacy_raw(home).items():
+        if (ident, _legacy_fingerprint(item)) in skipped:
+            continue
+        try:
+            validated[ident] = _migrate_legacy_entry(ident, item)
+        except StorageIdentityError as exc:
+            raise StorageIdentityError(f"Cannot migrate legacy {REGISTRY}: {exc} Open Manage Storage Identities → Skip Old Entry, or restore the file from backup. No entries were migrated.") from exc
     return validated
 
 
@@ -296,6 +371,15 @@ def _validated_operation(value):
     for name in ("recorded_ns", "completed_ns"):
         if name in value and (type(value[name]) is not int or value[name] <= 0):
             raise StorageIdentityError("Invalid storage operation timestamp.")
+    manifest = value.get("copy_manifest")
+    if manifest is not None:
+        if value.get("code") != "TAG_COPY" or "completed_ns" not in value or not isinstance(manifest, dict):
+            raise StorageIdentityError("Invalid copy completion manifest.")
+        for path, item in manifest.items():
+            if not isinstance(path, str) or not path or path.startswith(("/", "\\")) or ".." in path.replace("\\", "/").split("/") or not isinstance(item, list):
+                raise StorageIdentityError("Invalid path in copy completion manifest.")
+            if item != ["directory"] and not (len(item) == 3 and item[0] == "file" and type(item[1]) is int and item[1] >= 0 and isinstance(item[2], str) and re.fullmatch(r"[a-f0-9]{64}", item[2])):
+                raise StorageIdentityError("Invalid file evidence in copy completion manifest.")
     return value
 
 
@@ -388,7 +472,7 @@ def storage_log_header(home, path, volume_label="", *, refresh=True):
     if any(_relative(path, item["path"]) is not None or
            (volume_label and item["name"].casefold() == volume_label.casefold())
            for item in roots.values()):
-        raise StorageIdentityError("Log scope does not match its registered storage. Reconnect or register the correct collection.")
+        raise StorageIdentityError(f'Folder {path} does not match its registered inventory [{volume_label or "unknown"}]. Open Manage Storage Identities → Connect / Replace or Register Backup Copy.')
     return _encode(OBSERVATION_PREFIX, {"scope": os.path.abspath(path), "hardware": info, "last_seen": _now()})
 
 
@@ -653,14 +737,14 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
             prior = item.get("path", "")
             if prior and _path_key(prior) != _path_key(path) and _relative(prior, path) is not None and os.path.isdir(prior):
                 if read_marker(prior) == key:
-                    raise StorageIdentityError("This folder contains another registered inventory. Select that inventory root or its subfolders instead.")
+                    raise StorageIdentityError(f'Folder {path} contains registered inventory [{item["name"]}] at {prior}. Select that inventory folder or a subfolder instead.')
     if replacement_id:
         if replacement_id not in roots:
             raise StorageIdentityError("Select an existing inventory in Manage Storage Identities.")
         if marker and marked_root != path:
             raise StorageIdentityError("Choose the registered root itself, not a folder inside another inventory.")
         if marker and marker != replacement_id and marker in roots:
-            raise StorageIdentityError("This folder belongs to a different registered inventory.")
+            raise StorageIdentityError(f'Folder {path} belongs to [{roots[marker]["name"]}], not the selected inventory. Choose the correct folder or Register Backup Copy.')
         root, ident = path, replacement_id
         old = roots[ident]
         previous = old.get("path", "")
@@ -670,18 +754,18 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
             except OSError:
                 same = False
             if not same:
-                raise StorageIdentityError("The original folder is still connected. Register this as a separate copy instead.")
+                raise StorageIdentityError(f'Inventory [{old["name"]}] is still connected at {previous}. Register {root} using Register Backup Copy instead.')
         marker_written = marker == ident or _create_marker(root, ident, replace=bool(marker))
         if not marker_written and not (not old.get("marker_required", False)
                                        and _strong_partition_match(old.get("hardware", {}), info)):
-            raise StorageIdentityError("Replacement requires a writable identification file.")
+            raise StorageIdentityError(f'Replacing [{old["name"]}] at {root} requires a writable identification file.')
         old.setdefault("previous_locations", []).append({"path": old["path"], "hardware": old.get("hardware", {})})
     elif marker and not separate:
         root, ident = marked_root, marker
         old = roots.get(ident)
         if old:
             if not _verified(old, root, info, marker, ident):
-                raise StorageIdentityError("Storage may be a clone or replacement. Use Manage Storage Identities to register it separately or reconnect the previous inventory.")
+                raise StorageIdentityError(f'Folder {root} may be a clone or replacement of [{old["name"]}]. Open Manage Storage Identities and choose Register Backup Copy, Register New, or Connect / Replace for the same collection.')
             # If both locations remain connected, the same UUID must not identify
             # two distinct directories (including clones on one disk).
             previous = old.get("path", "")
@@ -691,7 +775,7 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
                 except OSError:
                     same = False
                 if not same and read_marker(previous) == ident:
-                    raise StorageIdentityError("The same identification file exists on two connected folders. Register the copy separately in Manage Storage Identities.")
+                    raise StorageIdentityError(f'The same identification file for [{old["name"]}] exists on two connected folders: {previous} and {root}. Open Manage Storage Identities → Register Backup Copy or Register New.')
         elif not register:
             return None
     else:
@@ -714,7 +798,7 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
                 if _relative(root, registered_root) is not None:
                     candidates.append((key, item, registered_root))
                 elif _relative(registered_root, root) is not None:
-                    raise StorageIdentityError("This folder contains another registered inventory. Select that inventory root instead.")
+                    raise StorageIdentityError(f'Folder {root} contains registered inventory [{item["name"]}] at {registered_root}. Select that inventory folder instead.')
             if candidates:
                 if separate:
                     raise StorageIdentityError("This folder is already registered or lies inside a registered inventory. Select an unregistered root.")
@@ -726,7 +810,7 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
                 if _path_key(prior) != _path_key(root) and os.path.isdir(prior):
                     prior_info = _minimal_hardware(capture_storage(prior))
                     if _strong_partition_match(old.get("hardware", {}), prior_info) and _verified(old, prior, prior_info, "", ident) and not os.path.samefile(prior, root):
-                        raise StorageIdentityError("Multiple connected locations match this markerless inventory. Select a verified root.")
+                        raise StorageIdentityError(f'Both {prior} and {root} match [{old["name"]}] without an identification file. Select the original inventory folder, or use Manage Storage Identities → Register Backup Copy.')
                 if register:
                     marker_written = _create_marker(root, ident)
         if not ident:
@@ -736,7 +820,7 @@ def resolve_root(home, path, *, register=False, legacy_name=None, replacement_id
             marker_written = _create_marker(root, ident, replace=bool(marker and separate))
             if not marker_written:
                 if marker or not _strong_partition_match(info, info):
-                    raise StorageIdentityError("Cannot identify this read-only folder reliably. Choose a writable inventory root or connect the drive locally.")
+                    raise StorageIdentityError(f'Cannot identify read-only inventory folder {root} reliably. Choose a writable inventory folder or connect the drive locally.')
     if legacy_name is not None and old is not None and old["name"].casefold() != str(legacy_name).casefold():
         raise StorageIdentityError("This folder already has a different inventory name. Its existing inventory is preserved; select the original unregistered folder instead.")
     if not register and not replacement_id:
@@ -902,7 +986,7 @@ def storage_name_and_path(home, path):
     if registered_entry(home, label) or (label and any(
             str(item.get("hardware", {}).get("label", "")).casefold() == label.casefold()
             for item in roots.values())):
-        raise StorageIdentityError("This folder is not the registered inventory. Open Manage Storage Identities.")
+        raise StorageIdentityError(f'Folder {path} is not the registered inventory [{label}]. Open Manage Storage Identities → Connect / Replace or Register Backup Copy.')
     return label, path
 
 
@@ -935,18 +1019,24 @@ def operation_evidence_key(line):
 
 
 def folder_operation_identity_line(home, line):
-    """Encode evidence adjacent to the operation in its existing tag log."""
+    """Encode per-operation evidence adjacent to the operation in its tag log."""
     completed = line.startswith("TAG_COPY_COMPLETE: ")
     key = folder_operation_key(line.replace("TAG_COPY_COMPLETE: ", "TAG_COPY: ", 1) if completed else line)
     if not key:
         return ""
     code, source, destination = key
     ids = folder_operation_roots(home, source, destination)
-    if not any(ids) and code != "TAG_COPY":
-        return ""
     evidence = {"code": code, "source": source, "destination": destination, "identities": ids}
-    if code == "TAG_COPY":
-        evidence["completed_ns" if completed else "recorded_ns"] = time.time_ns()
+    evidence["completed_ns" if completed else "recorded_ns"] = time.time_ns()
+    if completed:
+        from tlo_reverse_folders import copy_completion_manifest
+        try:
+            # Preserve exact music/setlist bytes; do not rely on mutable timestamps.
+            evidence["copy_manifest"] = copy_completion_manifest(destination)
+        except OSError:
+            # The copy itself succeeded. Without a manifest it is not eligible
+            # for automatic removal. No completion evidence is fabricated.
+            return ""
     return _encode(OPERATION_PREFIX, evidence)
 
 
@@ -977,39 +1067,122 @@ def _operation_evidence(home, extra_path=""):
             with open(candidate, encoding="utf-8", errors="surrogateescape") as src:
                 for line in src:
                     if line.startswith(OPERATION_PREFIX):
-                        add(_decode(line, OPERATION_PREFIX))
+                        try:
+                            add(_decode(line, OPERATION_PREFIX))
+                        except StorageIdentityError:
+                            # Malformed evidence must not authorize an operation.
+                            # Preserve a fail-closed marker for an identifiable key.
+                            try:
+                                value = json.loads(line[len(OPERATION_PREFIX):])
+                                if isinstance(value, dict):
+                                    key = (value.get("code"), value.get("source"), value.get("destination"))
+                                    if all(isinstance(v, str) for v in key):
+                                        records.setdefault(key, []).append("invalid")
+                            except (ValueError, TypeError):
+                                pass
     if not migrated:
         for record in _legacy_operation_records(home):
             add(record)
     return records
 
 
-def check_folder_operation(home, code, source, destination, verified, evidence_path=""):
-    """Refuse to reverse unverified/reused registered paths."""
+def _historical_observation(evidence_path, endpoint, entry, operation_key, verified):
+    """Use only historical observations associated with the selected log."""
+    if not evidence_path or not os.path.isfile(evidence_path):
+        return "missing"
+    try:
+        created = datetime.fromisoformat(entry["created"])
+    except (KeyError, ValueError, TypeError):
+        return "missing"
+    cache_key = ("pre-registration-observations", evidence_path)
+    if cache_key not in verified:
+        observations, recorded = [], {}
+        with open(evidence_path, encoding="utf-8", errors="surrogateescape") as src:
+            for line in src:
+                try:
+                    if line.startswith(OBSERVATION_PREFIX):
+                        value = _decode(line, OBSERVATION_PREFIX)
+                        observations.append((value["scope"], value["hardware"], datetime.fromisoformat(value["last_seen"])))
+                    elif line.startswith(OPERATION_PREFIX):
+                        value = _validated_operation(_decode(line, OPERATION_PREFIX))
+                        if "recorded_ns" in value:
+                            k = (value["code"], value["source"], value["destination"])
+                            recorded.setdefault(k, set()).add(value["recorded_ns"])
+                except (StorageIdentityError, KeyError, ValueError, TypeError, AttributeError):
+                    continue
+        verified[cache_key] = observations, recorded
+    observations, recorded = verified[cache_key]
+    timestamps = recorded.get(operation_key, set())
+    if any(stamp >= int(created.timestamp() * 1_000_000_000) for stamp in timestamps):
+        # A timestamped operation after registration cannot be pre-registration
+        # evidence. Do not allow confirmation to override this contradiction.
+        return "contradiction"
+    found = False
+    for scope, hardware, observed in observations:
+        try:
+            mount = hardware.get("mount") or scope
+            if (_relative(endpoint, mount) is None or _relative(scope, mount) is None
+                    or observed >= created):
+                continue
+            if timestamps and any(int(observed.timestamp() * 1_000_000_000) > stamp for stamp in timestamps):
+                continue
+            if _conflict(hardware, entry.get("hardware", {})):
+                return "contradiction"
+            # A matching disk observed in an unrelated branch cannot authenticate
+            # the affected folder. Such cases need separate confirmation.
+            if _relative(endpoint, scope) is not None and _strong_partition_match(hardware, entry.get("hardware", {})):
+                found = True
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+    return "match" if found else "missing"
+
+
+def check_folder_operation(home, code, source, destination, verified, evidence_path="", confirm_unrecorded=None):
+    """Verify recorded identities and allow proven pre-registration history."""
     roots = folder_operation_roots(home, source, destination)
     key = ("storage-operation-evidence", os.path.abspath(home), evidence_path)
     if key not in verified:
         verified[key] = _operation_evidence(home, evidence_path)
-    evidence = verified[key].get((code.upper(), _path_key(source), _path_key(destination)), [])
+    operation_key = (code.upper(), _path_key(source), _path_key(destination))
+    evidence = verified[key].get(operation_key, [])
+    def reject(reason):
+        verified["operation-conflict-reason"] = reason
+        return False
+    verified.pop("operation-conflict-reason", None)
     if not evidence and not any(roots):
         return True
-    if len(evidence) != 1 or evidence[0] != roots:
-        return False
-    for endpoint, root in zip((source, destination), roots):
+    if len(evidence) > 1 or (evidence and evidence[0] == "invalid"):
+        return reject("Storage history is ambiguous or malformed")
+    previous = evidence[0] if evidence else [None, None]
+    unverified = []
+    for endpoint, old, root in zip((source, destination), previous, roots):
+        if old is not None and old != root:
+            return reject("Recorded inventory identity differs from the connected inventory")
         if not root:
             continue
         ident, _volume_id, _generation = root
         entry = load_registry(home).get(ident)
         if not entry:
-            return False
+            return reject(f"Inventory registration missing for {endpoint}")
         if ident not in verified:
             probe = resolve_root(home, entry["path"])
             verified[ident] = bool(probe and probe[0] == ident)
         if not verified[ident]:
-            return False
+            return reject(f"Cannot verify connected inventory [{entry['name']}] at {entry['path']}")
         marker = read_marker(entry["path"])
         if (marker or entry.get("marker_required")) and marker != ident:
-            return False
+            return reject(f"Identification file for [{entry['name']}] does not match at {entry['path']}")
         if _relative(os.path.realpath(endpoint), os.path.realpath(entry["path"])) is None:
-            return False
+            return reject(f"Folder escapes inventory [{entry['name']}]: {endpoint}")
+        if old is None:
+            observation = _historical_observation(evidence_path, endpoint, entry, operation_key, verified)
+            if observation == "contradiction":
+                return reject(f"Historical drive/partition evidence contradicts [{entry['name']}] at {endpoint}")
+            if observation != "match":
+                unverified.append(f"[{entry['name']}] {endpoint}")
+    if unverified:
+        reason = ("No historical storage identity was recorded (possibly before registration); drive/partition evidence is missing for "
+                  + "; ".join(unverified))
+        if not callable(confirm_unrecorded) or confirm_unrecorded(reason + f"\n\nOriginal: {source}\nDestination: {destination}\nConfirm only if these are the original folders on the same collection.") is not True:
+            return reject(reason + ". Verify the folders and explicitly confirm unrecorded storage before retrying")
     return True

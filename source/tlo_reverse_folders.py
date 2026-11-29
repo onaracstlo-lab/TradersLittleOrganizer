@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import stat
 from typing import Callable, Iterable, Optional
 
 from logging_lib import ensure_logs_dir
@@ -37,6 +38,7 @@ class FolderOperation:
     source: str
     destination: str
     completed_ns: int | None = None
+    copy_manifest: dict | None = None
 
     @property
     def operation(self) -> str:
@@ -115,11 +117,15 @@ def operations_from_log(log_path: str, skipped: list | None = None) -> list[Fold
                         record = _validated_operation(json.loads(raw[len(OPERATION_PREFIX):]))
                         if record["code"] == "TAG_COPY":
                             key = (_key(_norm(record["source"])), _key(_norm(record["destination"])))
-                            bucket = stamps.setdefault(key, (set(), set()))
+                            bucket = stamps.setdefault(key, (set(), {}))
                             if "recorded_ns" in record:
                                 bucket[0].add(record["recorded_ns"])
                             if "completed_ns" in record:
-                                bucket[1].add(record["completed_ns"])
+                                stamp = record["completed_ns"]
+                                manifest = record.get("copy_manifest")
+                                if stamp in bucket[1] and bucket[1][stamp] != manifest:
+                                    bucket[0].add(-1)  # contradictory completion evidence
+                                bucket[1][stamp] = manifest
                         continue
                     match = _TRANSFER_RE.match(raw.strip())
                     if not match:
@@ -138,9 +144,9 @@ def operations_from_log(log_path: str, skipped: list | None = None) -> list[Fold
     # paths. Never choose a timestamp from another copy of those paths.
     for index, operation in enumerate(result):
         if operation.code == "TAG_COPY":
-            started, completed = stamps.get((_key(operation.source), _key(operation.destination)), (set(), set()))
+            started, completed = stamps.get((_key(operation.source), _key(operation.destination)), (set(), {}))
             if len(started) == len(completed) == 1 and min(started) <= min(completed):
-                result[index] = replace(operation, completed_ns=min(completed))
+                result[index] = replace(operation, completed_ns=min(completed), copy_manifest=completed[min(completed)])
     return result
 
 
@@ -186,9 +192,10 @@ def prepare_reverse_plan(
             raise ReverseFoldersError("The specified log contains no folder operation matching the requested path.")
         return ReversePlan(resolved_home, requested, chosen, tuple(ops), len(skipped))
 
-    candidates: list[tuple[str, list[FolderOperation], int, float]] = []
+    candidates: list[tuple[str, list[FolderOperation], int, float, int]] = []
     for candidate in _candidate_tag_logs(resolved_home):
-        ops = _matching_operations(candidate, requested, skipped)
+        candidate_skipped = []
+        ops = _matching_operations(candidate, requested, candidate_skipped)
         if not ops:
             continue
         current_count = sum(1 for op in ops if _operation_is_current(op))
@@ -198,7 +205,7 @@ def prepare_reverse_plan(
             mtime = os.path.getmtime(candidate)
         except OSError:
             mtime = 0.0
-        candidates.append((candidate, ops, active_score, mtime))
+        candidates.append((candidate, ops, active_score, mtime, len(candidate_skipped)))
 
     if not candidates:
         raise ReverseFoldersError(f"No logged folder operation matches: {requested}")
@@ -229,17 +236,26 @@ def prepare_reverse_plan(
             "More than one logged run matches the requested path and current folder state: " + names + ". Use a narrower path or --log."
         )
     chosen = active_best[0] if active_best else max(best, key=lambda item: item[3])
-    return ReversePlan(resolved_home, requested, chosen[0], tuple(chosen[1]), len(skipped))
+    return ReversePlan(resolved_home, requested, chosen[0], tuple(chosen[1]), chosen[4])
 
 
 def _raise_walk_error(error: OSError) -> None:
     raise error
 
 
+def _os_sidecar(name: str) -> bool:
+    leaf = name.casefold()
+    return (leaf in {".ds_store", "thumbs.db", "desktop.ini"} or leaf.startswith("._")
+            or bool(re.fullmatch(r"albumart(?:small|_.*)?\.(?:jpg|jpeg|png)", leaf)))
+
+
 def _relative_file_names(root: str) -> set[str]:
     found: set[str] = set()
     for current, _dirs, files in os.walk(root, onerror=_raise_walk_error):
         for name in files:
+            full = os.path.join(current, name)
+            if _os_sidecar(name) and not os.path.islink(full):
+                continue
             found.add(os.path.normcase(os.path.normpath(os.path.relpath(os.path.join(current, name), root))))
     return found
 
@@ -288,26 +304,57 @@ def _trees_exactly_match_preserving_symlinks(left_root: str, right_root: str) ->
         return False
 
 
-def _possible_post_copy_replacements(op: FolderOperation) -> list[str]:
-    """Return copied files whose timestamps indicate modification after the logged run.
+def copy_completion_manifest(root: str) -> dict:
+    """Immutable content manifest of a successful copy; no directory time or ctime."""
+    result = {}
+    def ordinary(path):
+        info = os.stat(path, follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+            raise OSError(f"Linked path cannot be safely removed by Reverse: {path}")
+        return info
+    if not stat.S_ISDIR(ordinary(root).st_mode):
+        raise OSError(f"Copy folder does not exist: {root}")
+    for current, dirs, files in os.walk(root, topdown=True, onerror=_raise_walk_error, followlinks=False):
+        for name in dirs:
+            full = os.path.join(current, name)
+            if not stat.S_ISDIR(ordinary(full).st_mode):
+                raise OSError(f"Unsupported folder entry: {full}")
+            result[os.path.relpath(full, root).replace(os.sep, "/")] = ["directory"]
+        for name in files:
+            full = os.path.join(current, name)
+            before = ordinary(full)
+            if not stat.S_ISREG(before.st_mode):
+                raise OSError(f"Unsupported file entry: {full}")
+            if _os_sidecar(name):
+                continue
+            digest = _sha256(full)
+            after = ordinary(full)
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+                raise OSError(f"File changed while recording copy evidence: {full}")
+            result[os.path.relpath(full, root).replace(os.sep, "/")] = ["file", after.st_size, digest]
+    return result
 
-    Tag Copy may change tag bytes during tagging. Require immutable completion
-    evidence captured after tagging, not the mutable log file modification time.
-    Also consider Unix change time, which detects backdated replacements.
-    """
+
+def _possible_post_copy_replacements(op: FolderOperation) -> list[str]:
+    """Compare content, not OS metadata; keep legacy timestamp checks fail-closed."""
+    if op.copy_manifest is not None:
+        current = copy_completion_manifest(op.destination)
+        return sorted(path for path in current.keys() | op.copy_manifest.keys()
+                      if current.get(path) != op.copy_manifest.get(path))
     if op.completed_ns is None:
-        return ["no immutable copy-completion evidence (legacy, incomplete or ambiguous operation)"]
+        return []
+    # Build 749 evidence predates content manifests. Keep the conservative
+    # original check rather than guessing whether a timestamp change was safe.
     cutoff = op.completed_ns
-    suspicious: list[str] = []
-    # A newly added empty directory or directory symlink is also user data.
+    suspicious = []
     for root, dirs, files in os.walk(op.destination, onerror=_raise_walk_error, followlinks=False):
         for destination in [root, *(os.path.join(root, name) for name in dirs + files)]:
-            destination_stat = os.stat(destination, follow_symlinks=False)
-            changed = (destination_stat.st_mtime_ns > cutoff or
-                       (os.name != "nt" and destination_stat.st_ctime_ns > cutoff) or
-                       (os.name == "nt" and getattr(destination_stat, "st_birthtime_ns", destination_stat.st_ctime_ns) > cutoff))
-            if changed:
-                suspicious.append(os.path.relpath(destination, op.destination))
+            if destination != root and _os_sidecar(os.path.basename(destination)) and not os.path.islink(destination):
+                continue
+            info = os.stat(destination, follow_symlinks=False)
+            if info.st_mtime_ns > cutoff or (os.name != "nt" and info.st_ctime_ns > cutoff) or (os.name == "nt" and getattr(info, "st_birthtime_ns", info.st_ctime_ns) > cutoff):
+                relative = os.path.relpath(destination, op.destination)
+                suspicious.append("the folder itself" if relative == "." else relative)
     return sorted(set(suspicious))
 
 
@@ -335,6 +382,7 @@ def reverse_folder_operations(
     *,
     dry_run: bool = False,
     emit: Optional[Callable[[str], None]] = None,
+    confirm_unrecorded: Optional[Callable[[str], bool]] = None,
 ) -> ReverseFoldersResult:
     result = ReverseFoldersResult(planned=len(plan.operations))
     audit = [
@@ -351,7 +399,7 @@ def reverse_folder_operations(
             emit(text)
 
     if plan.skipped_log_lines:
-        report(f"Skipped {plan.skipped_log_lines} unsupported or malformed log evidence line(s).")
+        report(f"Skipped {plan.skipped_log_lines} unsupported or malformed log evidence line(s) in {os.path.basename(plan.log_path)}.")
     # Reverse deepest destinations first so nested mappings cannot invalidate parents.
     operations = sorted(plan.operations, key=lambda op: (op.destination.count(os.sep), op.line_number), reverse=True)
     from tlo_storage_identities import check_folder_operation
@@ -367,21 +415,32 @@ def reverse_folder_operations(
             continue
 
         try:
-            if not check_folder_operation(plan.tlo_home, op.code, op.source, op.destination, verified, evidence_path=plan.log_path):
+            if not check_folder_operation(plan.tlo_home, op.code, op.source, op.destination, verified, evidence_path=plan.log_path, confirm_unrecorded=confirm_unrecorded):
                 result.conflicts += 1
-                report(f"CONFLICT: logged storage identity cannot be verified; folders left untouched | {op.source} | {op.destination}")
+                reason = verified.get("operation-conflict-reason", "Logged storage identity cannot be verified")
+                report(f"CONFLICT: {reason}; folders left untouched | {op.source} | {op.destination}")
                 continue
         except Exception as exc:
             result.errors += 1
             report(f"ERROR: storage identity verification failed; folders left untouched | {exc}")
             continue
         if op.operation == "copy":
+            if (_same_or_under(op.source, op.destination) or _same_or_under(op.destination, op.source)
+                    or os.path.islink(op.source) or os.path.islink(op.destination)):
+                result.conflicts += 1
+                report(f"CONFLICT: {prefix}: original/copy overlap or are linked; folders left untouched | {op.destination}")
+                continue
             if not src_exists or not dst_exists:
                 result.skipped += 1
                 report(f"SKIPPED: {prefix}: expected both original and copied folder to exist | {op.source} | {op.destination}")
                 continue
-            # TAG_COPY may legitimately alter audio tags in the copy. Compare only
-            # relative file identity, not bytes/sizes, before deleting the copied tree.
+            # Tag Copy may change the copied audio tags, so only compare the
+            # original's relative file names; verify the copy against its own
+            # successful-completion evidence instead.
+            if op.completed_ns is None:
+                result.conflicts += 1
+                report(f"CONFLICT: {prefix}: no reliable copy-completion evidence (legacy, incomplete or ambiguous copy). Review the copy and delete it manually only if no longer needed | {op.destination}")
+                continue
             try:
                 if _relative_file_names(op.source) != _relative_file_names(op.destination):
                     result.conflicts += 1
@@ -393,7 +452,7 @@ def reverse_folder_operations(
                     sample = ", ".join(suspicious[:5])
                     suffix = "" if len(suspicious) <= 5 else f" (+{len(suspicious) - 5} more)"
                     report(
-                        f"CONFLICT: {prefix}: possible post-copy replacement(s) detected; copy left untouched | "
+                        f"CONFLICT: {prefix}: " + ("Copy contents changed since completion" if op.copy_manifest is not None else "Legacy timestamp evidence cannot prove the copy is unchanged") + "; copy left untouched | "
                         f"{sample}{suffix} | {op.destination}"
                     )
                     continue

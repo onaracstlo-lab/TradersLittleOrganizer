@@ -867,13 +867,21 @@ def _resolve_existing_volume_actions(config, accessible_items):
         volume_label = scope["volume_label"]
         registered = bool(getattr(config, "storage_identity_enabled", False))
         if registered:
-            from tlo_storage_identities import register_inventory_root, stored_path
+            from tlo_storage_identities import register_inventory_root, stored_path, StorageIdentityError
             callback = getattr(config, "storage_legacy_callback", None)
-            root_id, identity = register_inventory_root(config.TLOHome, path_name, callback, suggested_name=volume_label)
-            if volume_label and volume_label.casefold() != identity["name"].casefold():
-                console_print(config, f"Requested label [{volume_label}] differs from registered inventory [{identity['name']}]; using registered inventory name.")
-            volume_label = identity["name"]
-            scope_path = stored_path(config.TLOHome, volume_label, path_name)
+            try:
+                root_id, identity = register_inventory_root(config.TLOHome, path_name, callback, suggested_name=volume_label)
+                if volume_label and volume_label.casefold() != identity["name"].casefold():
+                    console_print(config, f"Requested label [{volume_label}] differs from registered inventory [{identity['name']}]; using registered inventory name.")
+                volume_label = identity["name"]
+                scope_path = stored_path(config.TLOHome, volume_label, path_name)
+            except StorageIdentityError as exc:
+                message = f"Inventory [{volume_label or 'unnamed'}] skipped: {exc}"
+                console_print(config, f"STORAGE_IDENTITY_ERROR: {path_name} | {message}", error=True)
+                decisions.append({"item_index": item_index, "source_path": source_path, "physical_path": path_name,
+                                  "path": path_name, "volume": volume_label, "volume_key": volume_key(volume_label),
+                                  "action": "skip", "root_id": "", "reason": message})
+                continue
             # Stable inventory name and canonical root path are separate from
             # the physical mount and user-visible filesystem label.
             scope["volume_label"] = volume_label
@@ -889,15 +897,10 @@ def _resolve_existing_volume_actions(config, accessible_items):
                          if volume_key(row.get("Volume", "")) == volume_key(volume_label)
                          and path_is_same_or_under(row.get("Path", ""), scope_path)] if registered else []
 
-        if not volume_label:
-            # Drives with no visible volume label are intentionally append-only.
-            # There is no skip/re-inventory decision and the log header omits the
-            # path so every blank-label run shares one blank-volume log set.
+        if not volume_label and not registered:
+            # Compatibility path for callers that explicitly disable identities.
             action = "append_blank"
-            console_print(
-                config,
-                f"Blank volume label inventory: {path_name} will append to the blank-volume log set; duplicate control is left to the user.",
-            )
+            console_print(config, f"Unregistered blank-label folder {path_name}: appending to its legacy log set.")
         elif not same_volume_rows and not previous_rows:
             action = "new"
         elif (related_rows or previous_rows) and scope.get("copy_mode") == "copy-delete":
@@ -1024,7 +1027,7 @@ def apply_existing_volume_actions(config, accessible_items):
         if (decision or {}).get("root_id"):
             volume_label = decision["volume"]
         if action == "skip":
-            skipped.append((source_path, inventory_path, volume_label))
+            skipped.append((source_path, inventory_path, volume_label, (decision or {}).get("reason", "")))
             continue
 
         # Registered runs use new tokens. Old metadata is not pruned until the
@@ -1049,8 +1052,8 @@ def apply_existing_volume_actions(config, accessible_items):
             filtered.append((source_path, slam_value, volume_label, physical_volume_key, token, log_mode))
     if skipped:
         console_print(config, f"Skipped {len(skipped)} search path(s) based on existing inventory decision(s).")
-        for source_path, inventory_path, volume_label in skipped:
-            console_print(config, f"  skipped: [{volume_label}] {inventory_path} (source: {source_path})")
+        for source_path, inventory_path, volume_label, reason in skipped:
+            console_print(config, f"  skipped: [{volume_label}] {inventory_path} (source: {source_path})" + (f" | {reason}" if reason else ""))
     if not filtered:
         raise ValueError("No inventory roots remain after existing-inventory decisions.")
     return filtered

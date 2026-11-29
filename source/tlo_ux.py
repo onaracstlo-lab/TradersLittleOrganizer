@@ -335,6 +335,9 @@ def operation_review_lines(
 def _inventory_roots(config) -> list[tuple[str, str, str]]:
     """Return (root, copy_mode, copy_destination) without mutating inventory state."""
     roots: list[tuple[str, str, str]] = []
+    if getattr(config, "prepared_inventory_items", None):
+        return [(item[0], item[6] if len(item) > 6 else "", item[7] if len(item) > 7 else "")
+                for item in config.prepared_inventory_items]
     for item in parse_search_path_input(
         getattr(config, "search_path_override", ""),
         slam_override=getattr(config, "search_path_slam_override", ""),
@@ -930,7 +933,9 @@ def classify_issue_line(line: str) -> Optional[RunIssue]:
     if upper.startswith("ERROR:") or "_ERROR:" in upper or upper.startswith("TAG_FILE_ERROR:"):
         severity = "error"
         category = "File or operation error"
-    if "UNIDENTIFIED" in upper or "SHOW NAME NOT DETERMINED" in upper:
+    if upper.startswith("STORAGE_IDENTITY_ERROR:"):
+        category = "Inventory folder skipped"
+    elif "UNIDENTIFIED" in upper or "SHOW NAME NOT DETERMINED" in upper:
         category = "Unidentified show"
     elif "NO SETLIST" in upper or "SETLIST" in upper and ("MISSING" in upper or "NOT FOUND" in upper):
         category = "Missing setlist"

@@ -1,5 +1,14 @@
-# Build 749 / Process v172
+# Build 750 / Process v173
 
-Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements.
+Build 749 review remediation: safer Reverse evidence, isolated inventory root
+failures and legacy migration, conservative artist and venue recognition,
+best-effort MSI progress, clearer logs and copyable donation details.
 
-Local verification: 3,357 passed, 41 skipped, one environment-blocked multiprocessing test; 216 process tests passed, 21 skipped. Ruff and documentation preflight passed. Actual external masters require report-first repair. Native acceptance pending.
+No external master data changes were made. Existing external staging remains;
+the native process records the staged SHA-256. See REVIEW_749_DISPOSITION_v750.md
+and REGRESSION_RESULTS_v750.txt for detailed scope and results.
+Native signed release acceptance remains pending.
+
+Local verification: 3,398 application tests passed, 41 skipped, one
+environment-blocked test deselected; 217 process tests passed, 21 skipped.
+Pinned Ruff 0.16.10 and source readiness passed.

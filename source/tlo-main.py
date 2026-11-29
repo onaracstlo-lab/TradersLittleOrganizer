@@ -1145,14 +1145,10 @@ class App:
         )
         self.hamburger_menu = tk.Menu(self.hamburger_button, tearoff=False)
         self.donate_menu = tk.Menu(self.hamburger_menu, tearoff=False)
-        self.venmo_menu = tk.Menu(self.donate_menu, tearoff=False)
-        self.check_menu = tk.Menu(self.donate_menu, tearoff=False)
-        self.venmo_menu.add_command(label="@James-Scarano-3")
-        self.check_menu.add_command(label="James Scarano")
-        self.check_menu.add_command(label="49 Majestic Ave.")
-        self.check_menu.add_command(label="Nashua, NH 03063")
-        self.donate_menu.add_cascade(label="Venmo", menu=self.venmo_menu)
-        self.donate_menu.add_cascade(label="Check", menu=self.check_menu)
+        self.donate_menu.add_command(label="Venmo", command=lambda: self._run_after_menu_closes(
+            lambda: self._show_donation_details("Venmo", "@James-Scarano-3")))
+        self.donate_menu.add_command(label="Check", command=lambda: self._run_after_menu_closes(
+            lambda: self._show_donation_details("Check", "James Scarano\n49 Majestic Ave.\nNashua, NH 03063")))
         self.help_menu = tk.Menu(self.hamburger_menu, tearoff=False)
         self.help_menu.add_command(label="About", command=self._show_about_from_menu)
         self.help_menu.add_command(label="FAQ", command=self._show_faq_from_menu)
@@ -1697,6 +1693,21 @@ class App:
         except (OSError, ValueError) as exc:
             messagebox.showerror("TLO Search", str(exc), parent=self.root)
 
+    def _show_donation_details(self, method, details):
+        dialog = tk.Toplevel(self.root)
+        dialog.title(f"Donate by {method}")
+        dialog.transient(self.root)
+        install_window_icon(dialog, "main")
+        text = tk.Text(dialog, height=4, width=44, wrap="word", padx=12, pady=10)
+        text.insert("1.0", details)
+        text.configure(state="disabled")
+        text.pack(fill="both", expand=True, padx=10, pady=10)
+        def copy_details():
+            dialog.clipboard_clear()
+            dialog.clipboard_append(details)
+        ttk.Button(dialog, text="Copy Details", command=copy_details).pack(side="left", padx=10, pady=10)
+        ttk.Button(dialog, text="Close", command=dialog.destroy).pack(side="right", padx=10, pady=10)
+
     def _open_storage_identities(self):
         if (self._main_operation_is_running() or self._worker_is_alive()
                 or self._updater_is_open() or self._manual_updates_is_open()
@@ -1776,7 +1787,10 @@ class App:
                     self.queue.put(f"Selected log: {plan.log_path}\nMatching folder operations: {len(plan.operations)}\n")
                     for op in plan.operations:
                         self.queue.put(f"  {op.operation}: {op.source} -> {op.destination}\n")
-                    result = reverse_folder_operations(plan, dry_run=dry_run, emit=lambda line: self.queue.put(line + "\n"))
+                    result = reverse_folder_operations(
+                        plan, dry_run=dry_run, emit=lambda line: self.queue.put(line + "\n"),
+                        confirm_unrecorded=None if dry_run else lambda message: self._run_on_gui_thread(
+                            lambda: messagebox.askyesno("Confirm Unrecorded Storage", message, default=messagebox.NO, parent=self.root)))
             except Exception as exc:  # noqa: BLE001 - GUI worker must report failures and release state
                 error = str(exc)
                 self.queue.put(f"ERROR: {error}\n")
@@ -2024,7 +2038,7 @@ class App:
                 "An operation is still running. Finish it before installing the downloaded MSI.", parent=self.root)
             return True
         if not messagebox.askyesno(_dialog_title("TLO MSI update"),
-            result.message + "\n\nInstall now? TLO will close. Please close any other TLO windows.\nFor an MSI-installed copy, an update progress window will remain visible while TLO installs and restarts.",
+            result.message + "\n\nInstall now? TLO will close. Please close any other TLO windows.\nFor an MSI-installed copy, an update progress window normally remains visible while TLO installs and restarts.",
             default=messagebox.NO, parent=self.root):
             return True
         try:

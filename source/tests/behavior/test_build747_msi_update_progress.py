@@ -72,7 +72,7 @@ def test_progress_is_independent_indeterminate_and_reports_failure_or_restart_re
                   'Restart Windows before using', 'Start TLO from the Start menu'):
         assert token in source
     for gui in ('tlo-main.py', 'tlo-search.py'):
-        assert 'an update progress window will remain visible' in (ROOT / gui).read_text()
+        assert 'an update progress window normally remains visible' in (ROOT / gui).read_text()
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows PowerShell syntax acceptance')

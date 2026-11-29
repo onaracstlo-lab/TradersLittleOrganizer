@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 from tlo_bootlist_volume_policy import read_bootlist_rows, read_group_log_volume_rows
 from tlo_path_inputs import normalize_platform_input_path
 from tlo_runtime_control import inventory_operation_lock
-from tlo_storage_identities import load_registry, resolve_root, save_registry, StorageIdentityError
+from tlo_storage_identities import load_registry, resolve_root, save_registry, StorageIdentityError, legacy_migration_issues, skip_legacy_entry
 from tlo_window_icons import install_window_icon
 
 
@@ -41,12 +41,22 @@ def manage_storage_identities(parent, home):
     ttk.Label(dialog, textvariable=detail, wraplength=760, padding=10).pack(fill="x")
     roots = {}
     legacy = {}
+    rejected = {}
 
     def refresh():
         roots.clear()
-        roots.update(load_registry(home))
         legacy.clear()
+        rejected.clear()
         tree.delete(*tree.get_children())
+        issues = legacy_migration_issues(home)
+        if issues:
+            for index, (ident, problem) in enumerate(issues.items()):
+                key = f"rejected-{index}"
+                rejected[key] = (ident, problem)
+                tree.insert("", "end", iid=key, values=(ident, "Rejected old entry", problem))
+            detail.set("Select a rejected old entry, then Skip Old Entry. The old file and inventory rows remain unchanged.")
+            return
+        roots.update(load_registry(home))
         for ident, item in sorted(roots.items(), key=lambda v: v[1]["name"].casefold()):
             tree.insert("", "end", iid=ident, values=(item["name"], item.get("hardware", {}).get("label", ""), item.get("path", "")))
         names = {item["name"].casefold() for item in roots.values()}
@@ -63,6 +73,9 @@ def manage_storage_identities(parent, home):
         return selection[0] if selection else ""
 
     def details(_event=None):
+        if selected() in rejected:
+            detail.set(rejected[selected()][1])
+            return
         item = roots.get(selected())
         if item:
             hardware = item.get("hardware", {})
@@ -105,6 +118,9 @@ def manage_storage_identities(parent, home):
 
     def act(mode):
         key = selected()
+        if rejected:
+            messagebox.showwarning("Storage Identities", "Resolve rejected old entries using Skip Old Entry before registering or reconnecting folders.", parent=dialog)
+            return
         if mode != "new" and not key:
             messagebox.showinfo("Storage Identities", "Select an inventory first.", parent=dialog)
             return
@@ -165,11 +181,26 @@ def manage_storage_identities(parent, home):
             except Exception as exc:
                 messagebox.showerror("Storage Identities", str(exc), parent=dialog)
 
+    def skip_old_entry():
+        entry = rejected.get(selected())
+        if not entry:
+            messagebox.showinfo("Storage Identities", "Select a rejected old entry first.", parent=dialog)
+            return
+        ident, problem = entry
+        if not messagebox.askyesno("Skip Old Entry", f"{problem}\n\nSkip this rejected old entry during migration? Its original file and inventory rows are preserved. You can reconnect the inventory afterward.", default=messagebox.NO, parent=dialog):
+            return
+        try:
+            with inventory_operation_lock(home):
+                skip_legacy_entry(home, ident)
+            refresh()
+        except (OSError, ValueError, StorageIdentityError) as exc:
+            messagebox.showerror("Storage Identities", str(exc), parent=dialog)
+
     buttons = ttk.Frame(dialog)
     buttons.pack(fill="x", padx=10, pady=10)
     for label, action in (("Register New", lambda: act("new")), ("Connect / Replace", lambda: act("connect")),
                           ("Register Backup Copy", lambda: act("copy")), ("Separate Collection", unlink_collection),
-                          ("Close", dialog.destroy)):
+                          ("Skip Old Entry", skip_old_entry), ("Close", dialog.destroy)):
         ttk.Button(buttons, text=label, command=action).pack(side="left", padx=3)
     try:
         refresh()

@@ -46,7 +46,7 @@ RETAINED_REAL_PLACES = ("Groeningen, Netherlands", "Manheim, Germany", "Geißen,
 def venue_fix(db):
     output = []
     for display, in db.execute("SELECT DISTINCT display_name FROM names UNION SELECT DISTINCT display_name FROM locations").fetchall():
-        if not malformed_venue_display(display):
+        if not malformed_venue_display(display, strict=False):
             continue
         compact = " ".join(display.split()).rstrip(",;:-").strip()
         # Never manufacture a full institution from broken source fragments.
@@ -54,7 +54,7 @@ def venue_fix(db):
                 and any(part in display for part in ("   Brook", "   At Aust", ",  ,", ",  /")))
         if display == "Austin J. Tobin Plz.,/ World Trade Center":
             compact = "Austin J. Tobin Plz., World Trade Center"
-        drop = drop or display in {"1) Virgin Megastore 2) BBC's Radio 2 studios *", "Ai Zhi Yun Shu Wen Hua senta-", "beisaidozieni-"} or not compact or malformed_venue_display(compact)
+        drop = drop or display in {"1) Virgin Megastore 2) BBC's Radio 2 studios *", "Ai Zhi Yun Shu Wen Hua senta-", "beisaidozieni-"} or not compact or malformed_venue_display(compact, strict=False)
         output.append({"old": display, "new": None if drop else compact})
         if not drop:
             db.execute("INSERT OR IGNORE INTO names SELECT spelling,normalized_key,?,anchor,strength,kind,institution FROM names WHERE display_name=?", (compact, display))

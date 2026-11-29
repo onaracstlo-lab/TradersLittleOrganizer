@@ -159,7 +159,7 @@ def test_build526_tag_copy_possible_post_copy_replacement_is_left_untouched(tmp_
 
     assert result.conflicts == 1
     assert copied.is_dir()
-    assert any("possible post-copy replacement" in message for message in result.messages)
+    assert any("Copy contents changed since completion" in message for message in result.messages)
 
 
 def test_build526_tag_copy_tag_byte_difference_before_log_completion_can_still_reverse(tmp_path):

@@ -85,20 +85,22 @@ def _format_logger_message(message, args) -> str:
 
 
 def _tag_line_is_error(line: str) -> bool:
-    text = str(line or "").strip()
-    upper = text.upper()
-    if not text:
+    # Only the leading event code is authoritative; paths and artist names can
+    # legitimately contain words such as "Failed Takes".
+    match = re.match(r"^([A-Z][A-Z0-9_ ]*):", str(line or "").strip(), re.I)
+    if not match:
         return False
-    if upper.startswith(("ERROR", "WARN", "SKIP", "CANCELLED")):
-        return True
-    if upper.startswith(("TAG_SKIP", "TAG_COPY_AND_DELETE_SKIP", "RENAME_COMPLIANTLY_SKIP")):
-        return True
-    if "_FAILED" in upper or " FAILED" in upper or "FILE_ERROR" in upper or "CONVERT_SHN_ERROR" in upper:
-        return True
-    match = re.search(r"\bfile_errors=(\d+)", text, re.IGNORECASE)
-    if match and int(match.group(1) or 0) > 0:
-        return True
-    return False
+    code = match.group(1).upper()
+    # Known numeric summary formats have no path payload; preserve actionable
+    # nonzero totals in the error log without inspecting arbitrary message text.
+    if code in {"COMPLETE", "CONVERT_SHN_SUMMARY", "ADD_SHOWS_CONVERT_SHN_SUMMARY", "ADD_SHOWS_TAG_SUMMARY"}:
+        count = re.search(r"\bfile_errors=(\d+)\b", str(line))
+        if count and int(count.group(1)) > 0:
+            return True
+    return (code.startswith(("ERROR", "WARN", "SKIP", "CANCELLED", "TAG_SKIP",
+                             "TAG_COPY_AND_DELETE_SKIP", "RENAME_COMPLIANTLY_SKIP"))
+            or "_FAILED" in code or " FAILED" in code or "FILE_ERROR" in code
+            or "CONVERT_SHN_ERROR" in code)
 
 
 def _tag_reason_code_from_line(line: str) -> str:
@@ -223,13 +225,13 @@ def archive_folder_operations(tlo_home, tokens, operation_lines=None):
     fails, abort the destructive log rewrite rather than silently lose undo data.
     """
     logs_dir = ensure_logs_dir(tlo_home)
-    from tlo_storage_identities import IDENTITY_PREFIX, ARCHIVED_PREFIX, OPERATION_PREFIX, compact_identity_lines
+    from tlo_storage_identities import IDENTITY_PREFIX, ARCHIVED_PREFIX, OPERATION_PREFIX, OBSERVATION_PREFIX, compact_identity_lines
     preserved = []
     if operation_lines is not None:
         for line in operation_lines:
             if line.startswith(IDENTITY_PREFIX):
                 preserved.append(ARCHIVED_PREFIX + line[len(IDENTITY_PREFIX):])
-            elif line.startswith(OPERATION_PREFIX) or _FOLDER_OPERATION_LINE.match(line.strip()):
+            elif line.startswith((OPERATION_PREFIX, OBSERVATION_PREFIX)) or _FOLDER_OPERATION_LINE.match(line.strip()):
                 preserved.append(line)
     else:
         for token in _validated_log_tokens(tokens):
@@ -244,7 +246,7 @@ def archive_folder_operations(tlo_home, tokens, operation_lines=None):
                                 break
                             if line.startswith(IDENTITY_PREFIX):
                                 preserved.append(ARCHIVED_PREFIX + line[len(IDENTITY_PREFIX):])
-                            elif line.startswith(OPERATION_PREFIX) or (
+                            elif line.startswith((OPERATION_PREFIX, OBSERVATION_PREFIX)) or (
                                     prefix != "groups" and _FOLDER_OPERATION_LINE.match(line.strip())):
                                 preserved.append(line)
     if not preserved:
@@ -465,13 +467,13 @@ def _prune_line_log(path_name, root_paths, *, archive_home=None):
             # surviving operations in another branch of the same volume.
             if archive_home is not None:
                 from tlo_storage_identities import (
-                    IDENTITY_PREFIX, OPERATION_PREFIX, folder_operation_key, operation_evidence_key,
+                    IDENTITY_PREFIX, OBSERVATION_PREFIX, OPERATION_PREFIX, folder_operation_key, operation_evidence_key,
                 )
                 keys = {key for line in removed if (key := folder_operation_key(line))}
                 evidence = [line for line in lines if line.startswith(OPERATION_PREFIX)
                             and operation_evidence_key(line) in keys]
                 if keys:
-                    evidence.extend(line for line in lines if line.startswith(IDENTITY_PREFIX))
+                    evidence.extend(line for line in lines if line.startswith((IDENTITY_PREFIX, OBSERVATION_PREFIX)))
                 archive_folder_operations(archive_home, (), operation_lines=evidence + removed)
             out = [line for line in lines if not _line_mentions_pruned_path(line, root_paths)]
             _atomic_rewrite_log(path_name, out)

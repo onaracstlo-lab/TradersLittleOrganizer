@@ -27,6 +27,7 @@ $progressInvocation = $null
 $installationSucceeded = $false
 
 function Start-TloUpdateProgress {
+    try {
     $script:progressRunspace = [runspacefactory]::CreateRunspace()
     $progressRunspace.ApartmentState = 'STA'
     $progressRunspace.ThreadOptions = 'ReuseThread'
@@ -102,10 +103,22 @@ function Start-TloUpdateProgress {
     $readyDeadline = (Get-Date).AddSeconds(15)
     while (-not $progressState.Ready) {
         if ($progressInvocation.IsCompleted -or (Get-Date) -gt $readyDeadline) {
-            throw "Could not display the update progress window. $($progressState.Error)"
+            Write-TloProgressWarning "Progress window not ready. The verified update will continue. $($progressState.Error)"
+            return
         }
         Start-Sleep -Milliseconds 50
     }
+    } catch {
+        Write-TloProgressWarning "Could not start the progress window; continuing with the verified update. $($_.Exception.Message)"
+    }
+}
+
+function Write-TloProgressWarning([string]$Message) {
+    # Logging is also best effort; a cosmetic failure must not abort installation.
+    try {
+        $path = Join-Path ([IO.Path]::GetTempPath()) 'TLO-MSI-Update-Progress.log'
+        "$(Get-Date -Format o) $Message" | Out-File -LiteralPath $path -Encoding UTF8 -Append
+    } catch { }
 }
 
 function Stop-TloUpdateProgress {
@@ -201,8 +214,10 @@ while ($true) {
             $root, [StringComparison]::OrdinalIgnoreCase)
     })
     if ($otherTlo.Count -eq 0) { break }
+    $runningNames = (($otherTlo | ForEach-Object { [IO.Path]::GetFileName($_.ExecutablePath) } | Sort-Object -Unique) -join ', ')
+    $progressState.Status = "Close these TLO programs to continue: $runningNames"
     if ((Get-Date) -gt $deadline) {
-        throw 'Another MSI-installed TLO process is still running; upgrade canceled safely.'
+        throw "These installed TLO programs are still running: $runningNames. Update cancelled; close them and retry."
     }
     Start-Sleep -Seconds 2
 }

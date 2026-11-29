@@ -1,5 +1,5 @@
 {
-  "build": 749,
+  "build": 750,
   "reviewed_baseline": 685,
   "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
   "findings": {
@@ -596,6 +596,100 @@
     "R1": {
       "status": "fixed",
       "test": "tests/contracts/test_build734_documentation.py::test_current_requirements_catalog_locators_and_text"
+    }
+  },
+  "review_749": {
+    "H1": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_pre_registration_copy_and_archived_observation"
+    },
+    "H2": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_copy_changed_bytes_backdated_and_new_empty_folder_refused"
+    },
+    "M1": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_storage_error_skips_one_path_and_reports_issue"
+    },
+    "M2": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_legacy_ids_generated_and_bad_entry_skipped_only_on_confirmation"
+    },
+    "M3": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_venue_punctuation_preserved"
+    },
+    "M4": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_exact_master_beats_colliding_alias"
+    },
+    "M5": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_opaque_short_common_aliases_not_artist_evidence"
+    },
+    "M6": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_msi_progress_window_is_best_effort"
+    },
+    "L1": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_selected_log_skip_count"
+    },
+    "L2": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_extended_hardware_placeholders"
+    },
+    "L5": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_general_venue_display_validation"
+    },
+    "L6": {
+      "status": "fixed",
+      "test": "tests/behavior/test_build750_review_findings.py::test_log_routing_leading_code_not_path"
+    },
+    "L3": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "L4": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "L7": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "L8": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "C1": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "C2": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "C4": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "C5": {
+      "status": "documented-or-remediated",
+      "disposition": "REVIEW_749_DISPOSITION_v750.md"
+    },
+    "C3": {
+      "status": "build-provenance-fixed; master-internal metadata deferred",
+      "test": "tests/behavior/test_build750_reference_provenance.py::test_staged_provenance_receipt_reconciles_report_checksum"
+    },
+    "DV1": {
+      "status": "deferred",
+      "rationale": "User excluded physical master data changes from scope."
+    },
+    "DC1": {
+      "status": "deferred",
+      "rationale": "User excluded physical master data changes from scope."
     }
   }
 }

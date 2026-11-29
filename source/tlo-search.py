@@ -653,7 +653,7 @@ class BootlistSearchApp:
         if result.package_kind != "msi" or result.status not in {"downloaded", "already_downloaded"}:
             return False
         if not messagebox.askyesno(result.title,
-            result.message + "\n\nInstall now? TLO will close. Please close any other TLO windows.\nFor an MSI-installed copy, an update progress window will remain visible while TLO installs and restarts.",
+            result.message + "\n\nInstall now? TLO will close. Please close any other TLO windows.\nFor an MSI-installed copy, an update progress window normally remains visible while TLO installs and restarts.",
             default=messagebox.NO, parent=self.root):
             return True
         try:

@@ -1,28 +1,19 @@
-# TLO Build 749 / Process v172 — regression test report
+# Build 750 / Process v173 regression test report
 
-## Application
+## Final application regression
+- Python 3.12, pinned Ruff 0.16.10 and disposable reference catalog copies.
+- **3,398 passed, 41 skipped, 1 deselected, 2 warnings, 8 subtests passed** in 131.17 seconds. No failures in the final runnable suite.
+- The excluded test `test_process_pool_crash_retains_completed_groups` was attempted; the sandbox prohibits AF_UNIX socket creation (PermissionError 1 followed by EOFError). Native CI remains responsible for it.
+- Skips are native Windows/PowerShell/Forms, Tk/display, and unavailable fixture FLAC encoder. Two warnings are pytest dependency deprecation and intentional duplicate ZIP fixture.
+- New review suite: 39 parameterized tests; new reference provenance suite: 2 cases. Regressions for storage, migration, log routing, artist matching, venue punctuation and copy reversal all passed.
+- In a separate real-catalog probe on the disposable copies, all four cited exact artist names identified themselves; all five cited false-positive examples returned no matches at both helper levels.
+- Ruff 0.16.10 passed. Current document metadata, canonical catalog text, and source readiness gates passed. Rendered DOCX pages reviewed.
 
-Final local Python 3.12 test suite:
-- 3,357 passed, 41 skipped, one deselected; eight subtests passed.
-- 128.80 seconds; two warnings (pytest dependency deprecation and an intentional duplicate ZIP member fixture).
-- 72 new review-finding parameterized tests passed.
-- The single excluded test, test_process_pool_crash_retains_completed_groups, was attempted separately; the environment denies AF_UNIX socket creation for the multiprocessing manager, so that test failed to start (PermissionError/EOFError). No application result for that test is claimed.
-- Other skips are native Windows, PowerShell/Forms, Tk/display and unavailable FLAC fixture-encoder tests; these remain required when the platform/dependencies exist.
-
-Ruff 0.17.6 with project configuration, current document/canonical requirements-catalog consistency, release-readiness and source hygiene all passed locally. The test suite used copies of the earlier external master data, repaired using the included tool; none of those databases is delivered in the source ZIP.
-
-The new suite covers immutable Tag Copy operation completion and archival rewrites, fail-closed legacy operations, hardware placeholders, markerless subfolders, storage names/history/migration, Windows path case, foreign UNC evidence, Add Shows logger isolation, archive token validation, SQL data guard and installer exclusions. Existing artist/venue/date and transfer regression cases also pass.
-
-## Reference masters
-
-All three SQLite integrity and foreign-key checks passed. The staged city master has 11,676 canonical records, 3,579 alternate city names, 7,071 alternate region names and 1,142 fuzzy review guards. The venue master has 56,316 distinct anchors. The repair tool merged 375 equivalent city rows, normalized 19 region records and removed one dead guard; 17 malformed venue displays were corrected or removed. Retention of genuinely distinct or unresolved historical places is intentional.
-
-Run the report-first tool against the actual external master folder before invoking the native process. The workspace baseline copies are test-only. Do not ship them or overwrite more recent master data with them.
+## Reference data scope
+The external masters were not changed. The prior disposable fixture copies passed SQLite integrity and foreign-key checks plus the existing city/venue staging validators. These files were removed from the source before packaging. No test database hash is represented as a production master hash. Process v173 records the actual native staged SHA-256 values.
 
 ## Companion process
+217 passed, 21 skipped, one dependency warning in 3.24 seconds; no failures. The process suite exercises the database-free gate and the new provenance invocation order.
 
-216 tests passed, 21 skipped, no failures. Native PowerShell and companion package checks remain required on supported hosts. ZIP artifacts have exact member/checksum verification and no database payload files.
-
-## Native acceptance remaining
-
-Native hosted platform tests and pinned lint, native PowerShell/WiX and signed MSI upgrade, security scanning, release signing and publication checks remain mandatory. This is a complete source candidate, not an attestation that signed binaries have been built or installed.
+## Native acceptance
+No native signed MSI, executable or hosted release was built here. Retained mandatory acceptance includes native Windows/Linux/macOS tests, pinned lint, scan, signed MSI install/upgrade/uninstall and integrity checks. The build cannot be promoted based on local tests alone.

@@ -101,6 +101,9 @@ def _master_for_exact_artist_output_name(text: str, matcher: Optional["ArtistMat
     if not value or matcher is None:
         return ""
     folded = value.casefold()
+    direct = _exact_master_names(value, matcher)
+    if direct:
+        return direct[0] if len(direct) == 1 else ""
     matches: List[str] = []
     for master, aliases in matcher.master_aliases.items():
         names = [master] + list(aliases or [])
@@ -228,6 +231,7 @@ class ArtistMatcher:
     # used to identify them.  These names are performance artists, not full
     # Artist DB entries, and are persisted for later database review.
     terminal_suffix_fallback_info: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    exact_master_map: Dict[str, Set[str]] = field(default_factory=dict)
 
 
 def load_artist_matcher(config) -> ArtistMatcher:
@@ -290,6 +294,8 @@ def load_artist_matcher(config) -> ArtistMatcher:
     matcher.compressed_map = compressed_map
     matcher.master_aliases = master_aliases
     matcher.master_norms = master_norms
+    for master in master_aliases:
+        matcher.exact_master_map.setdefault(master.casefold(), set()).add(master)
     return matcher
 
 
@@ -342,6 +348,14 @@ def _get_query_result(matcher: ArtistMatcher, cache_key: str) -> Tuple[str, Tupl
             pass
     return cached
 
+def _exact_master_names(text: str, matcher: ArtistMatcher) -> List[str]:
+    key = compact_ws(text).casefold()
+    indexed = getattr(matcher, "exact_master_map", {})
+    # In-memory matchers used by older integrations may not have this index.
+    names = indexed.get(key, set()) if indexed else {master for master in matcher.master_aliases if compact_ws(master).casefold() == key}
+    return sorted(names, key=str.casefold)
+
+
 def lookup_artist_masters(
     text: str, matcher: Optional[ArtistMatcher], *, _allow_terminal_artist_suffix_fallback: bool = True
 ) -> List[str]:
@@ -351,6 +365,11 @@ def lookup_artist_masters(
     if not variants:
         return []
 
+    primary = _exact_master_names(text, matcher)
+    if primary:
+        if len(primary) == 1:
+            _update_recent_master(matcher, primary[0])
+        return primary
     cache_key = _cache_key(variants)
     cached = _get_query_result(matcher, cache_key)
     if cached is not None:
@@ -447,6 +466,9 @@ def lookup_artist_master_with_status(text: str, matcher: Optional[ArtistMatcher]
     variants = artist_search_variants(text)
     if not variants:
         return "no_match", []
+    primary = _exact_master_names(text, matcher)
+    if primary:
+        return ("matched" if len(primary) == 1 else "collision"), primary
     cache_key = _cache_key(variants)
     cached = _get_query_result(matcher, cache_key)
     if cached is not None:
@@ -485,6 +507,23 @@ def aliases_for_artist(artist: str, matcher: ArtistMatcher) -> List[str]:
     return []
 
 
+_OPAQUE_ARTIST_STOPWORDS = frozenset({
+    "as", "be", "to", "the", "a", "an", "and", "or", "in", "on", "at", "of", "it", "is", "by",
+    "from", "for", "with", "live", "jam", "session", "show", "concert", "tribute", "music", "band",
+    "set", "disc", "track", "tape", "night", "day", "tour", "recording", "unknown", "love",
+})
+
+
+def _credible_embedded_artist_word(phrase: str, text: str) -> bool:
+    normalized = _compressed_artist_key(phrase)
+    if len(normalized) <= 2 or normalized in _OPAQUE_ARTIST_STOPWORDS:
+        return False
+    if len(normalized) >= 4:
+        return True
+    # Three-character words need a leading capitalized token adjacent to a date.
+    return phrase[0].isupper() and bool(re.match(r"^" + re.escape(phrase) + r"[ ._-]*\d{4}[-.]\d{2}[-.]\d{2}\b", text))
+
+
 def match_line_to_artists(text: str, matcher: ArtistMatcher) -> List[Tuple[str, str]]:
     cleaned = compact_ws(text)
     if not cleaned:
@@ -498,6 +537,8 @@ def match_line_to_artists(text: str, matcher: ArtistMatcher) -> List[Tuple[str, 
     for width in range(len(tokens), 0, -1):
         for start in range(0, len(tokens) - width + 1):
             phrase = " ".join(tokens[start:start + width]).strip()
+            if width == 1 and not _credible_embedded_artist_word(phrase, cleaned):
+                continue
             status, masters = lookup_artist_master_with_status(phrase, matcher)
             for master in masters:
                 key = (master.casefold(), phrase.casefold())

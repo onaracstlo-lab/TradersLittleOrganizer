@@ -16,7 +16,7 @@ pytestmark = pytest.mark.behavior
 def _matcher(*, genesis_collision=False):
     matcher = ArtistMatcher(db_path="")
     matcher.exact_map = {
-        "genesis": {"Genesis", "Genesis Alternate"} if genesis_collision else {"Genesis"},
+        "genesis": {"Genesis Original", "Genesis Alternate"} if genesis_collision else {"Genesis"},
         "palace": {"Palace"},
         "stage": {"Stage"},
     }
@@ -31,6 +31,8 @@ def _matcher(*, genesis_collision=False):
         "Stage": {"stage"},
     }
     if genesis_collision:
+        matcher.master_aliases["Genesis Original"] = matcher.master_aliases.pop("Genesis")
+        matcher.master_norms["Genesis Original"] = matcher.master_norms.pop("Genesis")
         matcher.master_aliases["Genesis Alternate"] = ["Genesis"]
         matcher.master_norms["Genesis Alternate"] = {"genesis"}
     return matcher
@@ -113,7 +115,7 @@ def test_build426_refuses_ambiguous_artist_prefix():
         _matcher(genesis_collision=True),
     )
     assert match is None
-    assert collisions == ["Genesis", "Genesis Alternate"]
+    assert collisions == ["Genesis Alternate", "Genesis Original"]
 
 
 def test_build426_full_path_only_case_resolves_expected_show(tmp_path: Path):

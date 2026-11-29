@@ -30,6 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--myTLO", dest="my_tlo", default="", help=argparse.SUPPRESS)
     parser.add_argument("--log", default="", help="Use one specific success tag log when a broad path is ambiguous")
     parser.add_argument("--dry-run", action="store_true", help="Show the selected log and folder actions without changing folders")
+    parser.add_argument("--confirm-unrecorded-storage", action="store_true",
+                        help="Interactively confirm each pre-registration operation lacking historical drive evidence; never overrides conflicting identity evidence")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--manual-updates", "--manual-tweaks", action="store_true",
                        help="Undo Manual Tweaks including original tags; --log selects a journal under logs/manual-updates-undo")
@@ -43,6 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.confirm_unrecorded_storage and (args.manual_updates or args.recover_staging or args.dry_run):
+        parser.error('--confirm-unrecorded-storage applies only to live folder Reverse')
     if args.list and not args.manual_updates:
         parser.error('--list requires --manual-updates')
     if args.batch and (not args.manual_updates or args.list or args.log or args.path):
@@ -118,7 +122,15 @@ def _run_locked(args, home: str) -> int:
             print(f"  {op.operation}: {op.source} -> {op.destination}")
         if args.dry_run:
             print("Dry run: no folders will be changed.")
-        result = reverse_folder_operations(plan, dry_run=args.dry_run, emit=print)
+        def confirm_unrecorded(message):
+            if not sys.stdin.isatty():
+                return False
+            try:
+                return input(message + "\nType YES to confirm this operation: ").strip() == "YES"
+            except (EOFError, KeyboardInterrupt):
+                return False
+        result = reverse_folder_operations(plan, dry_run=args.dry_run, emit=print,
+                                           confirm_unrecorded=confirm_unrecorded if args.confirm_unrecorded_storage else None)
         return 0 if result.errors == 0 and result.conflicts == 0 else 2
     except (ReverseFoldersError, ManualUndoError, OSError, ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

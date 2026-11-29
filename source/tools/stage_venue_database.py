@@ -27,7 +27,7 @@ def validate(path: Path) -> None:
                 raise ValueError('venues.sqlite has no names')
             db.execute('SELECT normalized_key,city_key,state_key,display_name FROM locations LIMIT 1').fetchone()
             from tlo_venue_sqlite import malformed_venue_display
-            malformed = [name for name, in db.execute('SELECT DISTINCT display_name FROM names UNION SELECT DISTINCT display_name FROM locations') if malformed_venue_display(name)]
+            malformed = [name for name, in db.execute('SELECT DISTINCT display_name FROM names UNION SELECT DISTINCT display_name FROM locations') if malformed_venue_display(name, strict=False)]
             if malformed:
                 raise ValueError(f'venues.sqlite has {len(malformed)} malformed display name(s): {malformed[:5]}. Run tools/remediate_reference_masters.py on the external master.')
     except sqlite3.Error as exc:

@@ -22,11 +22,11 @@ CASES = [
     ("Dave Davies", "1997-11-29 Bottom Line NYC (late)",
      "1997-11-29 The Bottom Line NYC (late)"),
     ("Hot Tuna", "2003-11-22 Rams Head Annapolis MD (early)",
-     "2003-11-22 Ramshead Annapolis MD (early)"),
+     "2003-11-22 Rams Head Annapolis MD (early)"),
     ("Jackie Greene", "2011-09-17 Barrel House San Francisco CA (24)",
-     "2011-09-17 Barrelhouse San Francisco CA (24)"),
+     "2011-09-17 Barrel House San Francisco CA (24)"),
     ("Karl Denson’s Tiny Universe", "2011-11-05 Mt. Tabor Theater Portland OR (24)",
-     "2011-11-05 Mt Tabor Theater Portland OR (24)"),
+     "2011-11-05 Mt. Tabor Theater Portland OR (24)"),
 ]
 
 

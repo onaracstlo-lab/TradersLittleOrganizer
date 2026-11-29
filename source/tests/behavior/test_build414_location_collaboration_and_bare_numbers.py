@@ -57,10 +57,12 @@ def _matcher(include_herbie=True, ambiguous_herbie=False):
         "Washington": {"washington"},
     }
     if include_herbie:
-        exact["herbie hancock"] = {"Herbie Hancock", "Herbie Hancock Alt"} if ambiguous_herbie else {"Herbie Hancock"}
+        exact["herbie hancock"] = {"Herbie Hancock Original", "Herbie Hancock Alt"} if ambiguous_herbie else {"Herbie Hancock"}
         aliases["Herbie Hancock"] = ["Herbie Hancock"]
         norms["Herbie Hancock"] = {"herbiehancock"}
         if ambiguous_herbie:
+            aliases["Herbie Hancock Original"] = aliases.pop("Herbie Hancock")
+            norms["Herbie Hancock Original"] = norms.pop("Herbie Hancock")
             aliases["Herbie Hancock Alt"] = ["Herbie Hancock"]
             norms["Herbie Hancock Alt"] = {"herbiehancock"}
     matcher.exact_map = exact

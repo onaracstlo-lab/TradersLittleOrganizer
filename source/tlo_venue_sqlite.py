@@ -96,12 +96,13 @@ def _regional_spelling_key(value: str) -> str:
     return re.sub(r'\b(?:centre|center)\b', 'center', value)
 
 
-def malformed_venue_display(display: str) -> bool:
+def malformed_venue_display(display: str, *, strict: bool = True) -> bool:
     """Reject source corruption rather than inventing a venue name."""
     return (not display.strip() or display != " ".join(display.split())
             or display.endswith((",", ";", ":", "-"))
             or bool(re.search(r",\s*[,/]", display))
-            or display == "1) Virgin Megastore 2) BBC's Radio 2 studios *")
+            or bool(re.search(r"\b\d+\)\s+.+\b\d+\)", display))
+            or (strict and bool(re.search(r",[^\s,]|[a-z]'[A-Z](?:\b|[a-z])", display))))
 
 
 def safe_venue_display(value: str, candidate) -> str:
@@ -111,6 +112,10 @@ def safe_venue_display(value: str, candidate) -> str:
     characters and suspicious terminal delimiters or fused ordinals.
     """
     display = candidate.venue
+    if display.count(",") < value.count(","):
+        return value
+    if key(value) == key(display) and (len(display.split()) < len(value.split()) or any(display.count(mark) < value.count(mark) for mark in (".", ",", ";", ":", chr(34), chr(39), "(", ")", "/", "-"))):
+        return value
     if _regional_spelling_key(value) == _regional_spelling_key(display):
         return value
     if malformed_venue_display(display):

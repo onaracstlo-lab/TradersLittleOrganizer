@@ -391,6 +391,11 @@ def walk_trees(config):
     if is_cancel_requested() or getattr(config, "cancel_requested", False):
         raise KeyboardInterrupt
     inventory_items = prepare_inventory_items(config)
+    # Registration errors are already reported per input; the mutation
+    # preflight must inspect every remaining root, not the rejected ones.
+    from tlo_main_lib import _preflight_cross_root_show_identities
+    if len(inventory_items) > 1:
+        _preflight_cross_root_show_identities(config)
     normalized_items = []
     missing_token_positions = []
     for item in inventory_items:

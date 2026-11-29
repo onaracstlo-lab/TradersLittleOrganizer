@@ -110,5 +110,5 @@ def test_donation_menu_remains_compatible_with_existing_user_requirements():
     # Personal street address disclosure is a policy decision and is not
     # silently changed by a safety-remediation build.
     source = (ROOT / 'tlo-main.py').read_text()
-    assert 'self.donate_menu.add_cascade(label="Check", menu=self.check_menu)' in source
-    assert 'self.check_menu.add_command' in source
+    assert 'self.donate_menu.add_command(label="Check", command=' in source
+    assert 'self._show_donation_details("Check"' in source
