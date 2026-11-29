@@ -318,10 +318,11 @@ $FfmpegAddBinary = "${FfmpegBinary}:tlo_ffmpeg_bin"
 $MainIcon = Join-Path $IconRoot 'tlo-main-icon.ico'
 $SearchIcon = Join-Path $IconRoot 'tlo-search-icon.ico'
 $TagIcon = Join-Path $IconRoot 'tlo-tag-icon.ico'
+$AuxDbIcon = Join-Path $IconRoot 'tlo-aux-dbs-icon.ico'
 $MainIconPng = Join-Path $IconRoot 'tlo-main-icon.png'
 $SearchIconPng = Join-Path $IconRoot 'tlo-search-icon.png'
 
-foreach ($RequiredIcon in @($MainIcon, $SearchIcon, $TagIcon, $MainIconPng, $SearchIconPng)) {
+foreach ($RequiredIcon in @($MainIcon, $SearchIcon, $TagIcon, $AuxDbIcon, $MainIconPng, $SearchIconPng)) {
     if (-not (Test-Path -LiteralPath $RequiredIcon -PathType Leaf)) {
         throw "Required Windows icon file not found: $RequiredIcon"
     }
@@ -330,6 +331,7 @@ foreach ($RequiredIcon in @($MainIcon, $SearchIcon, $TagIcon, $MainIconPng, $Sea
 Assert-WindowsIcoIsDibBased -IconPath $MainIcon -DisplayName 'TLO Main icon'
 Assert-WindowsIcoIsDibBased -IconPath $SearchIcon -DisplayName 'TLO Search icon'
 Assert-WindowsIcoIsDibBased -IconPath $TagIcon -DisplayName 'TLO Tagger icon'
+Assert-WindowsIcoIsDibBased -IconPath $AuxDbIcon -DisplayName 'TLO Auxiliary Database Search icon'
 
 # Include Tk's live window artwork as well as the EXE's PE icon resource.
 $MainRuntimeIcons = @(
@@ -342,7 +344,7 @@ $SearchRuntimeIcons = @(
     '--add-data', ($SearchIconPng + ';icons'),
     '--add-data', ($SearchIcon + ';icons')
 )
-$ArtistArgs = @('--windowed')
+$ArtistArgs = @('--windowed', "--icon=$AuxDbIcon")
 $SearchArgs = @('--windowed', "--icon=$SearchIcon") + $SearchRuntimeIcons
 $GuiArgs = @('--windowed', '--collect-all', 'mutagen', '--add-binary', $FfmpegAddBinary, '--collect-all', 'tkinterdnd2', "--icon=$MainIcon") + $MainRuntimeIcons
 $TagArgs = @('--collect-all', 'mutagen', '--add-binary', $FfmpegAddBinary, "--icon=$TagIcon")
@@ -358,6 +360,7 @@ Build-OneFile -PythonRunner $PythonRunner -ScriptPath (Find-SourceScript 'tlo-ma
 Build-OneFile -PythonRunner $PythonRunner -ScriptPath (Find-SourceScript 'tlo-tag.py') -AdditionalArgs $TagArgs
 Build-OneFile -PythonRunner $PythonRunner -ScriptPath (Find-SourceScript 'tlo-deleteDupes.py') -AdditionalArgs $DeleteDupesArgs
 
+Assert-WindowsExeMatchesSourceIcon -ExePath (Join-Path $TargetDir 'searchAuxDBs.exe') -IconPath $AuxDbIcon -DisplayName 'TLO Auxiliary Database Search'
 Assert-WindowsExeMatchesSourceIcon -ExePath (Join-Path $TargetDir 'tlo-search.exe') -IconPath $SearchIcon -DisplayName 'TLO Search GUI'
 Assert-WindowsExeMatchesSourceIcon -ExePath (Join-Path $TargetDir 'tlo-main.exe') -IconPath $MainIcon -DisplayName 'TLO Main GUI'
 Assert-WindowsExeMatchesSourceIcon -ExePath (Join-Path $TargetDir 'tlo-tag.exe') -IconPath $TagIcon -DisplayName 'TLO Tagger'

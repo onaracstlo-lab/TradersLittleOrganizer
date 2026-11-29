@@ -1,3 +1,11 @@
+TLO v2.0 Build 756 — Bytecode-free build preflight
+
+Process v179 replaces temporary-file compileall validation with an in-memory compiler across the local, Windows and macOS gates. It rejects unreadable or invalid source files and retains lint, bytecode contamination, signing, native regression, database staging and MSI gates. No application logic or installation functionality changes; retain the Aux DBs executable icon.
+
+TLO v2.0 Build 755 — Auxiliary database search Windows executable artwork
+
+Add the user-supplied transparent Aux DBs artwork as a multi-size DIB ICO and embed it in the local, hosted onefile and shared-onedir searchAuxDBs.exe builds. Verify exact PE icon images before signing. No application behavior, installer, updater, or database changes. Companion Process v178.
+
 TLO v2.0 Build 754 — Main window checkbox spacing
 
 Keep the existing checkbox positions and behavior, but span the wrapped Thorough Setlist Matching, Tag Copy/Delete Original and Delete Extra Tags labels over two rows. Uniform row heights align Deep Audio Check with its column and naturally move Corruption Handling upward. Retain Build 753 update identity and signer security. Companion Process v177 refreshes release metadata and documentation only.

@@ -1,3 +1,0 @@
-TLO v2.0 Build 754 / Process v177
-
-Compact main-window options layout: the Deep Audio Check checkbox has the same vertical pitch as the other checkboxes in its column; Corruption Handling follows directly beneath the compact grid. Wrapped labels and all option behavior remain unchanged. Build 753 update identity and signing safeguards are retained. No database data changes. Native CI and signing remain mandatory.

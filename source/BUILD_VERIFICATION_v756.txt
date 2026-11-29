@@ -1,7 +1,7 @@
-TLO v2.0 Build 754 — NOT RELEASE-ATTESTED
-Companion TLO GitHub Build Process v177.
-Current source candidate; hosted acceptance is NOT ATTESTED for Build 754.
-Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v754.txt.
+TLO v2.0 Build 756 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v179.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 756.
+Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v756.txt.
 
 Historical Build 532 / Build 613 evidence — PREVIOUS BUILDS ONLY:
   Xvfb display (CI=1): previous standalone GUI tests were run under virtual display.
@@ -30,10 +30,18 @@ Build 747: responsive MSI progress UI; native PowerShell parsing, UI smoke and f
 Build 749: database-free raw source, external master staging and contamination gate; native acceptance remains required.
 
 
-Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 754.
+Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 756.
 
-Current local verification: see REGRESSION_RESULTS_v754.txt. Native hosted acceptance remains NOT ATTESTED.
+Current local verification: see REGRESSION_RESULTS_v756.txt. Native hosted acceptance remains NOT ATTESTED.
 
 Historical Build 753 source test evidence (actual external masters in temporary staging only): 3418 passed, 41 skipped, one unchanged environment-dependent Unix socket test failure. Target-version regression and actual PowerShell continuity probes passed. Native authenticated same-profile certificate renewal remains a Windows acceptance condition.
 
-Build 754 source test evidence: 3419 passed, 42 skipped, 1 previously observed Unix-socket environment failure; new static layout test passed. Actual native GUI geometry test remains pending because the local sandbox has no display. See REGRESSION_RESULTS_v754.txt.
+Historical Build 754 source test evidence: 3419 passed, 42 skipped, 1 previously observed Unix-socket environment failure; the then-new static layout test passed. Actual native GUI geometry test remained pending because that local sandbox had no display.
+
+Historical Build 755: Windows executable icon only; application logic and MSI install/update behavior unchanged. Native hosted acceptance remains NOT ATTESTED.
+
+Historical Build 755 final local regression: 3420 passed, 42 skipped and one unchanged sandbox-dependent Unix-socket failure reproduced directly on original Build 754. Process v178: 242 passed, 2 skipped; see the Build 755 regression report. Windows native build, executable resource validation and MSI acceptance must still run.
+
+Build 756 corrects the user-reported WinError 32 during local compileall validation. Process v179 uses a shared in-memory compiler. No installation logic change. Current local evidence: REGRESSION_RESULTS_v756.txt. Native hosted acceptance remains NOT ATTESTED.
+
+Build 756 local: 478 raw and 481 staged Python files compiled in memory under Python 3.12.14 and 3.13.5, six focused regression tests passed on both, and 72 existing process contract functions passed directly. Raw/staged readiness and source hygiene passed. Full pytest, pinned lint and PowerShell/native acceptance were not repeated locally; see REGRESSION_RESULTS_v756.txt for actual scope.

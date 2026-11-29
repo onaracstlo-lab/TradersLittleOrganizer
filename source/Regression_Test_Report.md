@@ -1,3 +1,3 @@
-# Build 754 / Process v177 local regression report
+# Build 756 / Process v179 local regression report
 
-See REGRESSION_RESULTS_v754.txt for measured results. Native GUI and platform acceptance remain mandatory.
+See REGRESSION_RESULTS_v756.txt for current measured results. The Build 755 full regression is historical. Native acceptance remains mandatory.

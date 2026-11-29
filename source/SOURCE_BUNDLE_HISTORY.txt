@@ -1,3 +1,5 @@
+Build 756 / Process v179: local compileall Windows file-sharing failure corrected with bytecode-free compilation. No program or installer behavior change.
+Build 755 / Process v178: Windows searchAuxDBs.exe icon only; application and installer behavior unchanged.
 Build 754 / Process v177: uniform main-window checkbox spacing and compact Corruption Handling placement. No database or option behavior changes.
 Build 753 / Process v176: target-version update labels, cross-major distribution ZIP publication guard and portable PowerShell regression probes. No database changes.
 Build 752 / Process v175: correct version-transition release readiness, current documentation metadata and operator examples, signed historical fixture, source packaging and tests. No database changes.
