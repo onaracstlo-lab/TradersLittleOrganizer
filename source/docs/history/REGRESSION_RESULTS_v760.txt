@@ -1,0 +1,15 @@
+TLO v2.0 Build 760 — NOT RELEASE-ATTESTED
+Companion GitHub Build Process v183.
+
+Scope: authenticated per-MSI leaf signer pin and durable publisher/profile continuity; explicit preserved MSI data-home path, C:\.tlo default, pre-install destination consistency guard, post-install location checks and read-only rollback diagnostics. Historical event/compilation safeguards and explicit UTF-8 test I/O retained.
+
+Full local application regression (CPython 3.12.14, pytest 9.1.1, mutagen 1.48.1; external authoritative databases staged in a disposable tree): 3532 passed, 45 skipped, 1 failed, 1 warning, 8 subtests passed in 165.72 s. The sole failed test is tests/behavior/test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups, also failing on unchanged earlier builds because this execution environment denies Unix socket creation (PermissionError [Errno 1]). No new failing test IDs. The native mandatory gate is not waived. Native platform/PowerShell/GUI tests skipped locally are not claimed as passes. The final additional default-path native-gate source assertion was added after this run collected its tests; it was tested in the subsequent targeted run.
+
+Final MSI/signer/home focused run including that assertion: 29 passed, 4 skipped in 0.31 s. Earlier expanded focused run: 215 passed, 4 skipped. CP1252 simulated-default application contracts and event/MSI tests: 299 passed, 4 skipped in 27.10 s. Companion full suite after final signer build-number capture correction: 232 passed, 20 skipped, 2 subtests passed in 3.53 s.
+
+Release gates intentionally remain blocking until native verification: WiX compilation, actual signed MSI installation, uninstall, wrong destination rejection, actual C:\.tlo default, subsequent signed automatic upgrade, GUI and platform acceptance. Native Windows, PowerShell, and signed release acceptance were unavailable here. The original Build 756 signer certificates and existing user's verbose uninstall log are unavailable; neither the precise original signer failure nor the underlying cause of F:\Config.Msi error 1926 / system error 5 is established. No live installation, registry, drive permissions or rollback files were altered. Older installed MSI update workers are not retroactively replaced.
+
+Local source audit: release readiness, hygiene, exact archive membership and SHA-256 manifests, in-memory Python 3.12/3.13 compilation, pinned Ruff and AST unused-import audit. Raw source must remain database-free. Test-only external masters match earlier supplied DB hashes:
+artists.sqlite ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+cities.sqlite 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+venues.sqlite 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8

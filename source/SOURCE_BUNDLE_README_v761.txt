@@ -1,12 +1,13 @@
-TLO Source Bundle v759 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
-Traders Little Organizer v2.0 Build 759
-Native GitHub Build Process: v182
+TLO Source Bundle v761 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
+Traders Little Organizer v2.0 Build 761
+Native GitHub Build Process: v184
 
 Current functionality
 ---------------------
+Build 761 corrects the native Windows progress-window smoke fixture, which had extracted unrelated signer and installer state. The fixture now executes only the UI initialization and three helper functions. Retains strict mode, actual progress display and close handshake, full worker parsing and all installer/signature gates. No production behavior change.
 Windows pre-signing test portability: explicit UTF-8 for repository-owned test text I/O; regression simulates CP1252, preserving strict decoding and all release gates. No application behavior, event policy or database changes.
 Retained event behavior: Add Identified Events is OFF by default. Non-compliant inventory collects evidence after the normal artist/date/venue/location resolution; no new event is inserted into a show identity unless the option is enabled. Use Dry Run first and review EVENT_ADD notes. New additions are permitted only for previously unlisted shows with complete place metadata and a safe target path. Existing independently bounded folder events or an exactly matching prior show identity are retained; conflicting evidence cannot add a new event. Tours, generic live, unnumbered songs, dedications, recording positions and venue names are not event candidates. Tour-named collection descriptors and festival compilations remain supported. Review any incorrect Build 757 names manually; this build does not bulk undo existing names or tags. The existing bytecode-free compilation and all signing, MSI and build gates are retained.
-Since Build 753, TLO identifies the remote update version separately from the installed version. MSI automatic updates permit verified Microsoft Artifact Signing renewals of the same signing profile and issuing CA; genuine signer changes require manual verified installation. Existing older executables retain their original prompts until upgraded.
+The automatic MSI updater shall require the independently signed release asset hash, valid Authenticode on the installed TLO executable and candidate MSI, and matching nonempty publisher. When signed MSI metadata supplies a leaf signer thumbprint, it shall match the verified MSI certificate exactly; a renewed leaf additionally requires the same unambiguous Microsoft Artifact Signing Public Trust profile-specific EKU, without historical issuing CA equality. Legacy signed metadata without the leaf field retains exact-certificate or same-profile and same-validated-issuer continuity. Malformed, mismatched or unverifiable identity shall refuse installation, with a stage-specific diagnostic log; reverify the MSI hash and Authenticode under the final file lock. MSI setup shall default to C:\.tlo for a fresh install with no saved choice, independent of available free space on other drives. Preserve the fully qualified saved MSI DataHome on automatic upgrades; require agreement with a nonblank persisted user TLOHome, block missing/unavailable/conflicting paths and pass an explicit destination and independently repeated expected path to MSI. The candidate MSI shall reject resolved destination drift before file changes. Verify installed data home and the three managed databases after upgrade. Never disable rollback, modify drive security, or move/delete user inventory in response to installer failure. Existing older executables retain their existing worker until upgraded; one verified manual MSI bootstrap may be necessary.
 Public version 2.0; Search menu labels Inventory, Artist DB, City DB and Venue DB. Auxiliary Artist, City and Venue checkboxes and routing remain unchanged.
 Remediate Build 749 review: recover pre-registration Reverse safely, record content-based Tag Copy completion, isolate failing inventory roots, repair legacy registration migration, preserve venue punctuation, prioritize exact artist names, constrain ambiguous artist aliases, and make MSI progress display best-effort. Clarify errors, donation details, and documentation. External masters unchanged. The database-free solution ZIP stages no databases; the companion process stages exactly three approved masters externally and verifies bytes.
 
@@ -23,7 +24,7 @@ Bound generic ancestor artist evidence to the selected root and prevent explicit
 
 Fix native Windows re-inventory metadata backup finalization: finish the ZIP, flush and fsync the writable stream, close it, then atomically publish it. A durability failure still prevents inventory replacement and preserves prior metadata. Build 741 used Process v169; the database masters remain unchanged.
 
-Correct source-owned remediation evidence: match the packaged build number, keep the exact 25 Build 681 review dispositions, and preserve STORAGE736 and RENAME737 in supplemental_findings. Source hygiene now rejects stale identity, invalid/missing dispositions and contaminated finding namespaces. The independent release-readiness gate introduced before Build 741 remains mandatory in Process v182.
+Correct source-owned remediation evidence: match the packaged build number, keep the exact 25 Build 681 review dispositions, and preserve STORAGE736 and RENAME737 in supplemental_findings. Source hygiene now rejects stale identity, invalid/missing dispositions and contaminated finding namespaces. The independent release-readiness gate introduced before Build 741 remains mandatory in Process v184.
 
 
 Use same-volume retained originals and declared FLAC audio MD5 equality in duplicate repair; improve Artist/City/Venue search, shared read-only home resolution and explicit setlist.fm upgraded-access preference; fail CI startup without Tk; reconcile current documents and archive superseded notes.
@@ -38,7 +39,7 @@ This source candidate contains TLO inventory, tagging, Add New Shows, Manual Twe
 
 Undated Artist - Album writes the album title only even with Artist In Album Tag checked. Rename Compliantly normalizes the artist/album separator with one space on each side of the dash and preserves other identity information. The date-conflict validator compares distinct dates and only accepts uniquely corroborated performance evidence. Metadata evidence retains full drive, UNC and WSL mount paths. Venue matching preserves historical names and rejects unsafe or ambiguous changes.
 
-The local createWindowsDist.ps1 helper builds eight onefile executables; v182 regenerates the hosted hybrid/shared-onedir distribution script.
+The local createWindowsDist.ps1 helper builds eight onefile executables; v184 regenerates the hosted hybrid/shared-onedir distribution script.
 
 No GitHub Build Process artifact is included in this source bundle.
 The build process is independently versioned and distributed as its own separate package.
@@ -56,20 +57,20 @@ tlo-deleteDupes.py: duplicate-folder review/cleanup.
 
 Current release files
 ---------------------
-TLO_Inventory_User_Manual_v759.rtf
-TLO_Inventory_Requirements_Working_v759.docx
-TLO_Requirements_Catalog_v759.csv
+TLO_Inventory_User_Manual_v761.rtf
+TLO_Inventory_Requirements_Working_v761.docx
+TLO_Requirements_Catalog_v761.csv
 TLO-FAQ.txt
-CHANGES_v759.txt
-SOURCE_BUNDLE_README_v759.txt
-BUILD_VERIFICATION_v759.txt
-REGRESSION_RESULTS_v759.txt
-RELEASE_NOTES_v759.txt
-REMEDIATION_PLAN_v759.md
-FINAL_DOCUMENTATION_AUDIT_v759.md
+CHANGES_v761.txt
+SOURCE_BUNDLE_README_v761.txt
+BUILD_VERIFICATION_v761.txt
+REGRESSION_RESULTS_v761.txt
+RELEASE_NOTES_v761.txt
+REMEDIATION_PLAN_v761.md
+FINAL_DOCUMENTATION_AUDIT_v761.md
 TLO_RELEASE_REMEDIATION.json
 CURRENT_STATUS.md
-SHA256SUMS_v759.txt
+SHA256SUMS_v761.txt
 SOURCE.txt
 THIRD_PARTY_NOTICES.txt
 LICENSE
@@ -79,21 +80,21 @@ docs/history/WINDOWS_TEST_REMEDIATION_v680.csv (archival Windows CI checklist)
 
 Build and publication
 ---------------------
-Use TLO_GitHub_Build_Process_v182.zip separately. From PowerShell:
-  .\Run-TLO-GitHub-Build.ps1 -vnumber 2.0 -bnumber 759 -RepositoryPreflightOnly
-  .\Run-TLO-GitHub-Build.ps1 -vnumber 2.0 -bnumber 759
+Use TLO_GitHub_Build_Process_v184.zip separately. From PowerShell:
+  .\Run-TLO-GitHub-Build.ps1 -vnumber 2.0 -bnumber 761 -RepositoryPreflightOnly
+  .\Run-TLO-GitHub-Build.ps1 -vnumber 2.0 -bnumber 761
 
 Every successful build is a public pre-release by default; production promotion is manual. Preserve each build ZIP; never overwrite or reuse an earlier build. Full native Windows, Linux and macOS tests, pinned Ruff, build, scan, signing and MSI gates must pass before publication/promotion as applicable. Source Git SSH-signed commit and annotated pre-release tag must be GitHub-verified before source publication. The source tree must not contain bytecode or generated caches. The offline AST audit is not proof of Ruff success.
 
 Data and installation
 ---------------------
-A complete hosted distribution includes the three authoritative reference masters TLOHome/TLO_DBs/artists.sqlite, cities.sqlite and venues.sqlite. The delivered source ZIP contains no database data. Process v182 resolves C:\dev\ArtistDB-Master (WSL /mnt/c/dev/ArtistDB-Master) and stages only those three current masters in a temporary build snapshot, checking SHA-256. It refuses missing/empty masters or database contamination in the source. For standalone source tests or local native builds, copy the same three files from the external master directory into TLO_DBs of a disposable extracted working tree first; do not add them to the solution ZIP. The requirements catalog and historical test/requirements CSVs are documentation, not database exports. Only cities.sqlite is the physical city reference. Runtime never substitutes a database from the executable directory. An alternate TLOHome needs its own references.
+A complete hosted distribution includes the three authoritative reference masters TLOHome/TLO_DBs/artists.sqlite, cities.sqlite and venues.sqlite. The delivered source ZIP contains no database data. Process v184 resolves C:\dev\ArtistDB-Master (WSL /mnt/c/dev/ArtistDB-Master) and stages only those three current masters in a temporary build snapshot, checking SHA-256. It refuses missing/empty masters or database contamination in the source. For standalone source tests or local native builds, copy the same three files from the external master directory into TLO_DBs of a disposable extracted working tree first; do not add them to the solution ZIP. The requirements catalog and historical test/requirements CSVs are documentation, not database exports. Only cities.sqlite is the physical city reference. Runtime never substitutes a database from the executable directory. An alternate TLOHome needs its own references.
 
 Windows MSI directly manages these three database files; user preferences, inventory, logs, setlists and unmanaged TLOHome content are preserved across upgrades/uninstall. Back up customized database files before an upgrade; the installer can replace or remove its own database files. Linux/WSL/macOS use portable ZIPs. Portable overlay updates may leave obsolete artist-only search executables from earlier versions; remove only the obsolete utility after the new searchAuxDBs is installed. Do not remove TLOHome.
 
 Windows acceptance diagnostics
 ------------------------------
-The opt-in tools/Test-TLO-Windows-Acceptance.ps1 checks the explicit TLOHome path and permissions without installing applications or mutating media. The hosted Windows MSI gate performs a signed install/uninstall against disposable fixtures. Both scripts use explicit data-home variables, separate from PowerShell’s built-in read-only HOME.
+The opt-in tools/Test-TLO-Windows-Acceptance.ps1 checks the explicit TLOHome path and permissions without installing applications or mutating media. The hosted Windows MSI gate rejects conflicting explicit/expected data paths and performs a signed install/uninstall against disposable fixtures. The read-only tools/TLO_MSI_Diagnostics_v761.ps1 reports actual configured paths and filesystem/rollback permissions. Both scripts use explicit data-home variables, separate from PowerShell’s built-in read-only HOME.
 
 Safe operations
 ---------------
@@ -108,10 +109,10 @@ Examples:
 
 Documentation and evidence
 --------------------------
-User Manual, FAQ and Requirements describe current operation. Historical changes and results are in CHANGES_v759.txt, SOURCE_BUNDLE_HISTORY.txt and docs/history; the older incident matrices above are retained as evidence, not current acceptance claims. CURRENT_STATUS.md is the current summary. SOURCE.txt points to the corresponding source release tag. SHA256SUMS_v759.txt covers every source member except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.
+User Manual, FAQ and Requirements describe current operation. Historical changes and results are in CHANGES_v761.txt, SOURCE_BUNDLE_HISTORY.txt and docs/history; the older incident matrices above are retained as evidence, not current acceptance claims. CURRENT_STATUS.md is the current summary. SOURCE.txt points to the corresponding source release tag. SHA256SUMS_v761.txt covers every source member except itself. Local source results never substitute for successful hosted CI, signing or installation acceptance.
 
 External master policy: no database repair, content change or replacement is part of this build. The inherited report-only repair utility is optional and not a prerequisite for this remediation. The build still verifies the three required external master files and validates schema/integrity and existing staging quality gates.
  
-See REMEDIATION_PLAN_v759.md, FINAL_DOCUMENTATION_AUDIT_v759.md and REVIEW_749_DISPOSITION_v759.md for finding-by-finding disposition, including deferred data findings; REGRESSION_RESULTS_v759.txt and Regression_Test_Report.md for local results and native caveats.
+See REMEDIATION_PLAN_v761.md, FINAL_DOCUMENTATION_AUDIT_v761.md and REVIEW_749_DISPOSITION_v761.md for finding-by-finding disposition, including deferred data findings; REGRESSION_RESULTS_v761.txt and Regression_Test_Report.md for local results and native caveats.
 
 Guarded event identification: non-compliant dated performances only. The detector uses bounded folder residue, the resolved place fields and selected setlist headers. It never writes artist/date/venue/location and does not run independent DB or online lookups. A named title with strong event signals is eligible; generic/weak clues and tours are not automatically applied. Event evidence and confidence are logged as EVIDENCE_EVENT; only accepted events receive EVENT and contribute to the existing show/tag/setlist name. An unresolved artist remains unidentified; a festival or benefit title is evidence, not an invented artist. Incomplete metadata and multiple distinct candidate names suppress event additions. Compliant paths and existing unknown-date/album compilation handling are retained. The narrowly recognized source/duration marker immediately before an independently resolved trailing location is preserved rather than lost during renaming.

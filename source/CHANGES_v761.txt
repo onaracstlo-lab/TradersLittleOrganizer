@@ -1,3 +1,12 @@
+TLO v2.0 Build 761 — Native Windows MSI progress regression remediation
+
+Correct smoke probe scope and add a non-platform-specific extraction contract. No runtime update, signing, installer, event, compilation or database behavior changed.
+
+TLO v2.0 Build 760 — MSI signer and full data-home remediation
+
+MSI signer authorization survives normal Artifact Signing issuer rotation; preserve exact TLOHome drive and path; add fail-closed destination and rollback diagnostics.
+No inventory event or reference database changes.
+
 TLO v2.0 Build 759 — Windows test encoding remediation
 
 Windows pre-signing test portability: explicit UTF-8 for repository-owned test text I/O; regression simulates CP1252, preserving strict decoding and all release gates. No application behavior, event policy or database changes.

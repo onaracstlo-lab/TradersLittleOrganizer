@@ -111,10 +111,72 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
     $homeArg = 'TLODATAFOLDER="' + $smokeTestDataHome + '"'
     $msiArg = '"' + $msi + '"'
     $previousUserHome = [Environment]::GetEnvironmentVariable('TLOHome', 'User')
+    # A true clean install WITHOUT any data-home or ROOTDRIVE argument.
+    # Restrict this to the disposable hosted runner and never use a pre-existing
+    # C:\.tlo folder. The normal fresh default is not a workspace-relative path.
+    $defaultDataHome = 'C:\.tlo'
+    if (Test-Path -LiteralPath $defaultDataHome) {
+        throw 'Native MSI default-path test requires an unused C:\.tlo on the disposable runner.'
+    }
+    $defaultLog = Join-Path $working 'native-msi-default-install.log'
+    $defaultRemoveLog = Join-Path $working 'native-msi-default-uninstall.log'
+    try {
+        [Environment]::SetEnvironmentVariable('TLOHome', $null, 'User')
+        $defaultResult = Start-Process -FilePath $engine -ArgumentList @('/i', $msiArg, '/qn', '/norestart', '/L*V', ('"' + $defaultLog + '"')) -Wait -PassThru
+        if ($defaultResult.ExitCode -ne 0) {
+            Get-Content -LiteralPath $defaultLog -Tail 80 | Write-Host
+            throw "Native MSI fresh default install failed: $($defaultResult.ExitCode)"
+        }
+        $defaultConfigured = (Get-ItemProperty -LiteralPath $settingsKey).DataHome
+        $defaultUserHome = [Environment]::GetEnvironmentVariable('TLOHome', 'User')
+        if ($defaultConfigured.TrimEnd('\') -ine $defaultDataHome -or
+            $defaultUserHome.TrimEnd('\') -ine $defaultDataHome) {
+            throw "Native MSI chose the wrong fresh data home: '$defaultConfigured' / '$defaultUserHome'"
+        }
+        foreach ($db in $databases) {
+            $expected = (Get-FileHash -LiteralPath (Join-Path $DataSourceDirectory $db) -Algorithm SHA256).Hash
+            $actual = (Get-FileHash -LiteralPath (Join-Path $defaultDataHome ("TLO_DBs\" + $db)) -Algorithm SHA256).Hash
+            if ($expected -ne $actual) { throw "Native MSI default database mismatch: $db" }
+        }
+        Write-Host 'Native MSI fresh default C:\.tlo gate passed.'
+    } finally {
+        if (Test-Path -LiteralPath $installerKey) {
+            $defaultRemoved = Start-Process -FilePath $engine -ArgumentList @('/x', $msiArg, '/qn', '/norestart', '/L*V', ('"' + $defaultRemoveLog + '"')) -Wait -PassThru
+            if ($defaultRemoved.ExitCode -ne 0) { throw "Native MSI default uninstall failed: $($defaultRemoved.ExitCode)" }
+        }
+        if (Test-Path -LiteralPath $settingsKey) { Remove-Item -LiteralPath $settingsKey -Recurse -Force }
+        [Environment]::SetEnvironmentVariable('TLOHome', $previousUserHome, 'User')
+    }
+    foreach ($db in $databases) {
+        if (Test-Path -LiteralPath (Join-Path $defaultDataHome ("TLO_DBs\" + $db))) {
+            throw "Native default uninstall retained owned database: $db"
+        }
+    }
+    # Do not remove C:\.tlo itself: removal of the application must retain
+    # the selected data folder. The hosted runner is disposable.
     $attempted = $false
     try {
         $attempted = $true
-        $result = Start-Process -FilePath $engine -ArgumentList @('/i', $msiArg, $homeArg, '/qn', '/norestart', '/L*V', ('"' + $log + '"')) -Wait -PassThru
+        # A separate, conflicting expected path must block before any product
+        # registration or managed file replacement. No second drive is needed
+        # to verify this fail-closed native gate.
+        $wrongDataHome = Join-Path $working 'incorrect data destination'
+        $wrongExpectedArg = 'TLOEXPECTEDHOME="' + $wrongDataHome + '"'
+        $rejectionLog = Join-Path $working 'native-msi-destination-rejected.log'
+        $rejected = Start-Process -FilePath $engine -ArgumentList @('/i', $msiArg, $homeArg, $wrongExpectedArg, '/qn', '/norestart', '/L*V', ('"' + $rejectionLog + '"')) -Wait -PassThru
+        if ($rejected.ExitCode -ne 1603 -or
+            -not (Select-String -LiteralPath $rejectionLog -SimpleMatch 'TLOHome changed during installer directory resolution' -Quiet) -or
+            (Test-Path -LiteralPath $installerKey) -or (Test-Path -LiteralPath $wrongDataHome)) {
+            throw 'Native MSI did not fail closed on conflicting destination paths.'
+        }
+        foreach ($db in $databases) {
+            if ((Get-Content -LiteralPath (Join-Path $dbDir $db) -Raw).Trim() -ne 'old user-modified master') {
+                throw "Rejected MSI modified a managed file: $db"
+            }
+        }
+        Write-Host 'Native MSI conflicting-destination gate passed.'
+        $expectedHomeArg = 'TLOEXPECTEDHOME="' + $smokeTestDataHome + '"'
+        $result = Start-Process -FilePath $engine -ArgumentList @('/i', $msiArg, $homeArg, $expectedHomeArg, '/qn', '/norestart', '/L*V', ('"' + $log + '"')) -Wait -PassThru
         if ($result.ExitCode -ne 0) {
             Get-Content -LiteralPath $log -Tail 80 | Write-Host
             throw "Native MSI installation failed: $($result.ExitCode)"
@@ -155,7 +217,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
                 throw "MSI modified unmanaged user data: $relative"
             }
         }
-        Write-Host 'Native MSI direct-install gate passed: all four database masters installed before application launch.'
+        Write-Host 'Native MSI direct-install gate passed: all three database masters installed before application launch.'
     } finally {
         if ($attempted -and (Test-Path -LiteralPath $installerKey)) {
             $removed = Start-Process -FilePath $engine -ArgumentList @('/x', $msiArg, '/qn', '/norestart', '/L*V', ('"' + $uninstallLog + '"')) -Wait -PassThru

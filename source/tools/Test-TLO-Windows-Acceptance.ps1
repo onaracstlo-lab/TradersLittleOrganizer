@@ -7,7 +7,9 @@ param(
     [string]$UncFolder = '',
     [string]$MappedFolder = '',
     [string]$InstalledExe = '',
-    [string]$CandidateMsi = ''
+    [string]$CandidateMsi = '',
+    # Supply ONLY a leaf thumbprint independently verified in signed release metadata.
+    [string]$ExpectedSignerThumbprint = ''
 )
 $ErrorActionPreference = 'Stop'
 $failures = 0
@@ -59,9 +61,11 @@ if ($InstalledExe -and $CandidateMsi) {
             if ($null -eq $definition) { throw "Missing MSI worker helper $name" }
             . ([scriptblock]::Create($definition.Extent.Text))
         }
-        if (-not (Test-TloSignerContinuity $old.SignerCertificate $new.SignerCertificate)) {
-            Report 'MSI signer continuity' 'FAIL' 'Different/unverifiable certificate profile: manual verified MSI install required'
-        } else { Report 'MSI signer continuity' 'PASS' 'Same verified signer or Artifact Signing profile' }
+        $details = [ordered]@{}
+        if (-not (Test-TloSignerContinuity $old.SignerCertificate $new.SignerCertificate $ExpectedSignerThumbprint $details)) {
+            Report 'MSI signer continuity' 'FAIL' $details['ContinuityDecision']
+        } else { Report 'MSI signer continuity' 'PASS' $details['ContinuityDecision'] }
+        $details.GetEnumerator() | ForEach-Object { Write-Output ("  {0}: {1}" -f $_.Key, $_.Value) }
     } catch { Report 'MSI signer continuity' 'FAIL' $_.Exception.Message }
 } else { Report 'MSI signer continuity' 'SKIP' 'Supply both signed EXE and candidate MSI' }
 Report 'MSI fresh/upgrade/repair/uninstall' 'SKIP' 'Must be tested manually; this script never installs or uninstalls'

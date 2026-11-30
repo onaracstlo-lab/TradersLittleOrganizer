@@ -1,0 +1,4 @@
+TLO v2.0 Build 760 / Process v183
+
+MSI signer authorization survives normal Artifact Signing issuer rotation; preserve exact TLOHome drive and path; add fail-closed destination and rollback diagnostics.
+Retains prior event and UTF-8 changes. Older installed workers may need one manually verified MSI installation. Existing Windows Installer error 1926 / error 5 on F: requires separate native diagnosis; no ACL or rollback changes.

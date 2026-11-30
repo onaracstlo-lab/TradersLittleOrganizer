@@ -68,6 +68,7 @@ class UpdateCheckResult:
     asset_url: str = ""
     asset_size: int = 0
     asset_digest: str = ""
+    msi_signer_thumbprint: str = ""  # only from verified signed MSI asset metadata
 
 
 def _utc_now() -> _dt.datetime:
@@ -473,7 +474,21 @@ def _apply_signed_asset_metadata(asset: dict[str, Any], metadata: dict[str, Any]
     trusted = dict(asset)
     trusted["size"] = int(record["size"])
     trusted["digest"] = "sha256:" + str(record["sha256"])
+    # Never trust a pin supplied by the unsigned GitHub asset object. Schema 1
+    # older releases may omit the field; an explicitly present malformed value
+    # is an error, not a request to fall back to legacy continuity.
+    trusted.pop("msi_signer_thumbprint", None)
+    if "msi_signer_thumbprint" in record:
+        if expected_kind != "msi" or expected_platform_key != "windows_msi":
+            raise ValueError("MSI signer authorization is not valid for this asset type.")
+        trusted["msi_signer_thumbprint"] = _validate_msi_signer_thumbprint(record["msi_signer_thumbprint"])
     return trusted
+
+
+def _validate_msi_signer_thumbprint(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Fa-f0-9]{40}", value):
+        raise ValueError("The signed MSI signer thumbprint is malformed.")
+    return value.lower()
 
 
 def _expected_digest(asset: dict[str, Any]) -> str:
@@ -933,7 +948,13 @@ def install_downloaded_msi(result: UpdateCheckResult) -> None:
     """Hand off ONLY the verified, published MSI; caller must close the GUI."""
     installer = _verified_msi_handoff_path(result)
     if is_msi_install():
-        launch_verified_msi_upgrade(str(installer), result.asset_digest)
+        if result.msi_signer_thumbprint != "":
+            launch_verified_msi_upgrade(
+                str(installer), result.asset_digest,
+                expected_signer_thumbprint=_validate_msi_signer_thumbprint(result.msi_signer_thumbprint),
+            )
+        else:
+            launch_verified_msi_upgrade(str(installer), result.asset_digest)
     else:
         # A portable ZIP install cannot use the MSI-owned worker; start the
         # signed Windows Installer UI without touching the old apps directory.
@@ -950,6 +971,11 @@ def _download_and_report_verified_asset(
     checked by the caller, or after a verified ``available`` result is passed to
     ``download_update``. The download itself retains size and digest checks.
     """
+    signer_thumbprint = ""
+    if "msi_signer_thumbprint" in asset:
+        if package_kind != "msi" or platform_key != "windows_msi":
+            raise ValueError("MSI signer authorization is not valid for this asset type.")
+        signer_thumbprint = _validate_msi_signer_thumbprint(asset["msi_signer_thumbprint"])
     destination = _downloads_dir() / _safe_asset_filename(asset_name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.is_symlink():
@@ -1025,6 +1051,7 @@ def _download_and_report_verified_asset(
         package_kind=package_kind, platform_key=platform_key,
         packaging_mode=packaging_mode, databases_included=databases_included,
         asset_digest=_expected_digest(asset),
+        msi_signer_thumbprint=signer_thumbprint,
     )
 
 
@@ -1046,6 +1073,8 @@ def download_update(
             "size": available.asset_size,
             "digest": f"sha256:{available.asset_digest}" if available.asset_digest else "",
         }
+        if available.msi_signer_thumbprint != "":
+            asset["msi_signer_thumbprint"] = _validate_msi_signer_thumbprint(available.msi_signer_thumbprint)
         if not available.asset_name or not available.asset_url or not available.asset_digest:
             raise ValueError("The pending TLO update is missing required verified asset metadata.")
         return _download_and_report_verified_asset(
@@ -1202,6 +1231,7 @@ def check_for_updates(
                 asset_url=_asset_download_url(asset),
                 asset_size=_declared_asset_size(asset),
                 asset_digest=_expected_digest(asset),
+                msi_signer_thumbprint=asset.get("msi_signer_thumbprint", ""),
             )
 
         return _download_and_report_verified_asset(

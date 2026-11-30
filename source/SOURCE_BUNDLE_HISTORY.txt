@@ -1,3 +1,5 @@
+Build 761 / Process v184: isolate native MSI progress smoke fixture from signer/installation state; no runtime change.
+Build 760 / Process v183: MSI signer authorization survives normal Artifact Signing issuer rotation; preserve exact TLOHome drive and path; add fail-closed destination and rollback diagnostics.
 Build 759 / Process v182: Windows pre-signing test portability: explicit UTF-8 for repository-owned test text I/O; regression simulates CP1252, preserving strict decoding and all release gates. No application behavior, event policy or database changes.
 Build 758 / Process v181: remediation of Build 757 event integration review; naming now opt-in.
 Build 757 / Process v180: post-resolution event identification; compilation and rename safeguards retained.

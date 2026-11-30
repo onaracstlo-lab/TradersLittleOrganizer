@@ -1,0 +1,3 @@
+TLO v2.0 Build 761 / Process v184
+
+Fix native Windows progress-window smoke test failure in Build 760 GitHub run 46462840362. The UI test no longer extracts signer diagnostics dependent on the worker parameter block. Preserve strict mode, actual UI and status/close assertions, full worker syntax parsing and mandatory release gates. Production worker, MSI signer and TLOHome safeguards, event identification, compilations and databases unchanged. Native rerun pending.

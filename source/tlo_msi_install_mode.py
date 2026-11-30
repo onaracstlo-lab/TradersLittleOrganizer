@@ -58,7 +58,8 @@ def is_msi_install(executable=None):
 
 
 def launch_verified_msi_upgrade(msi_file, trusted_expected_sha256, *,
-                                executable=None, worker=None, restart=True):
+                                executable=None, worker=None, restart=True,
+                                expected_signer_thumbprint=""):
     """Call ONLY after the existing pinned-key signature verification of release metadata.
 
     The caller must ensure release is stable (not draft/prerelease), newest,
@@ -74,6 +75,11 @@ def launch_verified_msi_upgrade(msi_file, trusted_expected_sha256, *,
     import subprocess
     if not re.fullmatch(r"[A-Fa-f0-9]{64}", trusted_expected_sha256):
         raise ValueError("Expected SHA-256 from authenticated manifest")
+    if expected_signer_thumbprint != "" and (
+        not isinstance(expected_signer_thumbprint, str)
+        or not re.fullmatch(r"[A-Fa-f0-9]{40}", expected_signer_thumbprint)
+    ):
+        raise ValueError("Expected signer thumbprint from authenticated MSI asset metadata")
     current_exe = Path(executable or sys.executable).resolve()
     worker = Path(worker or install_root / "TLO-MSI-Update-Worker.ps1")
     if not worker.is_file():
@@ -86,6 +92,8 @@ def launch_verified_msi_upgrade(msi_file, trusted_expected_sha256, *,
             "-ExpectedSha256", trusted_expected_sha256,
             "-WaitForPid", str(os.getpid()),
             "-InstallRoot", str(install_root)]
+    if expected_signer_thumbprint:
+        args += ["-ExpectedSignerThumbprint", expected_signer_thumbprint.lower()]
     if restart:
         args += ["-RestartExe", str(current_exe)]
     subprocess.Popen(args, close_fds=True,

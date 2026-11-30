@@ -137,6 +137,10 @@ def generate(stage, wxs, version, main_exe=None):
     # No inventory, preferences, logs or setlists are in the data payload.
     elt(pkg, "Property", Id="REINSTALLMODE", Value="amus")
     elt(pkg, "Property", Id="TLODATAFOLDER", Secure="yes")
+    # Windows Installer otherwise chooses the fixed drive with most free space.
+    # Explicit data-folder paths remain independently selectable.
+    elt(pkg, "Property", Id="ROOTDRIVE", Value="C:\\")
+    elt(pkg, "Property", Id="TLOEXPECTEDHOME", Secure="yes")
     # The UI chooses DATA, not the executable installation directory. WiX
     # InstallDir's folder selection requires an uppercase public Directory ID.
     # The user's choice is stored as an HKCU environment variable; no UAC.
@@ -151,18 +155,19 @@ def generate(stage, wxs, version, main_exe=None):
         if f.relative_to(stage).as_posix() not in {"TLO_DBs/" + name for name in MANAGED_DATABASES}:
             raise ValueError(f"Unexpected MSI data payload: {f}")
     data_db = elt(data_home, "Directory", Id="TLODATABASEFOLDER", Name="TLO_DBs") if data_files else None
-    for name, registry_key, condition in (
-        ("TLOEXISTINGHOME", r"Environment", "TLOEXISTINGHOME"),
-        ("TLOLEGACYHOME", r"Software\TradersLittleOrganizer\UserSettings",
-         "NOT TLOEXISTINGHOME AND TLOLEGACYHOME"),
+    for name, registry_key in (
+        ("TLOEXISTINGHOME", r"Environment"),
+        ("TLOLEGACYHOME", r"Software\TradersLittleOrganizer\UserSettings"),
     ):
-        prop = elt(pkg, "Property", Id=name)
+        prop = elt(pkg, "Property", Id=name, Secure="yes")
         elt(prop, "RegistrySearch", Id="Find" + name,
             Root="HKCU", Key=registry_key,
             Name="TLOHome" if name == "TLOEXISTINGHOME" else "DataHome",
             Type="raw")
-    # 'first' means the initial location is not re-applied during execution
-    # after the user has selected a different folder through InstallDirDlg.
+    # Run in BOTH sequences, including silent upgrades. The explicit public
+    # directory property and saved registry search values cross the UI/server
+    # boundary securely; the NOT TLODATAFOLDER conditions preserve a manual
+    # folder choice. Maintenance uses the recorded data home.
     for name, value, condition in (
         ("Installed", "[TLOLEGACYHOME]", "Installed AND TLOLEGACYHOME"),
         ("Existing", "[TLOEXISTINGHOME]", "NOT Installed AND NOT TLODATAFOLDER AND NOT TLOLEGACYHOME AND TLOEXISTINGHOME"),
@@ -170,7 +175,7 @@ def generate(stage, wxs, version, main_exe=None):
         ("Default", r"C:\.tlo", "NOT TLODATAFOLDER AND NOT TLOEXISTINGHOME AND NOT TLOLEGACYHOME"),
     ):
         elt(pkg, "SetDirectory", Id="TLODATAFOLDER", Action="SetTLOData" + name,
-            Value=value, Condition=condition, Sequence="first")
+            Value=value, Condition=condition, Sequence="both")
     # WixUI_InstallDir otherwise embeds WiX's sample Latin placeholder.
     # This full GNU GPL v3 RTF matches the license selected for the public
     # TLO source repository. Resolve it relative to this generator, not CWD.
@@ -185,7 +190,17 @@ def generate(stage, wxs, version, main_exe=None):
     install = elt(programs, "Directory", Id="INSTALLFOLDER", Name="Traders Little Organizer")
     elt(pkg, "CustomAction", Id="RejectTLODataInsideProgram",
         Error="TLOHome must be outside the TLO application installation directory.")
+    # Automatic upgrades supply the same fully-qualified path independently as
+    # TLOEXPECTEDHOME. CostFinalize must not silently resolve another drive.
+    # MSI canonicalizes directory properties with a trailing backslash.
+    elt(pkg, "SetProperty", Id="TloExpectedHomeWithSlash", Action="NormalizeTLOExpectedHome",
+        Value="[TLOEXPECTEDHOME]\\", Before="CostFinalize", Sequence="execute",
+        Condition="TLOEXPECTEDHOME")
+    elt(pkg, "CustomAction", Id="RejectTLOHomeDrift",
+        Error="TLOHome changed during installer directory resolution. No update is allowed at a different path or drive.")
     execute = elt(pkg, "InstallExecuteSequence")
+    elt(execute, "Custom", Action="RejectTLOHomeDrift", After="CostFinalize",
+        Condition="TLOEXPECTEDHOME AND TLODATAFOLDER ~<> TLOEXPECTEDHOME AND TLODATAFOLDER ~<> TloExpectedHomeWithSlash")
     elt(execute, "Custom", Action="RejectTLODataInsideProgram", After="CostFinalize",
         Condition="NOT Installed AND TLODATAFOLDER ~<< INSTALLFOLDER")
     directory_nodes = {"": install}

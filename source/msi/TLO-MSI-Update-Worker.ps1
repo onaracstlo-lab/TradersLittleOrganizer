@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory)][ValidateRange(1, 2147483647)][int]$WaitForPid,
     [Parameter(Mandatory)][string]$InstallRoot,
     [string]$RestartExe = '',
-    [ValidateRange(10, 900)][int]$ShutdownTimeoutSeconds = 300
+    [ValidateRange(10, 900)][int]$ShutdownTimeoutSeconds = 300,
+    [string]$ExpectedSignerThumbprint = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -25,6 +26,8 @@ $progressRunspace = $null
 $progressPipeline = $null
 $progressInvocation = $null
 $installationSucceeded = $false
+# Public certificate data only; never log signing keys or authentication tokens.
+$signerDiagnostics = [ordered]@{ ExpectedSignerThumbprint = $ExpectedSignerThumbprint }
 
 function Start-TloUpdateProgress {
     try {
@@ -165,19 +168,117 @@ function Get-TloIssuerAnchor($Certificate) {
     finally { $chain.Dispose() }
 }
 
-function Test-TloSignerContinuity($InstalledCertificate, $CandidateCertificate) {
+# The optional exact leaf thumbprint is supplied ONLY by the application after
+# authenticating the signed release asset record. It is not an unsigned GitHub
+# property, a user preference or an installed-certificate thumbprint.
+function Test-TloSignerContinuity($InstalledCertificate, $CandidateCertificate,
+                                   [string]$AuthorizedThumbprint = '', $Diagnostics = $null) {
+    if ($null -ne $Diagnostics) {
+        $Diagnostics['ContinuityDecision'] = 'Missing signer certificate'
+        $Diagnostics['ContinuityMode'] = if ($AuthorizedThumbprint) { 'Authenticated release leaf + profile' } else { 'Legacy certificate/profile/issuer continuity' }
+    }
     if ($null -eq $InstalledCertificate -or $null -eq $CandidateCertificate) { return $false }
     if ([string]::IsNullOrWhiteSpace($InstalledCertificate.Subject) -or
-        $InstalledCertificate.Subject -ine $CandidateCertificate.Subject) { return $false }
-    # Preserve the exact-certificate path for all other signing providers.
+        $InstalledCertificate.Subject -ine $CandidateCertificate.Subject) {
+        if ($null -ne $Diagnostics) { $Diagnostics['ContinuityDecision'] = 'Publisher subject mismatch or missing' }
+        return $false
+    }
+    # A present pin MUST match even if the old certificate or profile matches.
+    # Never fall back to legacy continuity on an invalid or mismatched pin.
+    if ($AuthorizedThumbprint -ne '' -and
+        ($AuthorizedThumbprint -notmatch '^[A-Fa-f0-9]{40}$' -or
+        $AuthorizedThumbprint -ine $CandidateCertificate.Thumbprint)) {
+        if ($null -ne $Diagnostics) { $Diagnostics['ContinuityDecision'] = 'Authenticated MSI signer thumbprint malformed or mismatched' }
+        return $false
+    }
+    # Preserve the exact-certificate path for all signing providers.
     if (-not [string]::IsNullOrWhiteSpace($InstalledCertificate.Thumbprint) -and
-        $InstalledCertificate.Thumbprint -ieq $CandidateCertificate.Thumbprint) { return $true }
+        $InstalledCertificate.Thumbprint -ieq $CandidateCertificate.Thumbprint) {
+        if ($null -ne $Diagnostics) { $Diagnostics['ContinuityDecision'] = 'Same signer certificate' }
+        return $true
+    }
     $oldProfile = Get-TloArtifactProfileId $InstalledCertificate
     $newProfile = Get-TloArtifactProfileId $CandidateCertificate
-    if (-not $oldProfile -or $oldProfile -cne $newProfile) { return $false }
+    if ($null -ne $Diagnostics) {
+        $Diagnostics['InstalledProfile'] = $oldProfile
+        $Diagnostics['CandidateProfile'] = $newProfile
+    }
+    if (-not $oldProfile -or $oldProfile -cne $newProfile) {
+        if ($null -ne $Diagnostics) { $Diagnostics['ContinuityDecision'] = 'Artifact Signing profile changed, missing or ambiguous' }
+        return $false
+    }
+    # The offline release signer authenticated this exact leaf and MSI bytes.
+    # Together with valid Authenticode on both files and the same durable
+    # profile, this establishes continuity despite normal issuing CA rotation
+    # or an unavailable historical CA chain. Genuine profile changes still fail.
+    if ($AuthorizedThumbprint) {
+        if ($null -ne $Diagnostics) { $Diagnostics['ContinuityDecision'] = 'Authorized release leaf and unchanged Artifact Signing profile' }
+        return $true
+    }
+    # Older signed metadata lacks the additional leaf authorization. Preserve
+    # its stricter historical issuing-CA check without a permissive fallback.
     $oldAnchor = Get-TloIssuerAnchor $InstalledCertificate
     $newAnchor = Get-TloIssuerAnchor $CandidateCertificate
+    if ($null -ne $Diagnostics) {
+        $Diagnostics['InstalledHistoricalIssuerThumbprint'] = $oldAnchor
+        $Diagnostics['CandidateHistoricalIssuerThumbprint'] = $newAnchor
+        $Diagnostics['ContinuityDecision'] = if (-not $oldAnchor -or -not $newAnchor) {
+            'Historical issuer chain unavailable'
+        } elseif ($oldAnchor -ine $newAnchor) { 'Historical issuer certificate changed' } else { 'Same historical issuing CA and Artifact Signing profile' }
+    }
     return (-not [string]::IsNullOrWhiteSpace($oldAnchor) -and $oldAnchor -ieq $newAnchor)
+}
+
+function Add-TloSignatureDiagnostics([string]$Label, $Signature) {
+    # Diagnostics are best effort; never change a verification result.
+    try {
+        $signerDiagnostics["${Label}AuthenticodeStatus"] = [string]$Signature.Status
+        $signerDiagnostics["${Label}AuthenticodeMessage"] = [string]$Signature.StatusMessage
+        $cert = $Signature.SignerCertificate
+        if ($null -eq $cert) { return }
+        $signerDiagnostics["${Label}Subject"] = [string]$cert.Subject
+        $signerDiagnostics["${Label}Issuer"] = [string]$cert.Issuer
+        $signerDiagnostics["${Label}Thumbprint"] = [string]$cert.Thumbprint
+        $signerDiagnostics["${Label}NotBefore"] = $cert.NotBefore.ToUniversalTime().ToString('o')
+        $signerDiagnostics["${Label}NotAfter"] = $cert.NotAfter.ToUniversalTime().ToString('o')
+        $signerDiagnostics["${Label}ArtifactProfile"] = Get-TloArtifactProfileId $cert
+        $signerDiagnostics["${Label}EKUs"] = (@($cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } | ForEach-Object { $_.Format($false) }) -join '; ')
+    } catch { $signerDiagnostics["${Label}DiagnosticError"] = $_.Exception.Message }
+}
+
+# Read the persisted MSI data home, not the process environment (which can
+# be stale or explicitly overridden for a single TLO launch).
+function ConvertTo-TloAbsoluteDataHome([string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value) -or
+        $Value -notmatch '^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+(?:\\|$))' -or
+        $Value -match '^\\\\[?.]\\' -or $Value.Contains('"')) {
+        throw 'TLOHome is missing or not a fully qualified local/UNC directory. Use the verified MSI folder chooser to select the intended data home.'
+    }
+    $full = [IO.Path]::GetFullPath($Value)
+    if ($full.TrimEnd([char]'\') -ieq ([IO.Path]::GetPathRoot($full)).TrimEnd([char]'\')) {
+        throw 'TLOHome must be a data folder, not a drive or share root.'
+    }
+    return $full.TrimEnd([char]'\')
+}
+
+function Get-TloConfiguredDataHome([string]$ProgramRoot) {
+    $settings = Get-ItemProperty -LiteralPath 'HKCU:\Software\TradersLittleOrganizer\UserSettings' -ErrorAction Stop
+    $userHome = [Environment]::GetEnvironmentVariable('TLOHome', 'User')
+    $signerDiagnostics['RegistryDataHome'] = [string]$settings.DataHome
+    $signerDiagnostics['UserEnvironmentTLOHome'] = $userHome
+    $dataHome = ConvertTo-TloAbsoluteDataHome ([string]$settings.DataHome)
+    if (-not [string]::IsNullOrWhiteSpace($userHome)) {
+        if ((ConvertTo-TloAbsoluteDataHome $userHome) -ine $dataHome) {
+            throw "Saved MSI DataHome and the user TLOHome environment variable disagree. Automatic upgrade is blocked; select the intended full path in the verified MSI."
+        }
+    }
+    if (($dataHome + '\').StartsWith($ProgramRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'TLOHome must be outside the TLO application directory.'
+    }
+    if (-not (Test-Path -LiteralPath $dataHome -PathType Container)) {
+        throw "Configured TLOHome is unavailable: $dataHome. Automatic upgrade will not create or choose a different drive."
+    }
+    return $dataHome
 }
 
 trap {
@@ -188,7 +289,11 @@ trap {
     }
     Stop-TloUpdateProgress
     $failureLog = Join-Path ([IO.Path]::GetTempPath()) ('TLO-MSI-Update-LastError-' + [guid]::NewGuid().ToString('N') + '.txt')
-    try { $message | Out-File -LiteralPath $failureLog -Encoding UTF8 } catch { $failureLog = "Could not write failure log: $($_.Exception.Message)" }
+    try {
+        $lines = @($message, "Stage: $($progressState.Status)", "MSI: $MsiPath", "Installed root: $InstallRoot")
+        $lines += @($signerDiagnostics.GetEnumerator() | ForEach-Object { "$($_.Key): $($_.Value)" })
+        $lines | Out-File -LiteralPath $failureLog -Encoding UTF8
+    } catch { $failureLog = "Could not write failure log: $($_.Exception.Message)" }
     try {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(
@@ -222,27 +327,32 @@ if ([IO.Path]::GetExtension($msi) -ine '.msi') { throw 'A .msi package is requir
 $actual = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash
 if ($actual -ine $ExpectedSha256) { throw 'Downloaded MSI hash mismatch; refusing to execute.' }
 $signature = Get-AuthenticodeSignature -LiteralPath $msi
+Add-TloSignatureDiagnostics 'Candidate' $signature
 if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate) {
     throw "MSI Authenticode signature not valid: $($signature.Status)"
 }
-# The installed signed EXE establishes the expected publisher. Exact cert
-# continuity OR the same validated Artifact Signing profile and issuing CA is
-# required. A genuine publisher/profile/CA change still requires manual review.
+# The installed signed EXE establishes the expected publisher. New metadata
+# authenticates the candidate leaf; older metadata retains the historical CA
+# check. Genuine publisher/profile changes still require manual review.
 $existingExe = Join-Path $root 'tlo-main.exe'
 if (-not (Test-Path -LiteralPath $existingExe -PathType Leaf)) {
     throw 'Cannot establish installed TLO publisher: tlo-main.exe is missing.'
 }
 $installedSignature = Get-AuthenticodeSignature -LiteralPath $existingExe
+Add-TloSignatureDiagnostics 'Installed' $installedSignature
 if ($installedSignature.Status -ne 'Valid' -or $null -eq $installedSignature.SignerCertificate) {
     throw 'Cannot establish installed TLO publisher: installed executable is not signed and valid.'
 }
 if ($signature.SignerCertificate.Subject -ine $installedSignature.SignerCertificate.Subject) {
+    $signerDiagnostics['ContinuityDecision'] = 'Publisher subject mismatch'
     throw 'MSI publisher does not match the verified installed TLO publisher.'
 }
-if (-not (Test-TloSignerContinuity $installedSignature.SignerCertificate $signature.SignerCertificate)) {
-    throw 'TLO MSI signer identity has changed or could not be verified. Automatic installation is blocked; install the new verified MSI manually.'
+if (-not (Test-TloSignerContinuity $installedSignature.SignerCertificate $signature.SignerCertificate $ExpectedSignerThumbprint $signerDiagnostics)) {
+    throw "TLO MSI signer identity has changed or could not be verified. $($signerDiagnostics['ContinuityDecision']). Automatic installation is blocked; install the new verified MSI manually."
 }
 
+$dataHome = Get-TloConfiguredDataHome $root
+$signerDiagnostics['ConfiguredTLOHome'] = $dataHome
 $progressState.Status = 'Waiting for TLO to close...'
 $deadline = (Get-Date).AddSeconds($ShutdownTimeoutSeconds)
 while (Get-Process -Id $WaitForPid -ErrorAction SilentlyContinue) {
@@ -272,9 +382,25 @@ try {
 if ((Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -ine $ExpectedSha256) {
     throw 'MSI changed while waiting for application exit.'
 }
+# Recheck the same signature under the same lock that protects the final hash
+# and installer use; never execute a file whose signature no longer validates.
+$finalSignature = Get-AuthenticodeSignature -LiteralPath $msi
+Add-TloSignatureDiagnostics 'Final' $finalSignature
+if ($finalSignature.Status -ne 'Valid' -or $null -eq $finalSignature.SignerCertificate -or
+    $finalSignature.SignerCertificate.Thumbprint -ine $signature.SignerCertificate.Thumbprint -or
+    ($ExpectedSignerThumbprint -and $finalSignature.SignerCertificate.Thumbprint -ine $ExpectedSignerThumbprint)) {
+    throw 'MSI signer or Authenticode validation changed before installation; refusing to execute.'
+}
 $log = Join-Path ([IO.Path]::GetTempPath()) ('TLO-MSI-Update-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 $quoted = '"' + $msi + '"'
-$msiArgs = @('/i', $quoted, '/qn', '/norestart', '/L*v', ('"' + $log + '"'))
+# Quote the exact full folder once for each MSI property. The normalized
+# non-root path has no trailing backslash or embedded quote.
+if ((Get-TloConfiguredDataHome $root) -ine $dataHome) {
+    throw 'TLOHome changed while waiting for TLO to close; no installer was launched.'
+}
+$dataArg = 'TLODATAFOLDER="' + $dataHome + '"'
+$expectedDataArg = 'TLOEXPECTEDHOME="' + $dataHome + '"'
+$msiArgs = @('/i', $quoted, $dataArg, $expectedDataArg, '/qn', '/norestart', '/L*v', ('"' + $log + '"'))
 $progressState.Status = 'Installing the update. Please keep TLO closed...'
 $result = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'msiexec.exe') -ArgumentList $msiArgs -WindowStyle Hidden -Wait -PassThru
 } finally { $msiHandle.Dispose() }
@@ -283,11 +409,20 @@ if ($result.ExitCode -notin @(0,3010)) {
         1612 { 'Windows Installer could not locate a previous installation source, not necessarily the newly downloaded MSI. Inspect the MSI log for SOURCEMGMT and ResolveSource messages.' }
         1619 { 'Windows Installer could not open the downloaded MSI. Confirm its exact path and check access controls and security software.' }
         1620 { 'Windows Installer rejected the MSI package. Confirm the package and signature before retrying.' }
+        1603 { 'Inspect the verbose MSI log for Return value 3, error 1926, Config.Msi and the resolved TLODATAFOLDER. Do not delete rollback files or disable rollback.' }
         default { 'Inspect the MSI verbose log for the actual failing operation.' }
     }
     throw "MSI upgrade failed (Windows Installer code $($result.ExitCode)); $sourceHint New MSI: $msi. Log: $log. The downloaded MSI was not removed."
 }
 $installationSucceeded = $true
+if ((Get-TloConfiguredDataHome $root) -ine $dataHome) {
+    throw "MSI did not preserve the intended TLOHome: $dataHome. Do not move or delete either folder; inspect the verbose MSI log: $log"
+}
+foreach ($db in @('artists.sqlite','cities.sqlite','venues.sqlite')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $dataHome ("TLO_DBs\" + $db)) -PathType Leaf)) {
+        throw "MSI did not install the managed database at the intended TLOHome: $dataHome\TLO_DBs\$db. Log: $log"
+    }
+}
 if ($result.ExitCode -eq 3010) {
     Stop-TloUpdateProgress
     Add-Type -AssemblyName System.Windows.Forms

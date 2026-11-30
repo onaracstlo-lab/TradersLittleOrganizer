@@ -89,12 +89,39 @@ def test_worker_parses_in_native_windows_powershell():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def _progress_bootstrap(source):
+    """Extract UI state and only its helper functions, never worker parameters.
+
+    The full worker also has signer/data-home diagnostics and install logic.
+    Those depend on the worker's param block and must not execute in a UI probe.
+    """
+    state = source[source.index('$progressState = '):source.index('$installationSucceeded = ')]
+    helpers = source[source.index('function Start-TloUpdateProgress {'):
+                     source.index('function Get-TloArtifactProfileId(')]
+    return state + helpers
+
+
+def test_progress_bootstrap_is_independent_of_non_ui_worker_state():
+    bootstrap = _progress_bootstrap(WORKER.read_text(encoding="utf-8"))
+    for required in ('$progressState = ', '$progressRunspace = $null',
+                     '$progressPipeline = $null', '$progressInvocation = $null',
+                     'function Start-TloUpdateProgress {', 'function Write-TloProgressWarning(',
+                     'function Stop-TloUpdateProgress {'):
+        assert required in bootstrap
+    for forbidden in ('$ExpectedSignerThumbprint', '$signerDiagnostics',
+                      '$installationSucceeded', 'Test-TloSignerContinuity',
+                      'Get-TloArtifactProfileId(', 'Get-TloConfiguredDataHome',
+                      'Get-ItemProperty', 'Get-AuthenticodeSignature',
+                      'Start-Process', 'msiexec', 'trap {'):
+        assert forbidden not in bootstrap
+
+
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows Forms smoke acceptance')
 def test_native_progress_window_opens_animates_and_closes_without_installing(tmp_path):
     # Extract only the UI bootstrap, never the registry/installer code.
     # Exercise the actual shipped WinForms runspace and its close handshake.
     source = WORKER.read_text(encoding="utf-8")
-    bootstrap = source[source.index('$progressState = '):source.index('\ntrap {')]
+    bootstrap = _progress_bootstrap(source)
     script = tmp_path / 'progress-smoke.ps1'
     script.write_text(
         "$ErrorActionPreference = 'Stop'\nSet-StrictMode -Version Latest\n"

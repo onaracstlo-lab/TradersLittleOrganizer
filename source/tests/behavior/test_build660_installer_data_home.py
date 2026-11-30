@@ -42,7 +42,7 @@ def test_msi_prompts_for_tlo_data_not_install_root_and_pins_ui_version(tmp_path)
     assert {node.get("Action") for node in defaults} == {
         "SetTLODataInstalled", "SetTLODataExisting", "SetTLODataLegacy", "SetTLODataDefault",
     }
-    assert all(node.get("Sequence") == "first" for node in defaults)
+    assert all(node.get("Sequence") == "both" for node in defaults)
     assert next(x for x in defaults if x.get("Action") == "SetTLODataDefault").get("Value") == r"C:\.tlo"
     searches = root.findall(".//w:RegistrySearch", NS)
     assert {x.get("Name") for x in searches} == {"TLOHome", "DataHome"}

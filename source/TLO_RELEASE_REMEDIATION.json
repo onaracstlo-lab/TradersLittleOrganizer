@@ -1,5 +1,5 @@
 {
-  "build": 759,
+  "build": 761,
   "reviewed_baseline": 685,
   "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
   "findings": {
@@ -496,6 +496,27 @@
       "summary": "Windows pre-signing test portability: explicit UTF-8 for repository-owned test text I/O; regression simulates CP1252, preserving strict decoding and all release gates. No application behavior, event policy or database changes.",
       "test": "tests/contracts/test_build759_utf8_test_io.py",
       "node": "test_catalog_traceability_ignores_windows_cp1252_default"
+    },
+    "MSI760_SIGNER": {
+      "status": "fixed",
+      "summary": "The automatic MSI updater shall require the independently signed release asset hash, valid Authenticode on the installed TLO executable and candidate MSI, and matching nonempty publisher. When signed MSI metadata supplies a leaf signer thumbprint, it shall match the verified MSI certificate exactly; a renewed leaf additionally requires the same unambiguous Microsoft Artifact Signing Public Trust profile-specific EKU, without historical issuing CA equality. Legacy signed metadata without the leaf field retains exact-certificate or same-profile and same-validated-issuer continuity. Malformed, mismatched or unverifiable identity shall refuse installation, with a stage-specific diagnostic log; reverify the MSI hash and Authenticode under the final file lock.",
+      "test": "tests/behavior/test_build760_msi_signer_authorization.py",
+      "node": "test_signed_pin_survives_check_download_reuse_and_worker_argv",
+      "native_acceptance": "not attested"
+    },
+    "MSI760_HOME": {
+      "status": "fixed",
+      "summary": "MSI setup shall default to C:\\.tlo for a fresh install with no saved choice, independent of available free space on other drives. Preserve the fully qualified saved MSI DataHome on automatic upgrades; require agreement with a nonblank persisted user TLOHome, block missing/unavailable/conflicting paths and pass an explicit destination and independently repeated expected path to MSI. The candidate MSI shall reject resolved destination drift before file changes. Verify installed data home and the three managed databases after upgrade. Never disable rollback, modify drive security, or move/delete user inventory in response to installer failure.",
+      "test": "tests/behavior/test_build760_msi_data_home.py",
+      "node": "test_fresh_default_and_explicit_upgrade_destination_are_bound",
+      "native_acceptance": "not attested"
+    },
+    "MSI761_PROGRESS_SMOKE": {
+      "status": "fixed",
+      "summary": "Bound the native status-window fixture to UI-only initialization and helper functions. Keep strict mode and full worker parsing; new cross-platform regression catches non-UI dependencies.",
+      "test": "tests/behavior/test_build747_msi_update_progress.py",
+      "node": "test_progress_bootstrap_is_independent_of_non_ui_worker_state",
+      "native_acceptance": "not attested"
     }
   },
   "release_readiness_740": {

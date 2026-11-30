@@ -1,0 +1,20 @@
+TLO v2.0 Build 761 — NOT RELEASE-ATTESTED
+Companion GitHub Build Process v184.
+
+Prior Build 760 GitHub Actions run 46462840362 (Windows Python 3.13.16) failed in the native pre-signing suite: 2353 passed, 75 skipped, one failure, one warning, eight subtests passed. The failing progress-window smoke probe extracted signerDiagnostics initialization without its ExpectedSignerThumbprint parameter. Production worker declares this optional parameter. This is a test-harness failure, not a signing or MSI execution result.
+
+Build 761 isolates the extracted UI initialization and three progress helper functions; it keeps strict mode, actual UI status/open/close assertions and native full-worker parsing. Added cross-platform scope contract to prevent recurrence. All production worker/installer files are byte-identical to Build 760. Production application Python change is version identity/summary only. Process production scripts differ only by current version identity.
+
+Final full local application regression with external authoritative databases staged in disposable tree, CPython 3.12.14 / pytest 9.1.1 / Mutagen 1.48.1:
+3534 passed, 45 skipped, 1 failed, 1 warning, 8 subtests passed in 162.24 s.
+The sole failure remains tests/behavior/test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups, also failing on unchanged earlier builds due to the environment's Unix socket PermissionError [Errno 1]. No new failure IDs in final full run. Existing native test remains mandatory.
+Final focused MSI/documentation subset: 62 passed, 7 skipped in 0.64 s. Specific extraction and remediation-evidence regression: 11 passed, 2 skipped in 0.24 s. CP1252 simulated-default application contract/event/MSI subset: 300 passed, 4 skipped in 25.33 s; this simulates encoding, not native Windows. Companion final suite: 232 passed, 20 skipped, 2 subtests passed in 3.39 s.
+
+Local release-readiness, source hygiene, database-free source, pinned Ruff 0.16.10, local tlo_* import targets, AST unused imports (485 app, 54 process; zero issues) and in-memory compilation under Python 3.12.14 and 3.13.5 (485 app, 54 process) passed. Requirements DOCX rendering comparison (116 app pages, 31 process pages) confirms no layout changes except version text. SHA-256 archive manifests and membership verified. Historical Build 760 verification, regression, release notes, remediation plan and audit preserved separately.
+
+No database files or database CSV exports delivered. External master staging for tests used the same prior SHA-256:
+artists.sqlite ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+cities.sqlite 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+venues.sqlite 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8
+
+The native Windows PowerShell/WinForms smoke, native CI, signed MSI install/uninstall/default-path/upgrade tests, scan/signing and promotion remain required. No native Windows test execution available locally; no release attestation. Existing user-system rollback failure on F: is not modified by this test correction; retained prior safeguards and diagnostics.

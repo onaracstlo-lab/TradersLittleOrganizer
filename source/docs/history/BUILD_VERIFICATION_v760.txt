@@ -1,0 +1,55 @@
+TLO v2.0 Build 760 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v183.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 760.
+Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v760.txt.
+
+Historical Build 532 / Build 613 evidence — PREVIOUS BUILDS ONLY:
+  Xvfb display (CI=1): previous standalone GUI tests were run under virtual display.
+  No display (DISPLAY and CI unset): standalone Build 532 GUI subset: 50 passed, 6 skipped.
+  Historical Build 613 full Linux CI job: 26 skipped (different population).
+  These counts are not the current full GitHub Actions run.
+
+Prior hosted failure: Build 716 run 45067649844 was FAILED (historical only). Details and subsequent publication history remain in docs/history/BUILD_VERIFICATION_v733.txt.
+
+Release gate: native Windows/Linux/macOS tests, pinned lint, scan, signing, MSI install/uninstall and release integrity checks remain mandatory. No source-local test attests a signed release.
+
+Build 734 GitHub Actions run 46074831272 FAILED after WiX built and Azure signed the MSI; the smoke test hit a read-only automatic variable HOME before native installation. Build 735 corrects both affected scripts. Full native installation/uninstallation remains a hard release gate.
+
+Build 739 local build preparation was blocked by the exact remediation-evidence mismatch and reserved namespace validation. Build 740 corrects source evidence and adds local preflight regression tests. See historical docs/history/REGRESSION_RESULTS_v740.txt. Native acceptance remains pending.
+
+Build 740 native Windows pre-signing regression FAILED after 1910 passed and 62 skipped, in test_four_inventory_passes_keep_folder_album_and_bootlist_identical after existing inventory rows were selected for replacement. Build 741 keeps the test and corrects the read-only archive fsync failure. Native acceptance remains pending.
+
+Build 743 local disposable staging encountered .git/objects Permission denied; Process v170 separates repository metadata and retries fresh stores. Native Windows acceptance remains pending.
+
+Build 745 changes storage identity to log-owned records. Native Windows, Linux and macOS acceptance remains required; read-only legacy-store migration tested locally.
+
+Build 745 GitHub Actions run 46105172247 FAILED during native Windows pre-signing tests: 2340 passed, 75 skipped, one failure in legacy SQLite migration fixture unlink (WinError 32). Build 746 explicitly closes production read-only handles and fixture connections on success and failure. Native rerun remains required.
+
+Build 747: responsive MSI progress UI; native PowerShell parsing, UI smoke and full signed MSI upgrade acceptance still required.
+
+Build 749: database-free raw source, external master staging and contamination gate; native acceptance remains required.
+
+
+Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 760.
+
+Current local verification: see REGRESSION_RESULTS_v760.txt. Native hosted acceptance remains NOT ATTESTED.
+
+Historical Build 753 source test evidence (actual external masters in temporary staging only): 3418 passed, 41 skipped, one unchanged environment-dependent Unix socket test failure. Target-version regression and actual PowerShell continuity probes passed. Native authenticated same-profile certificate renewal remains a Windows acceptance condition.
+
+Historical Build 754 source test evidence: 3419 passed, 42 skipped, 1 previously observed Unix-socket environment failure; the then-new static layout test passed. Actual native GUI geometry test remained pending because that local sandbox had no display.
+
+Historical Build 755: Windows executable icon only; application logic and MSI install/update behavior unchanged. Native hosted acceptance remains NOT ATTESTED.
+
+Historical Build 755 final local regression: 3420 passed, 42 skipped and one unchanged sandbox-dependent Unix-socket failure reproduced directly on original Build 754. Process v178: 242 passed, 2 skipped; see the Build 755 regression report. Windows native build, executable resource validation and MSI acceptance must still run.
+
+Historical Build 756 corrects the user-reported WinError 32 during local compileall validation. Process v179 uses a shared in-memory compiler. No installation logic change. Current local evidence: REGRESSION_RESULTS_v756.txt. Native hosted acceptance remains NOT ATTESTED.
+
+Historical Build 756 local: 478 raw and 481 staged Python files compiled in memory under Python 3.12.14 and 3.13.5, six focused regression tests passed on both, and 72 existing process contract functions passed directly. Raw/staged readiness and source hygiene passed. Full pytest, pinned lint and PowerShell/native acceptance were not repeated locally; see REGRESSION_RESULTS_v756.txt for actual scope.
+
+Historical Build 757 local verification: see docs/history/REGRESSION_RESULTS_v757.txt. Local database staging completed; native external staging and acceptance are pending.
+
+Historical Build 758 verification: see docs/history/REGRESSION_RESULTS_v758.txt; native acceptance pending.
+
+Build 758 hosted Windows run 46431471291 FAILED at the documentation traceability test because default CP1252 decoded UTF-8 Python source; 3230 passed, 86 skipped at fail-fast stop. Build 759 fixed the encoding explicitly. Native rerun remains mandatory. See docs/history/REGRESSION_RESULTS_v759.txt for historical local evidence.
+
+Build 760: MSI signer authorization survives normal Artifact Signing issuer rotation; preserve exact TLOHome drive and path; add fail-closed destination and rollback diagnostics. Native Windows acceptance must test a signed update from an installed current worker to a later signed MSI, clean default C:\.tlo on a multi-drive system, custom saved paths, upgrade, repair, uninstall and error recovery. No native release is attested.
