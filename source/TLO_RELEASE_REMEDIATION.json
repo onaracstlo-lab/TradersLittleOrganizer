@@ -1,5 +1,5 @@
 {
-  "build": 761,
+  "build": 762,
   "reviewed_baseline": 685,
   "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
   "findings": {
@@ -517,6 +517,11 @@
       "test": "tests/behavior/test_build747_msi_update_progress.py",
       "node": "test_progress_bootstrap_is_independent_of_non_ui_worker_state",
       "native_acceptance": "not attested"
+    },
+    "MANUAL762_BULK": {
+      "status": "fixed",
+      "summary": "Explicit full-path Manual Tweaks batch moves inventory to the new location, with exact catalog replacement and reversible metadata snapshots.",
+      "test": "tests/behavior/test_build762_bulk_manual_tweaks.py"
     }
   },
   "release_readiness_740": {

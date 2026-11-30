@@ -1,0 +1,21 @@
+TLO v2.0 Build 762 — NOT RELEASE-ATTESTED
+Companion GitHub Build Process v185.
+
+Feature: Manual Tweaks full-path bulk processing. Existing application settings, MSI worker, installer, event detection, tours/live exclusions and festival compilation logic are unchanged. The actual folder move, inventory, precise record replacement, Update Tags and metadata-only undo use the new full-path branch, preserving existing single-folder and legacy line formats.
+
+Local application full regression (external reference databases staged in disposable tree, Python 3.12.14 / pytest 9.1.1 / Mutagen 1.48.1):
+3563 passed, 45 skipped, 1 failed, 1 warning, 8 subtests passed in 156.64 s.
+The sole failure, tests/behavior/test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups, was reproduced directly on unchanged Build 761: Unix socket PermissionError [Errno 1]. No new full-suite failures after correcting three stale source-tag references found on the initial run. The test remains mandatory in native CI.
+
+Final focused new regression file: 30 passed in 0.74 s, including the extra parameterized real-FLAC Update Tags case added after full-suite collection. This checks the actual tag results against legacy Manual Tweaks and restores tags on reversal and an injected commit failure. New code was unchanged after the full-run start; final tests plus retained Build 474/475/477/478 manual regressions: 52 passed in 0.88 s. Earlier focused legacy subset: 55 passed in 2.37 s. Simulated CP1252 default pathlib encoding, contracts/bulk/MSI subset: 218 passed, 2 skipped in 8.71 s (not native Windows). Companion final suite: 232 passed, 20 skipped, 2 subtests passed in 4.04 s.
+
+Safety cases: absolute path validation, duplicates, swaps, chains, overlap, case-only renames, existing targets including empty directories, atomic no-overwrite race, absent parent/source, cross-device refusal, TLOHome protection, symlink refusal, canonical storage identity and different-volume entries, unrelated and shared exports, exact unidentified cleanup, same leaf/different parent, real normal inventory and optional tags, rollback before and after catalog write, incomplete rollback stops the batch, strict linked reversal and Dry Run. All 30 new cases passed.
+
+Local audits: Ruff 0.16.10, AST unused imports (486 app, 54 process; zero), local tlo_* import targets, in-memory compilation under Python 3.12.14 and 3.13.5 (486 app, 54 process), current version metadata, source hygiene and readiness, archive membership and SHA-256 manifest verification. Requirements and companion DOCX rendered (116 and 31 pages); app source text beyond version changed on page 62 only; new requirement checked against catalog, page inspected, existing layout retained. Prior 761 reports archived. No database files or database CSV exports delivered.
+
+External master hashes used for disposable local tests:
+artists.sqlite ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+cities.sqlite 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+venues.sqlite 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8
+
+Native Windows/TkDND/PowerShell, Windows and macOS physical rename acceptance, full native CI, signed MSI install/uninstall/update, scans and promotion remain mandatory. No native MSI built or release attested. Cross-filesystem moves deliberately fail closed; no copy/delete. Legacy tag-generation logic is retained, including existing Artist-in-Album behavior; users may uncheck Update Tags to preserve audio tags.

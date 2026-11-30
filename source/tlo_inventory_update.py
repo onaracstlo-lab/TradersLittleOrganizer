@@ -831,7 +831,7 @@ def _used_setlist_names(tlo_home: str) -> set:
     return {os.path.basename(path_name) for path_name in scandir_matching_files(setlists_dir, "*.txt")}
 
 
-def create_or_replace_generated_setlist(tlo_home: str, record_dict: Dict[str, str]) -> str:
+def create_or_replace_generated_setlist(tlo_home: str, record_dict: Dict[str, str], *, exclusive: bool = False) -> str:
     setlists_dir = os.path.join(tlo_home, "setlists")
     os.makedirs(setlists_dir, exist_ok=True)
     used = _used_setlist_names(tlo_home)
@@ -839,7 +839,24 @@ def create_or_replace_generated_setlist(tlo_home: str, record_dict: Dict[str, st
     filename = _unique_setlist_filename(base, used)
     target = os.path.join(setlists_dir, filename)
     text = _export_combined_setlist_text(record_dict)
-    _write_text_file(target, text)
+    if not exclusive:
+        _write_text_file(target, text)
+    else:
+        # Full-path Manual Tweaks owns only a newly created export. Do not
+        # overwrite a concurrent file or leave a partial export on write error.
+        owned = None
+        try:
+            with open(target, "x", encoding="utf-8", newline="\n") as stream:
+                owned = os.fstat(stream.fileno())
+                stream.write(text)
+                if not text.endswith("\n"):
+                    stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            if owned is not None and os.path.isfile(target) and os.path.samestat(owned, os.stat(target)):
+                os.unlink(target)
+            raise
     return target
 
 

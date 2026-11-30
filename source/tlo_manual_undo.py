@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,7 +26,7 @@ from mutagen import File as MutagenFile
 from mutagen.id3 import ID3
 from mutagen.apev2 import APEValue, APETextValue, APEBinaryValue, APEExtValue
 from tlo_tag_lib import TAGGABLE_AUDIO_EXTENSIONS
-from tlo_folder_rename import rename_folder_exact_case
+from tlo_folder_rename import rename_folder_exact_case, same_existing_entry
 
 
 class ManualUndoError(RuntimeError):
@@ -187,13 +188,15 @@ def _restore_bytes(path_name: str, state: dict) -> None:
 
 def _tree_stats(root: str) -> dict:
     """File identity without reading/duplicating media payloads."""
-    if not os.path.isdir(root) or os.path.islink(root):
+    if not os.path.isdir(root) or _redirected_entry(root):
         raise ManualUndoError(f"Expected a real folder: {root}")
     found = {}
-    for current, folders, files in os.walk(root, followlinks=False):
+    def walk_error(exc):
+        raise ManualUndoError(f"Cannot journal unreadable folder: {exc}") from exc
+    for current, folders, files in os.walk(root, followlinks=False, onerror=walk_error):
         for leaf in folders + files:
             path = os.path.join(current, leaf)
-            if os.path.islink(path):
+            if _redirected_entry(path):
                 raise ManualUndoError(f"Manual Tweaks undo cannot journal symlinked entries: {path}")
             relative = os.path.relpath(path, root).replace('\\', '/')
             stat = os.stat(path, follow_symlinks=False)
@@ -202,6 +205,13 @@ def _tree_stats(root: str) -> dict:
                 'inode': getattr(stat, 'st_ino', 0),
             }
     return found
+
+
+def _redirected_entry(path: str) -> bool:
+    """Reject links and Windows reparse points before traversing media."""
+    info = os.lstat(path)
+    return (stat.S_ISLNK(info.st_mode) or
+            bool(getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)))
 
 
 def _tag_files(root: str) -> dict:
@@ -344,7 +354,7 @@ def _load_journal(home: str, path: str) -> dict:
 
 
 def begin_manual_undo(home: str, source: str, destination: str, *, mode: str,
-                      update_tags: bool, setlist_paths: list[str]) -> str:
+                      update_tags: bool, setlist_paths: list[str], strict_move: bool = False) -> str:
     root = source if mode == 'inventory' and os.path.isdir(source) else destination
     if not os.path.isdir(root):
         raise ManualUndoError(f"Cannot journal missing folder: {root}")
@@ -360,6 +370,7 @@ def begin_manual_undo(home: str, source: str, destination: str, *, mode: str,
         'schema': 1, 'home': os.path.realpath(home), 'source': os.path.abspath(source),
         'destination': os.path.abspath(destination), 'mode': mode, 'update_tags': bool(update_tags),
         'state': 'prepared',
+        'strict_move': bool(strict_move),
         'source_parent_real': os.path.realpath(os.path.dirname(source)),
         'destination_parent_real': os.path.realpath(os.path.dirname(destination)),
         'bootlist_before': _bytes_state(os.path.join(home, 'bootlist.csv')),
@@ -409,6 +420,32 @@ def rollback_manual_tags(home: str, journal: str, folder: str) -> None:
         file_name = os.path.join(folder, *relative.split('/'))
         if os.path.isfile(file_name):
             _restore_tags(file_name, state)
+
+
+def rollback_manual_catalog(home: str, journal: str, *, generated: str = '') -> None:
+    """Restore exact pre-commit catalog bytes for a failed full-path move."""
+    record = _load_journal(home, journal)
+    if record.get('state') != 'prepared':
+        raise ManualUndoError('Manual Tweaks journal is not prepared; cannot restore automatically')
+    # Prepared journals intentionally have no post-commit digests yet.
+    record.setdefault('bootlist_after', {})
+    record.setdefault('unidentified_after', {})
+    if generated:
+        record['setlists_after'] = {os.path.abspath(generated): {}}
+    _validate_restore_targets(home, record)
+    failures = []
+    targets = list(record['setlists_before'].items())
+    if generated and os.path.abspath(generated) not in record['setlists_before']:
+        targets.append((os.path.abspath(generated), {'exists': False}))
+    targets.extend(((os.path.join(home, 'bootlist.csv'), record['bootlist_before']),
+                    (os.path.join(home, 'unidentifiedShows.txt'), record['unidentified_before'])))
+    for path, state in targets:
+        try:
+            _restore_bytes(path, state)
+        except Exception as exc:
+            failures.append(f'{path}: {exc}')
+    if failures:
+        raise ManualUndoError('; '.join(failures))
 
 
 def _matching_journals(home: str, path: str) -> list[str]:
@@ -574,11 +611,20 @@ def reverse_manual_update(path: str, *, tlo_home: str, log_path: str = '',
     if (os.path.realpath(os.path.dirname(destination)) != record['destination_parent_real']
             or os.path.realpath(os.path.dirname(source)) != record['source_parent_real']):
         raise ManualUndoError('Folder parent was replaced or redirected since Manual Tweaks; no changes made')
+    case_alias = (record.get('strict_move', False) and
+                  same_existing_entry(source, destination) and
+                  os.path.normcase(os.path.dirname(source)) == os.path.normcase(os.path.dirname(destination)) and
+                  os.path.basename(source).casefold() == os.path.basename(destination).casefold())
     already_renamed = bool(record['mode'] == 'inventory' and source != destination
                            and os.path.isdir(source) and not os.path.lexists(destination))
+    if case_alias:
+        names = os.listdir(os.path.dirname(source))
+        already_renamed = os.path.basename(source) in names and os.path.basename(destination) not in names
+        if not resuming and already_renamed:
+            raise ManualUndoError('Original spelling already restored outside Manual Tweaks; no changes made')
     if resuming and not already_renamed:
         raise ManualUndoError('Interrupted undo has an unexpected folder layout; manual reconciliation required')
-    if not resuming and record['mode'] == 'inventory' and source != destination and os.path.lexists(source):
+    if not resuming and record['mode'] == 'inventory' and source != destination and os.path.lexists(source) and not case_alias:
         raise ManualUndoError(f"Original folder already exists: {source}")
     active_check = source if already_renamed else destination
     if not resuming:
@@ -622,7 +668,10 @@ def reverse_manual_update(path: str, *, tlo_home: str, log_path: str = '',
     # been altered, and a normal retry can still pass the original preflight.
     if record['mode'] == 'inventory' and source != destination and not already_renamed:
         try:
-            rename_folder_exact_case(destination, source)
+            if record.get('strict_move', False):
+                rename_folder_exact_case(destination, source, no_replace=True)
+            else:
+                rename_folder_exact_case(destination, source)
         except OSError as exc:
             raise ManualUndoError(f'Cannot rename folder for undo; no tags/catalog changed: {exc}') from exc
     active = source if record['mode'] == 'inventory' and source != destination else destination

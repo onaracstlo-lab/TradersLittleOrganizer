@@ -1,0 +1,8 @@
+# Build 762 / Process v185 documentation and stale-reference audit
+
+- Current source version, companion process version, ZIP and documentation filenames, source release pointer, build commands, release notes, changelog, current status, remediation evidence and reports updated. Initial stale source-tag references detected by existing tests, fixed and retested in full.
+- Requirements paragraph 737 and catalog TLO-14-0086 synchronized; legacy requirements and unchanged paragraph locators retained. FAQ, RTF manual and source README describe explicit full-path syntax, existing parents, same filesystem, no overwrite, normal destination inventory, exact cleanup, optional tagging, rollback and legacy format. Both DOCX rendered; retained 116/31 pages and checked the changed page and current identity.
+- Archived the five prior Build 761 reports under docs/history. The previous MSI progress smoke requirement and all secure MSI signer/home/destination safeguards, opt-in event detection, tours/live exclusions and festival compilation support retained; no changes to installer or event code.
+- All 25 reserved review dispositions intact; add MANUAL762_BULK supplemental test-file traceability. Historical build and test identifiers deliberately preserved.
+- Local Ruff, import-use AST audit, module-target audit, Python 3.12/3.13 in-memory compilation, current-document hygiene, database-free readiness, archive membership and manifest hashes checked.
+- Native platform acceptance, signed installer, scans, promotion and graphical UI acceptance remain pending. Existing environment-restricted Unix socket failure reproduced in original Build 761. No user-system filesystem change performed.

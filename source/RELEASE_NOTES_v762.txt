@@ -1,0 +1,5 @@
+TLO v2.0 Build 762 / Process v185
+
+Manual Tweaks now accepts full-folder-path bulk renames and moves: Original full folder path ::: New full folder path, one pair per line in a UTF-8 text file selected in Original. Run normal inventory identification on each successfully moved folder; remove exact old catalog records and unshared obsolete generated setlists; preserve unrelated entries. Supports in-place leaf changes, same-filesystem cross-parent moves, and existing unidentified or unlisted folders. Preserve the legacy Path ----> Folder Name format and single-folder/manual unidentified recovery modes. Destination parents must already exist; no overwrite, cross-filesystem copy/delete, chains, swaps, or overlapping paths. Update Tags is optional; successful entries retain metadata-only undo. Failed rows roll back and independent rows continue; incomplete rollback stops the batch. Dry Run prevents changes.
+
+Existing event opt-in, compilation, installer, signing, and native progress smoke safeguards retained. Database-free source; external masters staged separately. Native Windows GUI, filesystem and signed MSI acceptance pending.

@@ -8,6 +8,8 @@ import copy
 import ntpath
 import os
 import tempfile
+import re
+import stat
 from dataclasses import dataclass
 from typing import Dict, List, Sequence, Tuple
 
@@ -23,6 +25,7 @@ from tlo_inventory_update import (
     read_bootlist,
     write_bootlist,
 )
+from tlo_postprocess import _normalized_setlist_base
 from tlo_path_inputs import normalize_platform_input_path, strip_optional_quotes
 from tlo_bootlist_volume_policy import (
     format_volume_path,
@@ -32,7 +35,7 @@ from tlo_bootlist_volume_policy import (
 )
 from tlo_phase23_v2 import _find_date_matches
 from tlo_manual_undo import (
-    begin_manual_undo, finish_manual_undo, rollback_manual_tags,
+    begin_manual_undo, finish_manual_undo, rollback_manual_tags, rollback_manual_catalog,
 )
 
 
@@ -40,11 +43,16 @@ class ManualUpdateError(RuntimeError):
     pass
 
 
+class ManualUpdateRollbackError(ManualUpdateError):
+    """A move could not be fully rolled back; stop the batch."""
+
+
 @dataclass(frozen=True)
 class ManualUpdateItem:
     original_path: str
     new_name: str
     line_number: int = 0
+    destination_path: str = ""
 
 
 def _is_comment_line(text: str) -> bool:
@@ -73,6 +81,65 @@ def _validate_new_leaf(value: str) -> str:
     return leaf
 
 
+def _absolute_folder_path(value: str, label: str) -> str:
+    raw = strip_optional_quotes(value)
+    if not raw or "\x00" in raw or raw != raw.strip() or ".." in re.split(r"[\\/]+", raw):
+        raise ManualUpdateError(f"{label} must be a fully qualified folder path without parent traversal: {value}")
+    path = normalize_platform_input_path(raw)
+    if not os.path.isabs(path) or (os.name == "nt" and not ntpath.splitdrive(path)[0]):
+        raise ManualUpdateError(f"{label} must be a fully qualified folder path: {value}")
+    if not os.path.basename(path):
+        raise ManualUpdateError(f"{label} must name a folder, not a drive or share root: {value}")
+    return path
+
+
+def _explicit_destination_leaf(path: str) -> str:
+    leaf = os.path.basename(path)
+    checked = _validate_new_leaf(leaf)
+    if leaf != checked:
+        raise ManualUpdateError("New Path leaf must not require trimming or quote removal.")
+    return checked
+
+
+def _path_key(path: str) -> str:
+    # Match portable case-insensitive collections conservatively, even on POSIX.
+    return os.path.realpath(path).replace("\\", "/").rstrip("/").casefold()
+
+
+def _validate_path_plan(items: Sequence[ManualUpdateItem]) -> None:
+    """Reject dependent, overlapping or duplicate moves before the first rename."""
+    explicit = [item for item in items if item.destination_path]
+    if not explicit:
+        return
+    if len(explicit) != len(items):
+        raise ManualUpdateError("Use either full-path ::: rows or legacy ----> rows in a control file, not both.")
+    endpoints = []
+    for item in explicit:
+        if item.original_path == item.destination_path:
+            raise ManualUpdateError(f"Line {item.line_number}: Original and destination are identical.")
+        left, right = _path_key(item.original_path), _path_key(item.destination_path)
+        if left == right:
+            if (os.path.dirname(item.original_path) != os.path.dirname(item.destination_path)
+                    or os.path.basename(item.original_path).casefold() != item.new_name.casefold()):
+                raise ManualUpdateError(f"Line {item.line_number}: Original and destination are aliases.")
+            endpoints.append((left, item.line_number))
+        else:
+            endpoints.extend(((left, item.line_number), (right, item.line_number)))
+    endpoints.sort()
+    # Check every ancestor to catch overlaps even when lexically interleaved.
+    keys = {}
+    for key, line in endpoints:
+        if key in keys:
+            raise ManualUpdateError(f"Lines {keys[key]} and {line}: duplicate or dependent folder paths.")
+        keys[key] = line
+    for key, line in endpoints:
+        parent = key.rsplit("/", 1)[0]
+        while parent:
+            if parent in keys:
+                raise ManualUpdateError(f"Lines {keys[parent]} and {line}: nested/overlapping folder paths.")
+            parent = parent.rsplit("/", 1)[0] if "/" in parent else ""
+
+
 def parse_manual_updates_file(path_name: str) -> List[ManualUpdateItem]:
     path = normalize_platform_input_path(strip_optional_quotes(path_name))
     if not os.path.isfile(path):
@@ -83,9 +150,21 @@ def parse_manual_updates_file(path_name: str) -> List[ManualUpdateItem]:
             line = raw.rstrip("\r\n")
             if _is_comment_line(line):
                 continue
+            if ":::" in line:
+                if line.count(":::") != 1 or "---->" in line:
+                    raise ManualUpdateError(f"Line {line_number} must be exactly: Original Path ::: New Path")
+                left, right = line.split(":::", 1)
+                try:
+                    original = _absolute_folder_path(left.strip(), "Original")
+                    destination = _absolute_folder_path(right.strip(), "New Path")
+                    new_leaf = _explicit_destination_leaf(destination)
+                except (ValueError, ManualUpdateError) as exc:
+                    raise ManualUpdateError(f"Line {line_number}: {exc}") from exc
+                items.append(ManualUpdateItem(original, new_leaf, line_number, destination))
+                continue
             if line.count("---->") != 1:
                 raise ManualUpdateError(
-                    f"Line {line_number} must be exactly: Path ----> Folder Name"
+                    f"Line {line_number} must be exactly: Original Path ::: New Path (or legacy Path ----> Folder Name)"
                 )
             left, right = line.split("---->", 1)
             original = normalize_platform_input_path(strip_optional_quotes(left.strip()))
@@ -97,6 +176,7 @@ def parse_manual_updates_file(path_name: str) -> List[ManualUpdateItem]:
             items.append(ManualUpdateItem(os.path.normpath(original), new_leaf, line_number))
     if not items:
         raise ManualUpdateError(f"Manual Updates control file contains no usable updates: {path}")
+    _validate_path_plan(items)
     return items
 
 
@@ -697,6 +777,194 @@ def apply_unidentified_manual_update(
     }
 
 
+def _is_redirected(path: str) -> bool:
+    info = os.lstat(path)
+    return (stat.S_ISLNK(info.st_mode) or
+            bool(getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)))
+
+
+def _validate_bulk_move(home: str, original: str, target: str) -> None:
+    """Validate actual endpoints, including same-device and catalog isolation."""
+    parent = os.path.dirname(target)
+    if not os.path.isdir(original) or _is_redirected(original) or os.path.ismount(original):
+        raise ManualUpdateError(f"Original must be an existing real show folder, not a link or mount root: {original}")
+    if not os.path.isdir(parent) or _is_redirected(parent):
+        raise ManualUpdateError(f"Destination parent must already exist as a real directory: {parent}")
+    if original == target:
+        raise ManualUpdateError("Original and destination are identical.")
+    source_key, target_key, home_key = map(_path_key, (original, target, home))
+    def related(left, right):
+        return left == right or left.startswith(right + "/") or right.startswith(left + "/")
+    if related(source_key, home_key) or related(target_key, home_key):
+        raise ManualUpdateError("Cannot move TLOHome, its contents, or an ancestor of TLOHome.")
+    if source_key != target_key and related(source_key, target_key):
+        raise ManualUpdateError("Original and destination must not contain one another.")
+    if os.stat(original).st_dev != os.stat(parent).st_dev:
+        raise ManualUpdateError("Cross-filesystem moves are not supported by Manual Tweaks; no copy/delete attempted.")
+    if os.path.lexists(target):
+        case_only = (not _is_redirected(target) and same_existing_entry(original, target)
+                     and os.path.dirname(original) == parent
+                     and os.path.basename(original).casefold() == os.path.basename(target).casefold())
+        if not case_only:
+            raise ManualUpdateError(f"Destination already exists; no folder will be overwritten: {target}")
+
+
+def _bulk_storage_path(home: str, path: str) -> Tuple[str, str]:
+    from tlo_storage_identities import storage_name_and_path, has_storage_identities
+    if has_storage_identities(home):
+        return storage_name_and_path(home, path)
+    return os_volume_label_for_path(path if os.path.isdir(path) else os.path.dirname(path)), path
+
+
+def _bulk_inventory_rows(rows: Sequence[Dict[str, str]], path: str,
+                         storage: Tuple[str, str]) -> List[Dict[str, str]]:
+    """Exact canonical path and volume only; never use a leaf-name fallback."""
+    name, canonical = storage
+    matches = []
+    other = False
+    for row in rows:
+        volume, physical = parse_volume_path_value(row.get("VolumePath", ""))
+        if normalize_path_for_compare(physical) == normalize_path_for_compare(canonical):
+            if volume_key(volume) == volume_key(name):
+                matches.append(row)
+            else:
+                other = True
+    if not matches and other:
+        raise ManualUpdateError(f"Catalog path is registered on a different volume: {path}")
+    return matches
+
+
+def _bulk_unidentified_payload(home: str, original: str) -> bytes | None:
+    """Remove only an exact physical Original, preserving unrelated lines/bytes."""
+    path = unidentified_shows_path(home)
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as stream:
+        lines = stream.read().splitlines(keepends=True)
+    kept = []
+    original_key = os.path.normcase(original)
+    for line in lines:
+        value = line.decode("utf-8-sig").strip()
+        try:
+            key = os.path.normcase(normalize_platform_input_path(value))
+        except ValueError:
+            key = ""
+        if key != original_key:
+            kept.append(line)
+    return b"".join(kept) if len(kept) != len(lines) else None
+
+
+def apply_path_manual_update(config, original_path: str, destination_path: str,
+                             *, update_tags: bool = False) -> Dict[str, object]:
+    """Move one explicit full-path pair and inventory its new identity.
+
+    This uses an atomic, non-overwriting rename, not a copy/delete. The original
+    must still exist. Each committed move is reversible using the ordinary
+    metadata-only Manual Tweaks journal.
+    """
+    if getattr(config, "dry_run", False):
+        raise ManualUpdateError("Dry Run is selected; no folder changes made.")
+    home = config.TLOHome
+    original = _absolute_folder_path(original_path, "Original")
+    target = _absolute_folder_path(destination_path, "New Path")
+    new_leaf = _explicit_destination_leaf(target)
+    _validate_bulk_move(home, original, target)
+    source_storage = _bulk_storage_path(home, original)
+    target_storage = _bulk_storage_path(home, target)
+    old_rows = read_bootlist(home)
+    old_rows_to_replace = _bulk_inventory_rows(old_rows, original, source_storage)
+    old_keys = {(row.get("Show", ""), row.get("VolumePath", "")) for row in old_rows_to_replace}
+    kept = [row for row in old_rows if (row.get("Show", ""), row.get("VolumePath", "")) not in old_keys]
+    if _bulk_inventory_rows(kept, target, target_storage):
+        raise ManualUpdateError(f"Destination is already present in bootlist.csv: {target}")
+    unidentified_payload = _bulk_unidentified_payload(home, original)
+    # Preserve exported setlists when another inventory row still refers to
+    # the same normalized family, even if its current folder is elsewhere.
+    surviving_bases = {_normalized_setlist_base(row.get("Show", "")).casefold() for row in kept}
+    old_shows = {row.get("Show", "") for row in old_rows_to_replace}
+    obsolete_setlists = set()
+    for show in old_shows:
+        if _normalized_setlist_base(show).casefold() not in surviving_bases:
+            obsolete_setlists.update(infer_setlist_paths_for_show(home, show))
+    setlist_paths = obsolete_setlists | set(infer_setlist_paths_for_show(home, new_leaf))
+    source_stat = os.stat(original)
+    parent_real = os.path.realpath(os.path.dirname(target))
+    source_parent_real = os.path.realpath(os.path.dirname(original))
+    journal = begin_manual_undo(home, original, target, mode="inventory", update_tags=update_tags,
+                                setlist_paths=list(setlist_paths), strict_move=True)
+    # Revalidate endpoints after reading the undo snapshot; no worker can
+    # silently overwrite a destination that appears during this interval.
+    _validate_bulk_move(home, original, target)
+    if (os.path.realpath(os.path.dirname(target)) != parent_real or
+            os.path.realpath(os.path.dirname(original)) != source_parent_real or
+            not os.path.samestat(source_stat, os.stat(original))):
+        raise ManualUpdateError("Folder identity changed while preparing the move; no changes made.")
+    try:
+        rename_folder_exact_case(original, target, no_replace=True)
+    except OSError as exc:
+        error_type = ManualUpdateError if os.path.isdir(original) else ManualUpdateRollbackError
+        raise error_type(f"Unable to move Original folder: {exc}") from exc
+
+    generated = ""
+    tag_stats: Dict[str, object] = {}
+    tag_warnings: List[str] = []
+    tags_attempted = False
+    catalog_attempted = False
+    try:
+        if _bulk_storage_path(home, target) != target_storage:
+            raise ManualUpdateError("Destination storage identity changed during the move.")
+        record = identify_folder_dict(config, target)
+        record["show_name"] = new_leaf
+        if event_component(record.get("event", ""), new_leaf):
+            record["event"] = ""
+        record["main_dir_path"] = target
+        if update_tags:
+            record = _apply_manual_name_tag_identity(record, new_leaf)
+            tags_attempted = True
+            tag_stats, tag_warnings = _update_manual_folder_tags(config, target, record)
+        catalog_attempted = True
+        for path in sorted(obsolete_setlists):
+            if os.path.isfile(path):
+                os.unlink(path)
+        generated = create_or_replace_generated_setlist(home, record, exclusive=True)
+        kept.append({"Show": new_leaf, "VolumePath": format_volume_path(*target_storage)})
+        write_bootlist(home, kept)
+        if unidentified_payload is not None:
+            _atomic_write_bytes(unidentified_shows_path(home), unidentified_payload)
+        finish_manual_undo(home, journal, generated=generated)
+    except Exception as exc:
+        failures = []
+        active = target
+        try:
+            # Refuse to rename a foreign replacement even during rollback.
+            if not os.path.samestat(source_stat, os.stat(target)):
+                raise ManualUpdateError("Destination folder identity changed after move.")
+            rename_folder_exact_case(target, original, no_replace=True)
+            active = original
+        except Exception as rollback_exc:
+            failures.append(f"folder rollback failed; check {original} and {target}: {rollback_exc}")
+        if tags_attempted:
+            try:
+                if not os.path.samestat(source_stat, os.stat(active)):
+                    raise ManualUpdateError("Folder identity changed; refusing tag replay.")
+                rollback_manual_tags(home, journal, active)
+            except Exception as rollback_exc:
+                failures.append(f"tag rollback failed: {rollback_exc}")
+        if catalog_attempted:
+            try:
+                rollback_manual_catalog(home, journal, generated=generated)
+            except Exception as rollback_exc:
+                failures.append(f"catalog rollback failed: {rollback_exc}")
+        detail = str(exc) or type(exc).__name__
+        if failures:
+            detail += f" Automatic rollback was incomplete: {'; '.join(failures)}. Journal: {journal}"
+        raise (ManualUpdateRollbackError if failures else ManualUpdateError)(detail) from exc
+    return {"original": original, "new_path": target, "new_name": new_leaf,
+            "setlist": generated, "rows_replaced": str(len(old_rows_to_replace)),
+            "update_tags": "yes" if update_tags else "no", "tag_stats": tag_stats,
+            "tag_warnings": tag_warnings, "undo_journal": journal}
+
+
 def apply_manual_updates_file(
     config,
     path_name: str,
@@ -708,10 +976,13 @@ def apply_manual_updates_file(
     errors = []
     tag_warnings: List[str] = []
     destinations = dict(unidentified_destinations or {})
-    for item in parse_manual_updates_file(path_name):
+    items = parse_manual_updates_file(path_name)
+    for index, item in enumerate(items):
         try:
-            kind = manual_update_source_kind(config.TLOHome, item.original_path)
-            if kind == "unidentified":
+            if item.destination_path:
+                item_result = apply_path_manual_update(
+                    config, item.original_path, item.destination_path, update_tags=update_tags)
+            elif manual_update_source_kind(config.TLOHome, item.original_path) == "unidentified":
                 destination = destinations.get(item.line_number, "")
                 if not destination:
                     raise ManualUpdateError(
@@ -730,6 +1001,11 @@ def apply_manual_updates_file(
                 tag_warnings.append(f"Line {item.line_number}: {warning}")
         except Exception as exc:
             errors.append({"line": item.line_number, "path": item.original_path, "error": str(exc)})
+            if isinstance(exc, ManualUpdateRollbackError):
+                errors.extend({"line": pending.line_number, "path": pending.original_path,
+                               "error": "Not attempted: an earlier move requires manual recovery."}
+                              for pending in items[index + 1:])
+                break
     return {
         "updated": len(results),
         "errors": errors,

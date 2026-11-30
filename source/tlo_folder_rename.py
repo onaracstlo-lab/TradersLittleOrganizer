@@ -5,6 +5,9 @@ __version__ = _TLO_CANONICAL_VERSION
 
 import os
 import uuid
+import ctypes
+import errno
+import sys
 
 from tlo_diagnostics import debug_suppressed_exception
 
@@ -47,7 +50,34 @@ def _temporary_case_rename_path(source_root: str) -> str:
     raise OSError(f"Could not allocate temporary folder name beside {source_root}")
 
 
-def rename_folder_exact_case(source_root: str, destination_root: str) -> str:
+def _rename_noreplace(source: str, destination: str) -> None:
+    """Atomic same-filesystem rename; never replace even an empty destination."""
+    if os.name == "nt":
+        os.rename(source, destination)  # Windows refuses existing destinations.
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform.startswith("linux"):
+        fn = getattr(libc, "renameat2", None)
+        if fn is None:
+            raise OSError(errno.ENOTSUP, "Atomic non-overwriting rename unavailable")
+        fn.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        fn.restype = ctypes.c_int
+        result = fn(-100, os.fsencode(source), -100, os.fsencode(destination), 1)  # RENAME_NOREPLACE
+    elif sys.platform == "darwin":
+        fn = getattr(libc, "renamex_np", None)
+        if fn is None:
+            raise OSError(errno.ENOTSUP, "Atomic non-overwriting rename unavailable")
+        fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        fn.restype = ctypes.c_int
+        result = fn(os.fsencode(source), os.fsencode(destination), 4)  # RENAME_EXCL
+    else:
+        raise OSError(errno.ENOTSUP, "Atomic non-overwriting rename unavailable")
+    if result != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), destination)
+
+
+def rename_folder_exact_case(source_root: str, destination_root: str, *, no_replace: bool = False) -> str:
     """Rename a folder while reliably applying capitalization-only changes.
 
     On case-insensitive filesystems the differently-cased destination spelling
@@ -62,14 +92,15 @@ def rename_folder_exact_case(source_root: str, destination_root: str) -> str:
     if source == destination:
         return destination
 
+    rename = _rename_noreplace if no_replace else os.rename
     if same_existing_entry(source, destination):
         temporary = _temporary_case_rename_path(source)
-        os.rename(source, temporary)
+        rename(source, temporary)
         try:
-            os.rename(temporary, destination)
+            rename(temporary, destination)
         except OSError as exc:
             try:
-                os.rename(temporary, source)
+                rename(temporary, source)
             except OSError as rollback_exc:
                 debug_suppressed_exception("case-only folder rename rollback", rollback_exc)
                 if os.path.lexists(temporary):
@@ -87,5 +118,5 @@ def rename_folder_exact_case(source_root: str, destination_root: str) -> str:
                 ) from exc
             raise
     else:
-        os.rename(source, destination)
+        rename(source, destination)
     return destination

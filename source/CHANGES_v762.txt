@@ -1,3 +1,7 @@
+TLO v2.0 Build 762 — Manual Tweaks full-path bulk processing
+
+Add explicit original ::: destination full-folder paths, atomic no-overwrite rename, normal inventory at destination and metadata-only rollback/undo. Retain legacy batch format, installation, signing and event behavior.
+
 TLO v2.0 Build 761 — Native Windows MSI progress regression remediation
 
 Correct smoke probe scope and add a non-platform-specific extraction contract. No runtime update, signing, installer, event, compilation or database behavior changed.

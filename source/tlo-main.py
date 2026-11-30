@@ -4323,6 +4323,11 @@ class ManualUpdatesWindow:
         ttk.Label(frm, textvariable=self.status_var, justify="left", wraplength=900).grid(
             row=5, column=0, columnspan=2, sticky="w", pady=(6, 0)
         )
+        ttk.Label(frm, text="Bulk .txt: Original full folder path ::: New full folder path "
+                  "(one rename or same-filesystem move per line). "
+                  "Legacy: Original path ----> New Name.",
+                  wraplength=760, justify="left").grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         self.original_var.trace_add("write", self._original_changed)
         self._original_drop = enable_single_folder_or_txt_drop(
@@ -4341,14 +4346,14 @@ class ManualUpdatesWindow:
         self._original_changed()
 
     def _new_name_drop_enabled(self):
-        value = self.original_var.get().strip()
+        value = strip_optional_quotes(self.original_var.get())
         # New Name accepts one dropped folder independently of Original.
         # It is disabled only for batch .txt Manual Updates, where New Name
         # comes from each control-file line instead of this entry.
         return not value.lower().endswith(".txt")
 
     def _original_changed(self, *_args):
-        value = self.original_var.get().strip()
+        value = strip_optional_quotes(self.original_var.get())
         is_txt = value.lower().endswith(".txt")
         try:
             self.new_name_entry.configure(state=("disabled" if is_txt else "normal"))
@@ -4365,7 +4370,7 @@ class ManualUpdatesWindow:
             self.quit_button.configure(state=state)
             self.original_entry.configure(state=state)
             self.update_tags_check.configure(state=state)
-            if not self.original_var.get().strip().lower().endswith(".txt"):
+            if not strip_optional_quotes(self.original_var.get()).lower().endswith(".txt"):
                 self.new_name_entry.configure(state=state)
         except tk.TclError:
             pass
@@ -4449,6 +4454,8 @@ class ManualUpdatesWindow:
     def _collect_unidentified_destinations_for_file(self, path_name: str):
         destinations = {}
         for item in parse_manual_updates_file(path_name):
+            if item.destination_path:
+                continue  # Explicit full path: TLO performs the move itself.
             kind = manual_update_source_kind(self.config.TLOHome, item.original_path)
             if kind != "unidentified":
                 continue
@@ -4467,7 +4474,7 @@ class ManualUpdatesWindow:
                                    "Dry Run is selected in the main window. Manual Updates will not rename folders, write tags, or alter catalog files. Clear Dry Run before applying changes.",
                                    parent=self.window)
             return
-        original = self.original_var.get().strip()
+        original = strip_optional_quotes(self.original_var.get())
         if not original:
             messagebox.showerror(_dialog_title("Manual Updates"), "Original is required.", parent=self.window)
             return
