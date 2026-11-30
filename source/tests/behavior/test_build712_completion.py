@@ -32,9 +32,9 @@ def test_batch_undo_uses_signed_catalog_chain_and_leaves_audio_uncopied(tmp_path
     plan = undo.plan_manual_updates_batch(str(home), 2)
     assert [entry['journal'] for entry in plan] == journals[::-1]
     assert undo.reverse_manual_updates_batch(str(home), 2, dry_run=True)['planned'] == 2
-    assert boot.read_text() == 'second'
+    assert boot.read_text(encoding="utf-8") == 'second'
     assert undo.reverse_manual_updates_batch(str(home), 2)['reversed'] == 2
-    assert boot.read_text() == 'before'
+    assert boot.read_text(encoding="utf-8") == 'before'
     assert media.read_bytes() == b'original recording placeholder that is never copied'
     assert sorted(f.name for f in folder.iterdir()) == ['01.flac']
     assert all(undo._load_journal(str(home), j)['state'] == 'reversed' for j in journals)
@@ -47,15 +47,15 @@ def test_batch_refuses_later_untracked_inventory_change_without_writing(tmp_path
     folder = tmp_path / 'show'
     folder.mkdir()
     boot = home / 'bootlist.csv'
-    boot.write_text('earlier')
+    boot.write_text('earlier', encoding="utf-8")
     journal = undo.begin_manual_undo(str(home), str(folder), str(folder),
                                      mode='unidentified', update_tags=False, setlist_paths=[])
-    boot.write_text('committed')
+    boot.write_text('committed', encoding="utf-8")
     undo.finish_manual_undo(str(home), journal)
-    boot.write_text('later inventory run')
+    boot.write_text('later inventory run', encoding="utf-8")
     with pytest.raises(undo.ManualUndoError, match='no changes made'):
         undo.reverse_manual_updates_batch(str(home), 1)
-    assert boot.read_text() == 'later inventory run'
+    assert boot.read_text(encoding="utf-8") == 'later inventory run'
     assert undo._load_journal(str(home), journal)['state'] == 'committed'
 
 

@@ -20,16 +20,16 @@ def test_staged_provenance_receipt_reconciles_report_checksum(tmp_path):
         (db / name).write_bytes(name.encode())
     record(tmp_path, BUNDLE_BUILD)
     for name in MASTER_NAMES:
-        assert f'{name}: {hashlib.sha256(name.encode()).hexdigest()}' in report.read_text()
+        assert f'{name}: {hashlib.sha256(name.encode()).hexdigest()}' in report.read_text(encoding="utf-8")
         assert (db / name).read_bytes() == name.encode()
-    assert hashlib.sha256(report.read_bytes()).hexdigest() in manifest.read_text()
+    assert hashlib.sha256(report.read_bytes()).hexdigest() in manifest.read_text(encoding="utf-8")
     with pytest.raises(ValueError, match='already recorded'):
         record(tmp_path, BUNDLE_BUILD)
 
 
 def test_missing_master_does_not_modify_receipt(tmp_path):
     report = tmp_path / RA.BUILD_VERIFICATION_FILENAME
-    report.write_text('NOT RELEASE-ATTESTED\n')
+    report.write_text('NOT RELEASE-ATTESTED\n', encoding="utf-8")
     with pytest.raises(ValueError, match='Missing or unsafe'):
         record(tmp_path, BUNDLE_BUILD)
-    assert MARKER not in report.read_text()
+    assert MARKER not in report.read_text(encoding="utf-8")

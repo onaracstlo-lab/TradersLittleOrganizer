@@ -9,7 +9,7 @@ from tests._city_fixture import city_db
 
 def test_configured_sqlite_is_sole_reference(tmp_path):
     city_db(tmp_path/'cities.sqlite', [('New Testington','NH',('New Testing',))])
-    (tmp_path/'cities.csv').write_text('city,region,country,aliases\nFake City,MA,USA,\n')
+    (tmp_path/'cities.csv').write_text('city,region,country,aliases\nFake City,MA,USA,\n', encoding="utf-8")
     cat=catalog_for_tlo(str(tmp_path))
     assert cat.lookup_exact('London') is None
     assert cat.lookup_exact('Fake City') is None

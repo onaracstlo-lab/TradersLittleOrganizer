@@ -22,7 +22,7 @@ def test_nonwindows_configure_and_make_run_under_strict_bash(tmp_path):
     source = tmp_path / "ffmpeg-src"
     build = tmp_path / "work"
     source.mkdir()
-    (source / "Makefile").write_text("# upstream source fixture\n")
+    (source / "Makefile").write_text("# upstream source fixture\n", encoding="utf-8")
     (source / "configure").write_text("""#!/usr/bin/env bash
 set -Eeuo pipefail
 printf '%s\\n' "$@" > configure-args.txt
@@ -33,14 +33,14 @@ cat > Makefile <<'MAKEFILE'
 all:
 \tprintf 'fake ffmpeg executable\\n' > ffmpeg
 MAKEFILE
-""")
+""", encoding="utf-8")
     (source / "configure").chmod(0o755)
     out = tmp_path / "out" / "ffmpeg"
     env = {**os.environ, "MSYSTEM": "", "TLO_FFMPEG_MAKE_JOBS": "1"}
     result = subprocess.run(["bash", str(RECIPE), str(source), str(out), str(build)], env=env, text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert out.exists()
-    flags = (build / "configure-args.txt").read_text()
+    flags = (build / "configure-args.txt").read_text(encoding="utf-8")
     assert "--enable-demuxer=shorten,flac" in flags
     assert "--extra-ldexeflags=-static" not in flags
     assert out.with_name("ffmpeg.config.log").exists()
@@ -48,7 +48,7 @@ MAKEFILE
 
 
 def test_windows_static_and_import_gate_remains():
-    code = RECIPE.read_text()
+    code = RECIPE.read_text(encoding="utf-8")
     assert "--extra-ldexeflags=-static" in code
     assert "/ucrt64/bin/objdump.exe" in code
     assert "Non-system FFmpeg DLL dependency rejected" in code

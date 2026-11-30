@@ -50,7 +50,7 @@ def test_approved_template_and_first_launch_default(tmp_path):
 def test_missing_old_valid_and_invalid_ini_handling(tmp_path, content, expected):
     p = tmp_path / P.FILENAME
     if content:
-        p.write_text(content)
+        p.write_text(content, encoding="utf-8")
     assert U.update_download_preference(tmp_path) == expected
     if not content:
         assert not p.exists()  # Update selection must not generate an INI.
@@ -70,7 +70,7 @@ def test_windows_default_is_msi_irrespective_of_install_method(tmp_path, monkeyp
 ])
 @pytest.mark.parametrize('msi_installed', [True,False])
 def test_explicit_zip_preference_wins_regardless_of_install_method(tmp_path, monkeypatch, layout, suffix, msi_installed):
-    (tmp_path / P.FILENAME).write_text('[general]\nupdate_downloads = zip\n')
+    (tmp_path / P.FILENAME).write_text('[general]\nupdate_downloads = zip\n', encoding="utf-8")
     windows(monkeypatch, is_msi=msi_installed, layout=layout)
     chosen, kind, key = U._choose_asset(release(), 664, tmp_path)
     assert (kind, key) == ('update', layout)
@@ -85,14 +85,14 @@ def test_msi_does_not_silently_fallback_to_zip(tmp_path, monkeypatch):
 
 
 def test_explicit_zip_does_not_silently_fallback_to_msi(tmp_path, monkeypatch):
-    (tmp_path / P.FILENAME).write_text('[general]\nupdate_downloads = zip\n')
+    (tmp_path / P.FILENAME).write_text('[general]\nupdate_downloads = zip\n', encoding="utf-8")
     windows(monkeypatch)
     only_msi = {'assets': [release()['assets'][0]]}
     assert U._choose_asset(only_msi, 664, tmp_path) == (None, '', 'windows_onedir')
 
 
 def test_zip_complete_fallback_remains_if_explicitly_requested(tmp_path, monkeypatch):
-    (tmp_path / P.FILENAME).write_text('[general]\nupdate_downloads = zip\n')
+    (tmp_path / P.FILENAME).write_text('[general]\nupdate_downloads = zip\n', encoding="utf-8")
     windows(monkeypatch, layout='windows')
     only_complete = {'assets': [release()['assets'][2]]}
     assert U._choose_asset(only_complete, 664, tmp_path)[1:] == ('complete','windows')
@@ -109,10 +109,10 @@ def test_non_windows_updater_remains_zip_based(monkeypatch, tmp_path, platform, 
 
 def test_preferences_reject_unknown_enum_and_preserve_file(tmp_path):
     P.load(tmp_path)
-    original = (tmp_path / P.FILENAME).read_text()
+    original = (tmp_path / P.FILENAME).read_text(encoding="utf-8")
     with pytest.raises(ValueError, match='update_downloads'):
         P.save_text(tmp_path, original.replace('update_downloads = msi','update_downloads = exe'))
-    assert (tmp_path / P.FILENAME).read_text() == original
+    assert (tmp_path / P.FILENAME).read_text(encoding="utf-8") == original
 
 
 def test_verified_msi_portable_handoff_checks_digest_and_launches_interactive_setup(monkeypatch, tmp_path):

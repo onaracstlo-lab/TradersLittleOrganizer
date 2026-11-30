@@ -102,7 +102,7 @@ def test_msi_mode_not_detected_on_non_windows():
 
 
 def test_msi_build_script_requires_trusted_signing_and_data_masters():
-    text = (ROOT / "msi" / "Build-TLO-MSI.ps1").read_text()
+    text = (ROOT / "msi" / "Build-TLO-MSI.ps1").read_text(encoding="utf-8")
     for key in ("TLO_ARTIFACT_SIGNING_METADATA", "TLO_ARTIFACT_SIGNING_DLIB", "verify /pa /all /v", "--data-source"):
         assert key in text
 

@@ -44,10 +44,10 @@ def test_creates_inside_tlohome_preserves_edits_and_existing_auto_update(tmp_pat
     data = pref.load(tmp_path, initial_auto_update=True)
     file_path = tmp_path / pref.FILENAME
     assert file_path.is_file() and data['general']['auto_update'] is True
-    custom = file_path.read_text().replace('performance_mode = balanced', 'performance_mode = gentle')
+    custom = file_path.read_text(encoding="utf-8").replace('performance_mode = balanced', 'performance_mode = gentle')
     pref.save_text(tmp_path, custom)
     assert pref.load(tmp_path)['main']['performance_mode'] == 'gentle'
-    assert file_path.read_text() == custom
+    assert file_path.read_text(encoding="utf-8") == custom
 
 
 @pytest.mark.parametrize('change', [
@@ -65,12 +65,12 @@ def test_creates_inside_tlohome_preserves_edits_and_existing_auto_update(tmp_pat
 def test_invalid_edit_is_not_written(tmp_path, change):
     pref.load(tmp_path)
     path = tmp_path / pref.FILENAME
-    old = path.read_text()
+    old = path.read_text(encoding="utf-8")
     modified = old.replace(*change, 1)
     assert modified != old
     with pytest.raises(ValueError):
         pref.save_text(tmp_path, modified)
-    assert path.read_text() == old
+    assert path.read_text(encoding="utf-8") == old
 
 
 def test_rejects_large_file_and_unknown_section(tmp_path):
@@ -84,7 +84,7 @@ def test_rejects_large_file_and_unknown_section(tmp_path):
 def test_preserves_comments_when_auto_update_toggled(tmp_path):
     pref.load(tmp_path)
     pref.set_auto_update(tmp_path, True)
-    text = (tmp_path / pref.FILENAME).read_text()
+    text = (tmp_path / pref.FILENAME).read_text(encoding="utf-8")
     assert 'auto_update = true' in text
     assert '# Traders Little Organizer startup preferences' in text
     assert pref.load(tmp_path)['general']['auto_update'] is True
@@ -112,7 +112,7 @@ def test_gui_startup_applies_main_and_search_preferences(tmp_path):
     root.withdraw()
     try:
         pref.load(tmp_path)
-        text = (tmp_path / pref.FILENAME).read_text()
+        text = (tmp_path / pref.FILENAME).read_text(encoding="utf-8")
         text = text.replace('performance_mode = balanced', 'performance_mode = gentle')
         text = text.replace('max_workers = 0', 'max_workers = 3')
         text = text.replace('heading_font_size = 0', 'heading_font_size = 18')
@@ -204,7 +204,7 @@ def test_invalid_existing_file_can_be_reopened_and_repaired(tmp_path):
     try:
         pref.load(tmp_path)
         ini = tmp_path / pref.FILENAME
-        ini.write_text('[main]\nmax_workers = nonsense\n')
+        ini.write_text('[main]\nmax_workers = nonsense\n', encoding="utf-8")
         module = _load('tlo_main_gui_recovery_prefs_test', 'tlo-main.py')
         with mock.patch.object(module.messagebox, 'showwarning'):
             gui = module.App(root, module._parse_gui_command_line(['--TLOHome', str(tmp_path)]))

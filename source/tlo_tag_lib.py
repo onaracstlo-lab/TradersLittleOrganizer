@@ -1,5 +1,6 @@
 """Tagging engine and shared tagging/conversion helpers."""
 
+from tlo_event_detector import event_component
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
 
@@ -499,6 +500,7 @@ def build_tagger_config(
     as_is_artist_name: bool = False,
     proper_grammar: bool = False,
     deep_audio_check: bool = False,
+    add_identified_events: bool = False,
 ) -> Config:
     try:
         validate_compliant_rename_exclusivity({
@@ -541,6 +543,7 @@ def build_tagger_config(
         tag_copy_during_inventory=False,
         tag_copy_destination="",
         rename_compliantly=bool(rename_compliantly),
+        add_identified_events=bool(add_identified_events),
         etree_lookup=bool(etree_lookup),
         setlistfm_lookup=bool(setlistfm_lookup),
         setlistfm_upgrade=bool(setlistfm_upgrade),
@@ -2490,6 +2493,8 @@ def _base_album_for_record(config: Config, record) -> str:
         else:
             base = compact_ws(" ".join(part for part in [
                 getattr(record, "date", ""),
+                event_component(getattr(record, "event", ""), getattr(record, "venue", ""),
+                                getattr(record, "location", ""), parentheticals),
                 getattr(record, "venue", ""),
                 getattr(record, "location", ""),
             ] if compact_ws(part)))
@@ -3884,7 +3889,7 @@ def _unique_debug_output_path(debug_dir: str, source_name: str) -> str:
 
 def _record_to_postprocess_dict(record) -> Dict[str, str]:
     keys = (
-        "show_name", "artist", "date", "venue", "album_name", "location",
+        "show_name", "artist", "date", "event", "venue", "album_name", "location",
         "parentheticals", "main_dir_path", "setlist_file",
     )
     return {key: str(getattr(record, key, "") or "") for key in keys}
@@ -3924,6 +3929,9 @@ def _fallback_meta_log_entry(record) -> str:
         f"QUALIFIER: {getattr(record, 'qualifier', '')}",
         f"PARENTHETICALS: {getattr(record, 'parentheticals', '')}",
         f"ALBUM_NAME: {getattr(record, 'album_name', '')}",
+        f"EVENT: {getattr(record, 'event', '')}",
+        f"DESCRIPTOR: {getattr(record, 'descriptor', '')}",
+        f"DESCRIPTOR_SOURCE: {getattr(record, 'descriptor_source', '')}",
         f"IS_24_BIT: {'yes' if getattr(record, 'is_24_bit', False) else 'no'}",
         "END_SHOW_METADATA",
     ]
@@ -5696,6 +5704,7 @@ def build_dry_run_group_plan(
     plan["artist"] = artist
     plan["album"] = album
     plan["unresolved"] = unresolved
+    plan["notes"].extend(note for note in getattr(record, "observations", []) if note.startswith(("EVENT_ADD:", "event identification:")))
 
     raw_audio_files = sorted(_rescan_group_audio_files(group), key=_audio_track_order)
     plan["audio_files"] = list(raw_audio_files)
@@ -6078,6 +6087,7 @@ def run_tagger(
     proper_grammar: bool = False,
     deep_audio_check: bool = False,
     emit: Optional[Callable[[str], None]] = None,
+    add_identified_events: bool = False,
 ) -> Dict[str, int]:
     clear_cancel_request()
     config = build_tagger_config(
@@ -6093,6 +6103,7 @@ def run_tagger(
         corrupt_folder_threshold=corrupt_folder_threshold,
         debug=debug,
         rename_compliantly=rename_compliantly,
+        add_identified_events=add_identified_events,
         convert_shn=convert_shn,
         artist_in_album=artist_in_album,
         delete_extra_tags=delete_extra_tags,

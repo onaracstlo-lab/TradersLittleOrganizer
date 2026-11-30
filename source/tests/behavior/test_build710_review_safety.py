@@ -100,7 +100,7 @@ def test_manual_journal_listing_includes_invalid_neighbors_without_crashing(tmp_
                                      mode='unidentified', update_tags=False, setlist_paths=[])
     undo.finish_manual_undo(str(home), journal)
     other = Path(undo._journal_dir(str(home))) / 'manual-update-corrupt.json'
-    other.write_text('garbled')
+    other.write_text('garbled', encoding="utf-8")
     records = undo.list_manual_updates(str(home))
     assert len(records) == 2
     assert {r['state'] for r in records} == {'committed', 'invalid'}
@@ -109,6 +109,6 @@ def test_manual_journal_listing_includes_invalid_neighbors_without_crashing(tmp_
 def test_donation_menu_remains_compatible_with_existing_user_requirements():
     # Personal street address disclosure is a policy decision and is not
     # silently changed by a safety-remediation build.
-    source = (ROOT / 'tlo-main.py').read_text()
+    source = (ROOT / 'tlo-main.py').read_text(encoding="utf-8")
     assert 'self.donate_menu.add_command(label="Check", command=' in source
     assert 'self._show_donation_details("Check"' in source

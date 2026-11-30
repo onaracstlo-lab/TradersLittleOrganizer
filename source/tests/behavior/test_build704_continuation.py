@@ -18,7 +18,7 @@ def test_suffix_annotations_only_known_terms():
 
 
 def test_single_member_is_not_provisional():
-    source = inspect.getsource(tlo_ux.preview_inventory_dry_run) if hasattr(tlo_ux,'preview_inventory_dry_run') else Path(tlo_ux.__file__).read_text()
+    source = inspect.getsource(tlo_ux.preview_inventory_dry_run) if hasattr(tlo_ux,'preview_inventory_dry_run') else Path(tlo_ux.__file__).read_text(encoding="utf-8")
     assert 'len(collection.members) > 1' in source
 
 

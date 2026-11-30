@@ -13,14 +13,14 @@ pytestmark=pytest.mark.contract
 def test_current_readme_contents_and_source_pointer():
     text=(ROOT/RA.SOURCE_README_FILENAME).read_text(encoding='utf-8')
     assert text.splitlines()[0].startswith(f'TLO Source Bundle v{V.BUNDLE_BUILD}')
-    assert 'Native GitHub Build Process: v179' in text
+    assert 'Native GitHub Build Process: v182' in text
     assert f'-bnumber {V.BUNDLE_BUILD}' in text and '-bnumber 672' not in text
     for name in ('SOURCE.txt','THIRD_PARTY_NOTICES.txt','LICENSE',
                  f'TLO_Inventory_Requirements_Working_v{V.BUNDLE_BUILD}.docx',
                  f'TLO_Inventory_User_Manual_v{V.BUNDLE_BUILD}.rtf',
                  f'RELEASE_NOTES_v{V.BUNDLE_BUILD}.txt','docs/history/WINDOWS_TEST_REMEDIATION_v677.csv'):
         assert name in text and (ROOT/name).is_file()
-    assert f'/releases/tag/v2.0-build{V.BUNDLE_BUILD}' in (ROOT/'SOURCE.txt').read_text()
+    assert f'/releases/tag/v2.0-build{V.BUNDLE_BUILD}' in (ROOT/'SOURCE.txt').read_text(encoding="utf-8")
 
 
 def test_requirements_are_normative_not_a_revision_log():

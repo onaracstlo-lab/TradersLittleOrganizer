@@ -54,7 +54,7 @@ def test_copy_destination_lock_leaves_no_host_identity(tmp_path):
     finally:
         _release_exclusive_lock(lock)
     assert not lock_is_held(lock)
-    assert json.loads(Path(lock).read_text()) == {}
+    assert json.loads(Path(lock).read_text(encoding="utf-8")) == {}
 
 
 def test_pid_creation_id_mismatch_allows_safe_restore(tmp_path, monkeypatch):

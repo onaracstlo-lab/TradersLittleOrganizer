@@ -113,7 +113,7 @@ def test_build559_wrong_label_never_deletes_and_correct_label_can_delete(tmp_pat
     comspec = os.environ.get('ComSpec', r'C:\Windows\System32\cmd.exe')
     victim = tmp_path / 'disposable live show'
     victim.mkdir()
-    (victim / 'song.txt').write_text('fixture')
+    (victim / 'song.txt').write_text('fixture', encoding="utf-8")
     bad = _make(tmp_path, (str(victim), buf.value + '-DEFINITELY-NOT-THIS-LABEL'))
     assert 'rmdir /s /q "%TLO_DELETE_TARGET%"' in bad
     cmd = [comspec, '/d', '/c', str(tmp_path / 'deleteReplacedFolders.bat')]

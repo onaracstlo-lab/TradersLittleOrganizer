@@ -16,7 +16,7 @@ def test_copy_volume_rejects_traversal_and_symlink_ancestor(tmp_path):
     root.mkdir()
     outside = tmp_path / 'private'
     outside.mkdir()
-    (outside/'private.txt').write_text('SECRET')
+    (outside/'private.txt').write_text('SECRET', encoding="utf-8")
     (root/'normal').mkdir()
     rows = {'testvolume': [str(root)]}
     for attack in ('../private', r'..\private', 'a/../../private', r'C:\private', '//elsewhere/share'):
@@ -47,12 +47,12 @@ def test_forged_recovery_record_cannot_move_unrelated_directory(tmp_path, monkey
     suffix = '1234567890abcdef1234567890abcdef'
     stage = stage_parent/f'.tlo-partial-{suffix}'
     stage.mkdir()
-    (stage/'show.txt').write_text('retained')
+    (stage/'show.txt').write_text('retained', encoding="utf-8")
     source = tmp_path/'private'/'injected'
     source.parent.mkdir()
     journal = stage_parent/f'.tlo-move-{suffix}.json'
     payload = {'format':r._FORMAT, 'source':str(source), 'stage':str(stage), 'target':str(stage_parent/'show'), 'host':r.socket.gethostname(), 'pid':99999999}
-    journal.write_text(json.dumps(payload))
+    journal.write_text(json.dumps(payload), encoding="utf-8")
     monkeypatch.setattr(r, '_pid_is_alive', lambda pid: False)
     result = recover_interrupted_stage_moves(str(stage_parent), dry_run=False)
     assert result['conflicts'] == 1
@@ -71,9 +71,9 @@ def test_changed_journal_is_rejected_by_original_issuance(tmp_path, monkeypatch)
     stage = dest/'.tlo-partial-1234567890abcdef1234567890abcdef'
     journal = Path(record_same_volume_move(str(source),str(stage),str(dest/'show')))
     source.rename(stage)
-    payload = json.loads(journal.read_text())
+    payload = json.loads(journal.read_text(encoding="utf-8"))
     payload['source'] = str(tmp_path/'different'/'show')
-    journal.write_text(json.dumps(payload))
+    journal.write_text(json.dumps(payload), encoding="utf-8")
     monkeypatch.setattr(r, '_pid_is_alive', lambda pid: False)
     assert recover_interrupted_stage_moves(str(dest), dry_run=False)['conflicts'] == 1
     assert stage.exists()

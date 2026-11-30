@@ -31,7 +31,7 @@ def setup(tmp_path, monkeypatch):
 
 
 def read_header(path):
-    return [json.loads(line[len(storage.IDENTITY_PREFIX):]) for line in path.read_text().splitlines()
+    return [json.loads(line[len(storage.IDENTITY_PREFIX):]) for line in path.read_text(encoding="utf-8").splitlines()
             if line.startswith(storage.IDENTITY_PREFIX)]
 
 
@@ -68,7 +68,7 @@ def test_log_identity_minimal_fields_and_reopen_updates_only_header(setup):
     entry = read_header(group)[0]["entry"]
     assert entry["path"] == str(newroot) and entry["hardware"]["label"] == "Renamed"
     assert entry["last_seen"] >= initial["last_seen"]
-    assert "GROUP_NUMBER: 1\nMAIN_DIR_PATH:" in group.read_text()
+    assert "GROUP_NUMBER: 1\nMAIN_DIR_PATH:" in group.read_text(encoding="utf-8")
     assert read_group_log_volume_rows(str(home))[0]["Volume"] == "Archive"
     assert storage.load_registry(str(home))[ident]["path"] == str(newroot)
     manager._close_scope_handlers()
@@ -97,13 +97,13 @@ def test_unregistered_scope_observation_never_adopts_or_guesses(setup):
     manager._close_scope_handlers()
     from pathlib import Path
     group = Path(manager.paths.groups)
-    assert storage.OBSERVATION_PREFIX in group.read_text()
+    assert storage.OBSERVATION_PREFIX in group.read_text(encoding="utf-8")
     assert not storage.load_registry(str(home))
     assert not (root / storage.MARKER).exists()
     hardware.update(disk_serial="other", partition_guid="other")
     manager.start_search_path(str(root), log_token="F", volume_label="Archive", log_mode="a")
     manager._close_scope_handlers()
-    assert group.read_text().count(storage.OBSERVATION_PREFIX) == 2
+    assert group.read_text(encoding="utf-8").count(storage.OBSERVATION_PREFIX) == 2
 
 
 def test_mbr_geometry_only_when_guid_unavailable_and_conflict(setup):
@@ -126,7 +126,7 @@ def test_legacy_json_and_sqlite_migrate_exactly_once_without_touching_originals(
     durable.unlink()
     legacy = home / storage.REGISTRY
     item["hardware"]["model"] = "old display-only field"
-    legacy.write_text(json.dumps({"schema": 1, "roots": {ident: item}}))
+    legacy.write_text(json.dumps({"schema": 1, "roots": {ident: item}}), encoding="utf-8")
     source, target = root / "before", root / "after"
     target.mkdir()
     evidence = [[ident, item["volume_id"], item["generation"]]] * 2
@@ -142,11 +142,11 @@ def test_legacy_json_and_sqlite_migrate_exactly_once_without_touching_originals(
     assert not durable.exists()  # inspection never migrates
     assert storage.check_folder_operation(str(home), "RENAME_COMPLIANTLY", str(source), str(target), {})
     storage.resolve_root(str(home), str(root), register=True)
-    assert durable.read_text().count(storage.MIGRATED) == 1
-    assert durable.read_text().count(storage.OPERATION_PREFIX) == 1
+    assert durable.read_text(encoding="utf-8").count(storage.MIGRATED) == 1
+    assert durable.read_text(encoding="utf-8").count(storage.OPERATION_PREFIX) == 1
     assert legacy.read_bytes() == old_json and db.read_bytes() == old_db
     storage.resolve_root(str(home), str(root), register=True)
-    assert durable.read_text().count(storage.OPERATION_PREFIX) == 1
+    assert durable.read_text(encoding="utf-8").count(storage.OPERATION_PREFIX) == 1
     legacy.unlink()
     db.unlink()
     assert storage.load_registry(str(home))[ident]["name"] == item["name"]
@@ -165,7 +165,7 @@ def test_operation_evidence_survives_token_prune_truncate_and_copy(setup):
     assert not (home / "logs" / storage.LEGACY_OPERATIONS).exists()
     from pathlib import Path
     tag = Path(manager.paths.tag_success)
-    assert storage.OPERATION_PREFIX in tag.read_text()
+    assert storage.OPERATION_PREFIX in tag.read_text(encoding="utf-8")
     assert storage.check_folder_operation(str(home), "RENAME_COMPLIANTLY", str(before), str(after), {})
     # Copy just the numbered tag log to a new TLOHome: its header carries identity.
     restored = home.parent / "restored"
@@ -175,7 +175,7 @@ def test_operation_evidence_survives_token_prune_truncate_and_copy(setup):
     assert storage.check_folder_operation(str(restored), "RENAME_COMPLIANTLY", str(before), str(after), {})
     logs.prune_logs_for_tokens_and_paths(str(home), ["1"], [str(root)])
     durable = home / "logs" / storage.JOURNAL
-    assert storage.OPERATION_PREFIX in durable.read_text()
+    assert storage.OPERATION_PREFIX in durable.read_text(encoding="utf-8")
     logs.truncate_logs_for_tokens(str(home), ["1"])
     assert storage.check_folder_operation(str(home), "RENAME_COMPLIANTLY", str(before), str(after), {})
     assert storage.load_registry(str(home))[ident]["name"] == item["name"]
@@ -187,7 +187,7 @@ def test_failed_migration_does_not_destroy_legacy_data(setup, monkeypatch):
     journal = home / "logs" / storage.JOURNAL
     journal.unlink()
     legacy = home / storage.REGISTRY
-    legacy.write_text(json.dumps({"schema": 1, "roots": {ident: item}}))
+    legacy.write_text(json.dumps({"schema": 1, "roots": {ident: item}}), encoding="utf-8")
     before = legacy.read_bytes()
     def denied(*_args):
         raise PermissionError("test disk locked")
@@ -251,7 +251,7 @@ def test_archive_handles_legacy_last_line_without_newline(setup):
     manager.tag_success("RENAME_COMPLIANTLY: %s -> %s", before, after)
     manager._close_scope_handlers()
     logs.truncate_logs_for_tokens(str(home), ["1"])
-    assert "RENAME_COMPLIANTLY: /old -> /new\n" in journal.read_text()
+    assert "RENAME_COMPLIANTLY: /old -> /new\n" in journal.read_text(encoding="utf-8")
     assert storage.load_registry(str(home))[ident]["name"] == item["name"]
     assert storage.check_folder_operation(str(home), "RENAME_COMPLIANTLY", str(before), str(after), {})
 

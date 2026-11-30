@@ -1,0 +1,26 @@
+TLO v2.0 Build 758 — NOT RELEASE-ATTESTED
+Companion GitHub Build Process v181.
+
+Review scope: all eleven H1–H3, M1–M5 and L1–L3 dispositions in REMEDIATION_PLAN_v758.md. Source candidate only; no signed binary, native GUI, hosted CI, MSI install/upgrade/uninstall or promotion is attested.
+
+Final full application pytest on the exact final code and test set with real previously supplied masters staged in the disposable application tree:
+1 failed, 3510 passed, 43 skipped, 1 warning, 8 subtests passed in 170.26s (0:02:50)
+Python 3.12.14; pytest 9.1.1; Mutagen 1.48.1; bytecode disabled and pytest cache provider disabled.
+Only failing test: tests/behavior/test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups. The exact unmodified Build 757 source reproduced the same failure in this sandbox: multiprocessing Unix socket creation raises PermissionError [Errno 1] Operation not permitted (manager startup then EOFError). This is not a newly failing test ID and is not waived for native CI. GUI skips include no local Tk display; native graphical checks remain mandatory.
+
+Prior Build 757 full suite under the same Python version and external masters (historical verified result): 3458 passed, 43 skipped, one identical environment-related failing test and 8 subtests passed.
+Current new focused event regressions: 91 passed in 17.52s (39 retained Build 757 tests, 52 new Build 758 cases). Includes six real four-pass CLI cases with real FLAC fixture audio, exact folder/ALBUM/bootlist identities, no-rename prior-event protection, Add Shows Dry Run and actual staging/tagging/setlist lookup filename, conflict and path-length safeguards, venue names, tour labels vs legitimate collection titles, recording positions, Unicode rejection, catalog-confirmed labelled geography and track boundaries.
+Additional normal-resolver probes: Farm Aid label with separately validated Memorial Stadium / Champaign, IL supplies the exact supported event and place; Newport Folk Festival label with only Newport, RI supplies location and event evidence, but cannot insert the event because venue is unresolved. No event detector owns geographical resolution.
+
+Reference database SHA-256 (temporary testing only; no database data in either ZIP):
+artists.sqlite ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+cities.sqlite 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+venues.sqlite 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8
+No master data changes.
+
+Source checks: pinned Ruff 0.16.10 passes; AST unused-import audit: 482 source/test Python files, 0 issues. Static local tlo_* import target audit: 0 missing targets. All 25 reserved review dispositions intact. Each new supplemental review finding cites an existing test file and function. REQ-EVENT-001 and REQ-EVENT-002 DOCX paragraphs 1410 and 1411 exactly match their catalog rows; both cited pytest functions exist. The current manual, FAQ, INI template, source README, release notes, changelog and requirements use the same opt-in policy. Historical Build 757 documents are retained as historical evidence.
+Raw database-free and staged readiness: PASS. Raw and staged source compilation in memory: 482 Python files (CPython 3.12.14 and 3.13.5). Process compilation: 52 Python files on both runtimes; process import audit 0 issues.
+Companion process suite: 230 passed, 20 skipped, 2 subtests passed in 3.44s. The prior v180 test pinned to Build 720 now discovers the current source build and runs when companion source is present. Process production build code changes are version labels only; all pre-existing native build gates remain.
+Package membership and full SHA-256 manifest validation are performed on the final extracted source and process archives before handoff.
+
+Intentional limitations: evidence-only is default; enabling the option adds events only to previously unlisted shows, not automatic migrations of an incompatible existing bootlist identity. A previous accepted event is retained only if independently bounded or exactly reconstructible with current metadata. Build 757 false-positive names and tags may require manual correction. New additions use a conservative Windows-compatible path-length check; do not infer non-Latin names by lossy transliteration. No native release acceptance is claimed.

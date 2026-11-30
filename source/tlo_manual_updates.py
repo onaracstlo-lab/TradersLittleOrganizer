@@ -1,6 +1,7 @@
 """Manual folder-name corrections with coordinated bootlist/setlist updates."""
 
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
+from tlo_event_detector import event_component
 __version__ = _TLO_CANONICAL_VERSION
 
 import copy
@@ -468,6 +469,10 @@ def apply_folder_manual_update(
         # authoritative for the inventory Show identity; the normal metadata
         # engine still supplies the exported setlist body and supporting fields.
         record["show_name"] = new_leaf
+        # An explicit manual name is authoritative. Never export an inferred
+        # event which the user did not retain in that name.
+        if event_component(record.get("event", ""), new_leaf):
+            record["event"] = ""
         record["main_dir_path"] = active_path
         if update_tags:
             record = _apply_manual_name_tag_identity(record, new_leaf)
@@ -613,6 +618,10 @@ def apply_unidentified_manual_update(
     try:
         record = identify_folder_dict(config, final_path)
         record["show_name"] = new_leaf
+        # An explicit manual name is authoritative. Never export an inferred
+        # event which the user did not retain in that name.
+        if event_component(record.get("event", ""), new_leaf):
+            record["event"] = ""
         record["main_dir_path"] = final_path
         if update_tags:
             record = _apply_manual_name_tag_identity(record, new_leaf)

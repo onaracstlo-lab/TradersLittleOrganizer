@@ -16,7 +16,7 @@ def test_potential_duplicate_never_staged_or_inventoried(tmp_path, monkeypatch, 
     incoming = home / "readyForXfer" / "Grateful Dead 1977-05-08 Barton Hall Ithaca NY"
     incoming.mkdir(parents=True)
     (incoming / "01 Scarlet Begonias.flac").write_bytes(b"synthetic test content")
-    (incoming / "info.txt").write_text("01 Scarlet Begonias\n")
+    (incoming / "info.txt").write_text("01 Scarlet Begonias\n", encoding="utf-8")
     preexisting = {"Show": incoming.name, "VolumePath": existing_volume}
     updater.write_bootlist(str(home), [preexisting])
     original_contents = {p.name: p.read_bytes() for p in incoming.iterdir()}
@@ -53,10 +53,10 @@ def test_duplicate_destination_collision_preserves_both(tmp_path, monkeypatch):
     home = tmp_path / "home"
     incoming = home / "readyForXfer" / "Band 2000-01-01 Venue"
     incoming.mkdir(parents=True)
-    (incoming / "info.txt").write_text("incoming")
+    (incoming / "info.txt").write_text("incoming", encoding="utf-8")
     duplicate = home / "dups" / incoming.name
     duplicate.mkdir(parents=True)
-    (duplicate / "info.txt").write_text("old")
+    (duplicate / "info.txt").write_text("old", encoding="utf-8")
     existing = {"Show": incoming.name, "VolumePath": "[remote] F:\\old"}
     updater.write_bootlist(str(home), [existing])
     config = SimpleNamespace(TLOHome=str(home), compliant=True, rename_compliantly=True)
@@ -68,8 +68,8 @@ def test_duplicate_destination_collision_preserves_both(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "_log_add_shows_metadata", lambda *a, **kw: None)
     result = updater.process_new_shows(config, "[current] E:\\Music")
     assert result["duplicates"] == 1 and result["errors"] == 0
-    assert (duplicate / "info.txt").read_text() == "old"
-    assert (home / "dups" / f"{incoming.name}_2" / "info.txt").read_text() == "incoming"
+    assert (duplicate / "info.txt").read_text(encoding="utf-8") == "old"
+    assert (home / "dups" / f"{incoming.name}_2" / "info.txt").read_text(encoding="utf-8") == "incoming"
 
 
 def test_gui_tag_initializes_database_paths_before_validation(tmp_path, monkeypatch):

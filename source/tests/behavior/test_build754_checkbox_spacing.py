@@ -15,7 +15,7 @@ pytestmark = pytest.mark.behavior
 
 
 def test_wrapped_checkboxes_span_available_cells_without_changing_registry():
-    source = (ROOT / "tlo-main.py").read_text()
+    source = (ROOT / "tlo-main.py").read_text(encoding="utf-8")
     block = source[source.index("checkbox_frame = ttk.Frame(options_frame)"):source.index("self.dry_run_checkbox = ttk.Checkbutton")]
     tree = ast.parse(dedent("        " + block))
     # Validate the condition controlling the row-span assignment, not just a token.

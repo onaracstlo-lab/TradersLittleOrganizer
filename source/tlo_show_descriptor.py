@@ -102,9 +102,11 @@ def _same_as_artist(value: str, artist: str) -> bool:
     return normalized_compare_value(value) == normalized_compare_value(artist)
 
 
-def _is_rejected(value: str, artist: str = "") -> bool:
+def _is_rejected(value: str, artist: str = "", *, reject_tours: bool = False) -> bool:
     text = _clean_candidate(value)
     if len(text) < 3 or not re.search(r"[A-Za-z]", text):
+        return True
+    if reject_tours and re.search(r"(?i)\b(?:tour|tours|touring)\b", text):
         return True
     if _same_as_artist(text, artist):
         return True
@@ -159,10 +161,14 @@ def _header_candidates(path_name: str, artist: str, start_order: int = 0) -> Lis
     lines = _header_lines(path_name)
     for idx, (line, followed_by_blank) in enumerate(lines):
         order = start_order + idx
+        # A tour annotation is not a collection title. Explicit Title/Program
+        # values and true filenames remain independent descriptor evidence.
+        if re.match(r"(?i)^\s*tours?\s*[:=]", line):
+            continue
         explicit = _EXPLICIT_DESCRIPTOR_RE.match(line)
         if explicit:
             value = _clean_candidate(explicit.group("value"))
-            if not _is_rejected(value, artist):
+            if not _is_rejected(value, artist, reject_tours=explicit.group("label").casefold() in {"event", "festival"}):
                 candidates.append(DescriptorCandidate(value, f"setlist-explicit-{explicit.group('label').casefold()}", 100, order))
             continue
 
@@ -182,7 +188,7 @@ def _header_candidates(path_name: str, artist: str, start_order: int = 0) -> Lis
             continue
 
         value = _clean_candidate(line)
-        if _is_rejected(value, artist):
+        if _is_rejected(value, artist, reject_tours=True):
             continue
         if _strong_descriptor_line(value):
             candidates.append(DescriptorCandidate(value, "setlist-descriptor-header", 90, order))
@@ -227,7 +233,7 @@ def _filename_candidate(path_name: str, artist: str, order: int) -> DescriptorCa
 
 def _directory_candidate(main_dir_name: str, artist: str, order: int) -> DescriptorCandidate | None:
     value = _strip_artist_and_unknown_date(main_dir_name, artist)
-    if _is_rejected(value, artist):
+    if _is_rejected(value, artist, reject_tours=False):
         return None
     if _GENERIC_RE.fullmatch(value):
         return None

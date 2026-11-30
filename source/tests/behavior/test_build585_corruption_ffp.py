@@ -134,7 +134,7 @@ def test_deletion_policies_stay_intact():
 
 
 def test_no_manual_tweaks_corruption_scan_contract():
-    source=(Path(__file__).resolve().parents[2]/'tlo_manual_updates.py').read_text()
+    source=(Path(__file__).resolve().parents[2]/'tlo_manual_updates.py').read_text(encoding="utf-8")
     assert 'manual_tweaks_tagging", True' in source
     assert 'standalone_tagger_corruption_enabled", False' in source
     assert 'handle_group_corruption' not in source
@@ -142,7 +142,7 @@ def test_no_manual_tweaks_corruption_scan_contract():
 
 def test_native_recipe_has_matching_muxers_and_encoders():
     root=Path(__file__).resolve().parents[2]
-    s=(root/'build_audio_ffmpeg.sh').read_text()
+    s=(root/'build_audio_ffmpeg.sh').read_text(encoding="utf-8")
     assert '--enable-encoder=flac,pcm_s8,pcm_s16le,pcm_s24le,pcm_s32le' in s
     assert '--enable-muxer=flac,null,pcm_s8,pcm_s16le,pcm_s24le,pcm_s32le' in s
     assert '--enable-muxer=flac,null,framemd5' not in s

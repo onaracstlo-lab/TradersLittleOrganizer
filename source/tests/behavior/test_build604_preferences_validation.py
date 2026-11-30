@@ -76,7 +76,7 @@ def test_all_invalid_fields_and_their_line_numbers_reported_in_one_error(tmp_pat
 
 def test_multiple_cross_field_conflicts_are_all_reported_and_not_saved(tmp_path):
     pref.load(tmp_path)
-    existing = (tmp_path / pref.FILENAME).read_text()
+    existing = (tmp_path / pref.FILENAME).read_text(encoding="utf-8")
     changed = (existing.replace('compliant = false', 'compliant = true')
               .replace('rename_compliantly = false', 'rename_compliantly = true')
               .replace('tag_during_inventory = false', 'tag_during_inventory = true')
@@ -89,7 +89,7 @@ def test_multiple_cross_field_conflicts_are_all_reported_and_not_saved(tmp_path)
     assert 'compliant' in message and 'rename_compliantly' in message
     assert 'tag_during_inventory' in message and 'tag_copy_during_inventory' in message
     assert 'setlistfm_lookup requires etree_lookup=true' in message
-    assert (tmp_path / pref.FILENAME).read_text() == existing
+    assert (tmp_path / pref.FILENAME).read_text(encoding="utf-8") == existing
 
 
 def test_case_insensitive_duplicate_identifiers_rejected():
@@ -99,10 +99,10 @@ def test_case_insensitive_duplicate_identifiers_rejected():
 
 def test_invalid_line_reports_exact_line_and_does_not_save(tmp_path):
     pref.load(tmp_path)
-    original = (tmp_path / pref.FILENAME).read_text()
+    original = (tmp_path / pref.FILENAME).read_text(encoding="utf-8")
     with pytest.raises(ValueError, match=r'Line 3: Invalid preference assignment'):
         pref.save_text(tmp_path, '[main]\nmax_workers = 2\n?broken\n')
-    assert (tmp_path / pref.FILENAME).read_text() == original
+    assert (tmp_path / pref.FILENAME).read_text(encoding="utf-8") == original
 
 
 def test_editor_shows_all_items_and_does_not_save_on_error(tmp_path):
@@ -132,8 +132,8 @@ def test_editor_shows_all_items_and_does_not_save_on_error(tmp_path):
 
 def test_keep_and_report_disallows_corrupt_folder_removal(tmp_path):
     pref.load(tmp_path)
-    existing = (tmp_path / pref.FILENAME).read_text()
+    existing = (tmp_path / pref.FILENAME).read_text(encoding="utf-8")
     changed = existing.replace('corrupt_folders = never', 'corrupt_folders = all')
     with pytest.raises(ValueError, match='corrupt_files=keep requires corrupt_folders=never'):
         pref.save_text(tmp_path, changed)
-    assert (tmp_path / pref.FILENAME).read_text() == existing
+    assert (tmp_path / pref.FILENAME).read_text(encoding="utf-8") == existing

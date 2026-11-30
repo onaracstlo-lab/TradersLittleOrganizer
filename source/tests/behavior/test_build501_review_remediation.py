@@ -210,7 +210,7 @@ def test_build501_destination_reservation_retries_without_overwriting_racing_dir
         calls["n"] += 1
         if calls["n"] == 1:
             first.mkdir()
-            (first / "foreign.txt").write_text("different")
+            (first / "foreign.txt").write_text("different", encoding="utf-8")
             return publish(source, target)
         return publish(source, target)
     monkeypatch.setattr(TL, "_publish_staged_directory_noreplace", racing_publish)

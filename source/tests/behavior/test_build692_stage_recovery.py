@@ -60,12 +60,12 @@ def test_restoration_refuses_overwrite_of_occupied_original(tmp_path, monkeypatc
     journal = record_same_volume_move(str(original),stage,str(dest/original.name))
     tag._publish_staged_directory_noreplace(str(original),stage)
     original.mkdir()
-    (original/'different.txt').write_text('KEEP')
+    (original/'different.txt').write_text('KEEP', encoding="utf-8")
     monkeypatch.setattr('tlo_staging_recovery._pid_is_alive',lambda _pid:False)
     emitted=[]
     result=recover_interrupted_stage_moves(str(dest),dry_run=False,emit=emitted.append)
     assert result['conflicts']==1
-    assert (original/'different.txt').read_text()=='KEEP'
+    assert (original/'different.txt').read_text(encoding="utf-8")=='KEEP'
     assert Path(stage).exists() and Path(journal).exists()
 
 
@@ -93,9 +93,9 @@ def test_malformed_journal_cannot_escape_the_destination(tmp_path):
     original,dest=build_pair(tmp_path)
     stage=tag._owned_partial_copy_path(str(dest/original.name))
     journal=record_same_volume_move(str(original),stage,str(dest/original.name))
-    data=json.loads(Path(journal).read_text())
+    data=json.loads(Path(journal).read_text(encoding="utf-8"))
     data['stage']=str(tmp_path/'elsewhere')
-    Path(journal).write_text(json.dumps(data))
+    Path(journal).write_text(json.dumps(data), encoding="utf-8")
     result=recover_interrupted_stage_moves(str(dest),dry_run=False)
     assert result['conflicts']==1 and original.exists()
 

@@ -1,0 +1,18 @@
+TLO v2.0 Build 757 — NOT RELEASE-ATTESTED
+Companion native GitHub Build Process v180.
+
+Focused event integration: 39 passed under CPython 3.12.14, pinned pytest 9.1.1, Mutagen 1.48.1. Includes actual normal resolver with small SQLite fixtures, injected immutable metadata, recording positions, explicit Tour/Event/Festival labels, alternate venue and nested technical parentheticals, distinct competing events, mismatched ISO setlist dates, album/unknown-date compilations, dated Various Artists festival compilations, metadata log roundtrip, generated metadata header, missing artist/venue/location and bounded folder evidence.
+
+Real external masters staged only in disposable working trees:
+artists.sqlite ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+cities.sqlite 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+venues.sqlite 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8
+Files came from the previously supplied artists(1), cities(4), and venues(2) SQLite attachments. They are not in either ZIP.
+
+Real-master probes (reconstructed setlist snippets, not the user's complete live library): Todd Rundgren 2019 keeps House of Blues Dallas, TX and has no event; 2018 retains Austin, TX and its technical suffix. R.E.M. retains Burlington, VT and both parentheticals. Rory Gallagher preserves Horton, Norway (AUD) (78m) and passes the existing rename guard. Bridge School Benefit is evidence but no show rename is authorized when Benefit does not resolve to an artist in the real master; the synthetic fixture with established artist Benefit accepts the event. A Various Artists dated festival compilation resolves and includes its event. All existing album/unknown-date descriptor paths remain eligible.
+
+Build 756 baseline with the same real masters and toolchain: 3419 passed, 43 skipped, one failure in test_process_pool_crash_retains_completed_groups (sandbox cannot create AF_UNIX socket), 8 subtests passed.
+
+Current local pinned Ruff 0.16.10: passed, no F401/F841 or other configured violations. In-memory source compilation and release readiness pass; source candidates do not attest native CI, executable signing, or MSI installation. Process v180 suite: 229 passed, 21 skipped, 2 subtests passed.
+
+Final Build 757 with external masters, same toolchain: 3458 passed, 43 skipped, one failure (the identical baseline sandbox AF_UNIX process-pool failure), 8 subtests passed. Zero new failing/erroring test IDs versus Build 756; +39 passing focused tests. Source compilation 481 files under Python 3.12.14 and 3.13.5, process 52 files under Python 3.12.14, YAML parse, pinned Ruff, raw/staged readiness and document hygiene passed.

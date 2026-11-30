@@ -1,5 +1,5 @@
 {
-  "build": 756,
+  "build": 759,
   "reviewed_baseline": 685,
   "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
   "findings": {
@@ -419,6 +419,83 @@
       "reported_native_test": "tests/behavior/test_build700_venue_punctuation_idempotency.py::test_four_inventory_passes_keep_folder_album_and_bootlist_identical",
       "native_acceptance": "pending",
       "test_case": "test_metadata_zip_is_complete_and_synced_on_writable_handle"
+    },
+    "EVENT757": {
+      "status": "fixed",
+      "summary": "Event identification SHALL run only after normal non-compliant metadata resolution, receive immutable resolved artist/date/venue/location, return evidence, and never replace those fields. Reject tours, recording positions, recording notes and venue-like false positives. Distinct competing candidates SHALL not change the show name. An addition requires a resolved venue and location, and SHALL retain existing recording suffixes, rename safety, and album/compilation and unknown-date descriptor handling.",
+      "test": "tests/behavior/test_build757_event_integration.py"
+    },
+    "EVENT757_H1": {
+      "status": "fixed",
+      "summary": "Stop at completed heading; ignore unnumbered tracks",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_unnumbered_songs_after_place_not_events"
+    },
+    "EVENT757_H2": {
+      "status": "fixed",
+      "summary": "Preserve event, descriptor, evidence and observations in update serialization",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_update_paths_keep_event_descriptor_and_evidence"
+    },
+    "EVENT757_H3": {
+      "status": "fixed",
+      "summary": "Preserve full event punctuation and existing bounded identity under conflict",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_punctuation_and_existing_identity_preserved_with_conflict"
+    },
+    "EVENT757_M1": {
+      "status": "fixed",
+      "summary": "Exclude venue-like titles and do not let genuine event venues compete",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_venue_never_competes_with_real_event"
+    },
+    "EVENT757_M2": {
+      "status": "fixed",
+      "summary": "Reject non-Latin titles that cannot survive ASCII output",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_no_lossy_or_generic_event"
+    },
+    "EVENT757_M3": {
+      "status": "fixed",
+      "summary": "Restore legitimate tour-named descriptors",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_tour_named_compilation_descriptor_preserved"
+    },
+    "EVENT757_M4": {
+      "status": "fixed",
+      "summary": "Allow catalog-confirmed explicit geography suffix without title inference",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_catalog_confirmed_label_location_not_event_as_venue"
+    },
+    "EVENT757_M5": {
+      "status": "fixed",
+      "summary": "Default off, explicit opt-in; protect prior show names before new additions",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_evidence_only_default_and_path_length_guard"
+    },
+    "EVENT757_L1": {
+      "status": "fixed",
+      "summary": "Reject dedications, weak unlabelled names and taglines",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_weak_or_dedication_unlabelled_title_rejected"
+    },
+    "EVENT757_L2": {
+      "status": "fixed",
+      "summary": "Check event-related name and target path length before applying",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_evidence_only_default_and_path_length_guard"
+    },
+    "EVENT757_L3": {
+      "status": "fixed",
+      "summary": "Log EVENT in fallback; restore requirement ID and active process test",
+      "test": "tests/behavior/test_build758_event_remediation.py",
+      "node": "test_update_paths_keep_event_descriptor_and_evidence"
+    },
+    "ENCODING759": {
+      "status": "fixed",
+      "summary": "Windows pre-signing test portability: explicit UTF-8 for repository-owned test text I/O; regression simulates CP1252, preserving strict decoding and all release gates. No application behavior, event policy or database changes.",
+      "test": "tests/contracts/test_build759_utf8_test_io.py",
+      "node": "test_catalog_traceability_ignores_windows_cp1252_default"
     }
   },
   "release_readiness_740": {

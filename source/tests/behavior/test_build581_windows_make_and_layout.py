@@ -35,12 +35,12 @@ def test_windows_configure_is_in_source_to_avoid_absolute_makefile_include():
 def test_non_windows_out_of_tree_build_preserves_source(tmp_path):
     source = tmp_path / 'src space'
     source.mkdir()
-    (source / 'Makefile').write_text('# source\n')
+    (source / 'Makefile').write_text('# source\n', encoding="utf-8")
     config = source / 'configure'
     config.write_text('#!/bin/sh\nset -e\nmkdir -p ffbuild\n'
                       'echo config > ffbuild/config.log\n'
                       'printf EXESUF= > ffbuild/config.mak\n'
-                      "printf 'all: ffmpeg\\nffmpeg:\\n\\tprintf mock > ffmpeg\\n' > Makefile\n")
+                      "printf 'all: ffmpeg\\nffmpeg:\\n\\tprintf mock > ffmpeg\\n' > Makefile\n", encoding="utf-8")
     config.chmod(0o755)
     dest = tmp_path / 'out space' / 'ffmpeg'
     make_dir = tmp_path / 'build space'
@@ -50,7 +50,7 @@ def test_non_windows_out_of_tree_build_preserves_source(tmp_path):
     assert result.returncode == 0, result.stderr + result.stdout
     assert dest.read_bytes() == b'mock'
     assert (make_dir / 'Makefile').is_file()
-    assert (source / 'Makefile').read_text() == '# source\n'
+    assert (source / 'Makefile').read_text(encoding="utf-8") == '# source\n'
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX Bash mock exercises MSYS branch; native Windows FFmpeg is verified by actual packaging job")
@@ -59,14 +59,14 @@ def test_synthetic_ucrt64_in_tree_configure_avoids_absolute_source_include(tmp_p
     # /usr/bin/make is the trusted-path analogue to MSYS2 /usr/bin/make.exe.
     source = tmp_path / 'source with spaces'
     source.mkdir()
-    (source / 'Makefile').write_text('# upstream source Makefile\n')
+    (source / 'Makefile').write_text('# upstream source Makefile\n', encoding="utf-8")
     configure = source / 'configure'
     configure.write_text(
         '#!/bin/sh\nset -eu\n'
         'mkdir -p ffbuild\n'
         "printf 'EXESUF=.exe\\n' > ffbuild/config.mak\n"
         "printf 'configured' > ffbuild/config.log\n"
-        "printf 'all: ffmpeg.exe\\nffmpeg.exe:\\n\\tprintf built-in-tree > ffmpeg.exe\\n' > Makefile\n"
+        "printf 'all: ffmpeg.exe\\nffmpeg.exe:\\n\\tprintf built-in-tree > ffmpeg.exe\\n' > Makefile\n", encoding="utf-8"
     )
     configure.chmod(0o755)
     output = tmp_path / 'out' / 'ffmpeg.exe'

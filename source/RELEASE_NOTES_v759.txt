@@ -1,0 +1,4 @@
+TLO v2.0 Build 759 / Process v182
+
+Windows pre-signing test portability: explicit UTF-8 for repository-owned test text I/O; regression simulates CP1252, preserving strict decoding and all release gates. No application behavior, event policy or database changes.
+Windows hosted run 46431471291 failed during the documentation traceability test; no signed release was produced. This candidate requires a successful native rerun.

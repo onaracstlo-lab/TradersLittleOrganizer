@@ -8,7 +8,7 @@ from tlo_artist_db import ArtistMatcher
 import tlo_phase23_v2 as phase
 
 ROOT = Path(__file__).resolve().parents[2]
-CORPUS = json.loads((ROOT / 'tests/fixtures/golden_folder_parsing_v629.json').read_text())
+CORPUS = json.loads((ROOT / 'tests/fixtures/golden_folder_parsing_v629.json').read_text(encoding="utf-8"))
 
 
 def test_preference_parse_does_not_need_a_tk_root():

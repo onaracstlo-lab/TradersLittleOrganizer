@@ -1,5 +1,6 @@
 """Postprocess metadata logs into setlist files, bootlist.csv, duplicate/group outputs, and summary/unidentified-show files."""
 
+from tlo_event_detector import event_component
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
 import hashlib
@@ -113,7 +114,7 @@ def _metadata_record_to_postprocess_dict(record) -> Dict[str, str]:
     else:
         fields = (
             "show_name", "setlist_file", "volume_label", "artist", "artist_not_in_database", "date",
-            "venue", "location", "parentheticals", "album_name", "descriptor", "descriptor_source",
+            "venue", "location", "parentheticals", "album_name", "descriptor", "descriptor_source", "event",
             "show_in_conflict", "main_dir_path", "original_main_dir_path", "setlist_files", "music_dirs",
         )
         data = {field: getattr(record, field, "") for field in fields}
@@ -142,6 +143,7 @@ def _metadata_record_to_postprocess_dict(record) -> Dict[str, str]:
         "album_name": str(data.get("album_name") or ""),
         "descriptor": str(data.get("descriptor") or ""),
         "descriptor_source": str(data.get("descriptor_source") or ""),
+        "event": str(data.get("event") or ""),
         "show_in_conflict": str(show_in_conflict or "no"),
         "main_dir_path": str(data.get("main_dir_path") or ""),
         "original_main_dir_path": str(data.get("original_main_dir_path") or ""),
@@ -175,6 +177,7 @@ def _normalize_metadata_records_for_postprocess(records) -> List[Dict[str, str]]
                 "album_name": "",
                 "descriptor": "",
                 "descriptor_source": "",
+                "event": "",
                 "show_in_conflict": "yes",
                 "main_dir_path": str(record),
                 "original_main_dir_path": "",
@@ -190,7 +193,7 @@ def _parse_show_metadata_logs(tlo_home: str, tokens: Sequence[str] | None = None
         "SHOW_NAME", "SETLIST_FILE", "SETLIST_FILES_JSON", "MUSIC_DIRS_JSON",
         "VOLUME_LABEL", "ARTIST", "ARTIST_NOT_IN_DATABASE", "DATE", "VENUE",
         "LOCATION", "PARENTHETICALS", "ALBUM_NAME", "DESCRIPTOR",
-        "DESCRIPTOR_SOURCE", "SHOW_IN_CONFLICT", "MAIN_DIR_PATH",
+        "DESCRIPTOR_SOURCE", "EVENT", "SHOW_IN_CONFLICT", "MAIN_DIR_PATH",
         "ORIGINAL_MAIN_DIR_PATH",
     }
 
@@ -199,7 +202,7 @@ def _parse_show_metadata_logs(tlo_home: str, tokens: Sequence[str] | None = None
             "show_name": "", "setlist_file": "", "volume_label": "", "artist": "",
             "artist_not_in_database": "", "date": "", "venue": "", "location": "",
             "parentheticals": "", "album_name": "", "descriptor": "",
-            "descriptor_source": "", "show_in_conflict": "no", "main_dir_path": "",
+            "descriptor_source": "", "event": "", "show_in_conflict": "no", "main_dir_path": "",
             "original_main_dir_path": "", "setlist_files_json": "", "music_dirs_json": "",
         }
 
@@ -246,6 +249,7 @@ def _parse_show_metadata_logs(tlo_home: str, tokens: Sequence[str] | None = None
                 elif key == "ALBUM_NAME": current["album_name"] = value.strip()
                 elif key == "DESCRIPTOR": current["descriptor"] = value.strip()
                 elif key == "DESCRIPTOR_SOURCE": current["descriptor_source"] = value.strip()
+                elif key == "EVENT": current["event"] = value.strip()
                 elif key == "SHOW_IN_CONFLICT": current["show_in_conflict"] = value.strip().lower()
                 elif key == "CONFLICT": current["show_in_conflict"] = "yes"
                 elif key == "MAIN_DIR_PATH": current["main_dir_path"] = value.strip()
@@ -540,7 +544,9 @@ def _setlist_base_from_record(record: Dict[str, str], fallback: str = "Show") ->
     if _date_like_component_matches_date(record.get("venue", ""), date):
         venue = ""
 
-    base = "".join([artist, date, venue, location, descriptor, parentheticals])
+    event = _sanitize_setlist_component(event_component(record.get("event", ""),
+        *(record.get(key, "") for key in ("artist", "venue", "location", "parentheticals", "descriptor"))))
+    base = "".join([artist, date, event, venue, location, descriptor, parentheticals])
     if base:
         base = _prefer_show_name_when_it_preserves_parentheticals(base, record, fallback=fallback)
         return _append_main_dir_parenthetical_suffix(base, record)
@@ -833,6 +839,8 @@ def _generated_missing_setlist_text(record: Dict[str, str], config=None) -> str:
         lines.append(venue)
     if location:
         lines.append(location)
+    if record.get("event"):
+        lines.append("Event: " + record["event"])
     if not lines:
         lines.append(PLACEHOLDER_SETLIST_TEXT)
 
@@ -919,7 +927,7 @@ def _adjust_show_name_for_output(record: Dict[str, str]) -> str:
     if original_artist and not standard_ascii_text(original_artist).strip():
         record["show_name"] = ""
         return ""
-    for key in ("artist", "date", "venue", "location", "parentheticals", "album_name", "descriptor", "descriptor_source", "show_name"):
+    for key in ("artist", "date", "venue", "location", "parentheticals", "album_name", "descriptor", "descriptor_source", "event", "show_name"):
         if record.get(key):
             record[key] = standard_ascii_text(record.get(key, ""))
     artist = (record.get("artist") or "").strip()
@@ -940,7 +948,8 @@ def _adjust_show_name_for_output(record: Dict[str, str]) -> str:
         date = "xxxx-xx-xx"
         record["date"] = date
     if not show_name and artist and date:
-        show_name = " ".join(part for part in [artist, date, venue, location, descriptor] if part).strip()
+        event = event_component(record.get("event", ""), artist, venue, location, descriptor, parentheticals)
+        show_name = " ".join(part for part in [artist, date, event, venue, location, descriptor] if part).strip()
     if show_name and parentheticals and not show_name.endswith(parentheticals):
         show_name = f"{show_name} {parentheticals}".strip()
     record["show_name"] = show_name

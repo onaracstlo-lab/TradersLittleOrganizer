@@ -14,7 +14,7 @@ def tree(tmp_path):
     src.mkdir(parents=True)
     (src / 'disc1').mkdir()
     (src / 'disc1' / '01.flac').write_bytes(b'FLAC' * 100)
-    (src / 'notes.txt').write_text('Notes for recording')
+    (src / 'notes.txt').write_text('Notes for recording', encoding="utf-8")
     (src / 'empty').mkdir()
     dest = tmp_path / 'destination'
     dest.mkdir()
@@ -32,7 +32,7 @@ def test_verified_cross_device_add_shows_move_copies_all_files_and_empty_folders
     assert published.name == 'Music 1997-11-28'
     assert not src.exists()
     assert (published / 'disc1' / '01.flac').read_bytes() == b'FLAC' * 100
-    assert (published / 'notes.txt').read_text() == 'Notes for recording'
+    assert (published / 'notes.txt').read_text(encoding="utf-8") == 'Notes for recording'
     assert (published / 'empty').is_dir()
     assert not list(dest.glob('.tlo-partial-*'))
 
@@ -44,7 +44,7 @@ def test_copy_fails_verification_before_source_delete_or_visible_publication(tmp
     def corrupt(_source, staged, **_kwargs):
         (Path(staged) / 'disc1').mkdir(parents=True)
         (Path(staged) / 'disc1' / '01.flac').write_bytes(b'WRONG' * 80)  # same byte count
-        (Path(staged) / 'notes.txt').write_text('Notes for recording')
+        (Path(staged) / 'notes.txt').write_text('Notes for recording', encoding="utf-8")
         (Path(staged) / 'empty').mkdir()
         return staged
     monkeypatch.setattr(update.shutil, 'copytree', corrupt)
@@ -71,10 +71,10 @@ def test_destination_collision_is_non_overwriting(tmp_path, monkeypatch):
     cross_device(monkeypatch)
     existing = dest / src.name
     existing.mkdir()
-    (existing / 'personal.txt').write_text('KEEP')
+    (existing / 'personal.txt').write_text('KEEP', encoding="utf-8")
     published = Path(update.move_folder_to(str(src), str(dest)))
     assert published != existing
-    assert (existing / 'personal.txt').read_text() == 'KEEP'
+    assert (existing / 'personal.txt').read_text(encoding="utf-8") == 'KEEP'
     assert (published / 'notes.txt').exists()
 
 

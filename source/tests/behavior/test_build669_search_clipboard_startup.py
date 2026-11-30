@@ -41,7 +41,7 @@ def test_new_ini_has_no_obsolete_options(tmp_path):
     loaded = pref.load(tmp_path)
     assert not set(('search_path',)) & loaded['main'].keys()
     assert not set(('clipboard_prefill', 'search_query')) & loaded['search'].keys()
-    ini = (tmp_path / pref.FILENAME).read_text()
+    ini = (tmp_path / pref.FILENAME).read_text(encoding="utf-8")
     assert 'clipboard_prefill' not in ini
     assert 'search_query' not in ini
     assert 'search_path =' not in ini
@@ -51,17 +51,17 @@ def test_new_ini_has_no_obsolete_options(tmp_path):
 def test_old_ini_keys_ignored_no_matter_their_values(tmp_path, old_value):
     pref.load(tmp_path)
     path = tmp_path / pref.FILENAME
-    old_ini = path.read_text().replace('[search]', '[search]\n'
+    old_ini = path.read_text(encoding="utf-8").replace('[search]', '[search]\n'
                        f'clipboard_prefill = {old_value}\n'
                        'search_query = Do not run this\n'
                        'search_query = Another obsolete value\n')
     old_ini = old_ini.replace('[main]', '[main]\nsearch_path = C:\\Music\n')
-    path.write_text(old_ini)
+    path.write_text(old_ini, encoding="utf-8")
     parsed = pref.load(tmp_path)
     assert 'clipboard_prefill' not in parsed['search']
     assert 'search_query' not in parsed['search']
     assert 'search_path' not in parsed['main']
-    assert path.read_text() == old_ini
+    assert path.read_text(encoding="utf-8") == old_ini
     app = _run_startup(clipboard='Kinks', prefs=parsed)
     app.root.clipboard_get.assert_called_once_with()
     app.search_var.set.assert_called_once_with('Kinks')

@@ -1,3 +1,0 @@
-TLO v2.0 Build 756 / Process v179
-
-Remediate Build 755 local Python compileall file-sharing error: full in-memory Python compilation with no .pyc cache or rename; retain fail-closed lint, source contamination, signing, native regression and MSI checks. The Aux DBs icon remains in both Windows executable forms. No application or database logic changes.

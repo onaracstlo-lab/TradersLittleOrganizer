@@ -1,3 +1,3 @@
-# Build 756 / Process v179 local regression report
+# Build 759 / Process v182 regression evidence
 
-See REGRESSION_RESULTS_v756.txt for current measured results. The Build 755 full regression is historical. Native acceptance remains mandatory.
+See REGRESSION_RESULTS_v759.txt and REMEDIATION_PLAN_v759.md. Native acceptance remains mandatory.

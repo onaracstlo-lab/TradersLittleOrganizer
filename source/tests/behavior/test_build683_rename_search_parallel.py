@@ -90,11 +90,11 @@ def test_search_view_row_identity_and_explicit_expression_parser(tmp_path):
     paths = search.build_paths(tmp_path)
     loaded = search.load_bootlist_rows(paths.bootlist_csv)
     assert len(loaded) == 2
-    assert 'AUD' in search.resolve_setlist_path_for_row(paths, loaded[0]).read_text()
-    assert 'SBD' in search.resolve_setlist_path_for_row(paths, loaded[1]).read_text()
+    assert 'AUD' in search.resolve_setlist_path_for_row(paths, loaded[0]).read_text(encoding="utf-8")
+    assert 'SBD' in search.resolve_setlist_path_for_row(paths, loaded[1]).read_text(encoding="utf-8")
     # Re-inventorying another volume must preserve the old setlist identity.
     tlo_postprocess._write_bootlist_csv(str(tmp_path), [{key: val for key, val in row.items() if key != 'Setlist'} for row in rows])
-    assert 'SBD' in search.resolve_setlist_path_for_row(paths, loaded[1]).read_text()
+    assert 'SBD' in search.resolve_setlist_path_for_row(paths, loaded[1]).read_text(encoding="utf-8")
     (tmp_path / 'setlist-index.json').unlink()
     assert not search.resolve_setlist_path_for_row(paths, loaded[1]).is_file(), 'ambiguity must fail closed'
     names = [search.CsvRow("Gilley's 1997-11-28 (Early Show)", '[Disk] /show'),
@@ -152,7 +152,7 @@ def test_add_shows_bootlist_preserves_exact_setlist_identity(tmp_path):
     updates.write_bootlist(str(tmp_path), rows)
     paths = search.build_paths(tmp_path)
     loaded = search.load_bootlist_rows(paths.bootlist_csv)
-    assert [search.resolve_setlist_path_for_row(paths, r).read_text() for r in loaded] == ['AUD', 'SBD']
+    assert [search.resolve_setlist_path_for_row(paths, r).read_text(encoding="utf-8") for r in loaded] == ['AUD', 'SBD']
     # A subsequent Add Shows edit retaining old CSV rows must not clear the mapping.
     updates.write_bootlist(str(tmp_path), updates.read_bootlist(str(tmp_path)))
-    assert [search.resolve_setlist_path_for_row(paths, r).read_text() for r in loaded] == ['AUD', 'SBD']
+    assert [search.resolve_setlist_path_for_row(paths, r).read_text(encoding="utf-8") for r in loaded] == ['AUD', 'SBD']

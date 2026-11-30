@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tlo_recording_position import is_recording_position
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
 
@@ -650,10 +651,13 @@ def _sanitize_explicit_metadata_value(key: str, value: str) -> str:
         return _strip_trailing_performance_date_from_metadata_value(cleaned)
     return _trim_explicit_metadata_value_tail(cleaned)
 
+_NON_PLACE_HEADER_LABEL = re.compile(r"(?i)^\s*(?:event(?: info)?|festival|tour(?:s)?)\s*[:=]")
+
+
 def _is_usable_metadata_candidate_line(line: str) -> bool:
     """Return True when a header line may be searched for venue/location evidence."""
     raw = str(line or "").strip()
-    if not raw:
+    if not raw or is_recording_position(raw) or _NON_PLACE_HEADER_LABEL.match(raw):
         return False
     if _looks_like_tracklist_start(raw):
         return False
@@ -917,7 +921,7 @@ def _parse_region_country_location(line: str, support: _SupportData) -> Tuple[st
 
 def _parse_location_from_text_legacy(raw: str, support: _SupportData) -> Tuple[str, str, str, str, str, int]:
     line = _clean_spaces(str(raw or "").strip(" .;"))
-    if not line:
+    if not line or is_recording_position(line):
         return "", "", "", "", "", 0
 
     exact_alias = _EXACT_LOCATION_ALIASES.get(_norm_key(line))
@@ -1213,7 +1217,8 @@ def _extract_explicit_fields(lines: List[str]) -> Dict[str, str]:
         key, value = matched
         mapped = key_map.get(key)
         cleaned_value = _sanitize_explicit_metadata_value(key, value)
-        if mapped and cleaned_value and not _looks_like_sentence_prose_line(cleaned_value):
+        if (mapped and cleaned_value and not is_recording_position(cleaned_value)
+                and not _looks_like_sentence_prose_line(cleaned_value)):
             fields.setdefault(mapped, cleaned_value)
     return fields
 
@@ -1225,7 +1230,8 @@ def _is_unknown_venue(value: str) -> bool:
 
 def _looks_like_unlabeled_venue_line(line: str) -> bool:
     raw = _clean_spaces(str(line or "").strip(" *-_=#~"))
-    if not raw or _is_unknown_venue(raw):
+    if (not raw or _is_unknown_venue(raw) or is_recording_position(raw)
+            or _NON_PLACE_HEADER_LABEL.match(raw)):
         return False
     if _explicit_metadata_match(raw) or _looks_like_tracklist_start(raw):
         return False
@@ -1322,7 +1328,7 @@ def _structured_scan_items(lines: List[str], limit: int = 160) -> List[Tuple[int
 
 def _looks_like_unlabeled_artist_header_line(line: str, support: Optional[_SupportData] = None) -> bool:
     raw = _clean_spaces(str(line or "").strip(" *-_=#~"))
-    if not raw:
+    if not raw or is_recording_position(raw) or _NON_PLACE_HEADER_LABEL.match(raw):
         return False
     if _looks_like_date_header_line(raw) or _looks_like_tracklist_start(raw):
         return False
@@ -1950,6 +1956,48 @@ def extract_setlist_venue_location(setlist_file: str, tlo_dbs_dir: str) -> Setli
             if idx == venue_line_index or abs(idx - venue_line_index) == 1:
                 location_confidence += 8
             break
+
+    if not city and support.city_catalog:
+        labelled_places = []
+        for line in metadata_lines[:20]:
+            # The ordinary parser may retain a single numbered track for
+            # unrelated header rules. This narrow fallback must stop there.
+            if is_setlist_metadata_scan_boundary(line):
+                break
+            label = _NON_PLACE_HEADER_LABEL.match(line)
+            if not label or is_recording_position(line):
+                continue
+            fields_tail = [part.strip() for part in line[label.end():].split(",")]
+            if len(fields_tail) < 3:
+                continue
+            suffix = ", ".join(fields_tail[-2:])
+            if is_recording_position(suffix):
+                continue
+            pc, pr, pco, praw, _pp, pconf = _parse_location_from_text(suffix, support)
+            known = support.city_catalog.lookup_exact(pc) if pc else None
+            if not known or not (pr or pco) or (pr and known.region.casefold() != pr.casefold()):
+                continue
+            known_country = COUNTRY_ALIASES.get(known.country.casefold(), known.country)
+            parsed_country = COUNTRY_ALIASES.get(pco.casefold(), pco)
+            if pco and known.country and known_country.casefold() != parsed_country.casefold():
+                continue
+            found_venue, found_conf = "", 0
+            # The event/tour title is never a venue. Only a distinct
+            # comma-delimited, catalog-confirmed venue may be supplied.
+            if not venue and len(fields_tail) >= 4:
+                raw = fields_tail[-3]
+                found, _raw, conf, _idx = _best_venue_from_lines([raw], support)
+                if found and _norm_key(found) == _norm_key(raw):
+                    found_venue, found_conf = found, min(conf, 85)
+            labelled_places.append((pc, pr, pco, praw or suffix, min(pconf, 85), found_venue, found_conf))
+        place_keys = {(_norm_key(c), _norm_key(r), _norm_key(co)) for c, r, co, *_ in labelled_places}
+        if len(place_keys) == 1:
+            city, region, country, raw_location, location_confidence, _, _ = labelled_places[0]
+            pattern_id = "LOCATION_LABELLED_EVENT_CITY_SUFFIX"
+            venue_candidates = {item[5]: item[6] for item in labelled_places if item[5]}
+            if not venue and len(venue_candidates) == 1:
+                venue, venue_confidence = next(iter(venue_candidates.items()))
+                raw_venue, venue_from_catalog = venue, True
 
     if not city and recorded_artist and recorded_city:
         city, region, country = recorded_city, recorded_region, recorded_country

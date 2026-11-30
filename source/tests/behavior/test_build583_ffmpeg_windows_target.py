@@ -14,7 +14,7 @@ RECIPE = ROOT / 'build_audio_ffmpeg.sh'
 def _fixture(tmp_path, *, windows: bool, valid_binary: bool = True):
     source = tmp_path / 'FFmpeg source with spaces'
     source.mkdir()
-    (source / 'Makefile').write_text('# verified FFmpeg upstream source placeholder\n')
+    (source / 'Makefile').write_text('# verified FFmpeg upstream source placeholder\n', encoding="utf-8")
     cfg = source / 'configure'
     suffix = '.exe' if windows else ''
     target = 'ffmpeg' + (suffix if valid_binary else '')
@@ -25,7 +25,7 @@ def _fixture(tmp_path, *, windows: bool, valid_binary: bool = True):
         + "cat > Makefile <<'EOF'\n"
         + 'all: ' + target + '\n'
         + target + ':\n\tprintf native-ffmpeg > ' + target + '\n'
-        + 'EOF\n'
+        + 'EOF\n', encoding="utf-8"
     )
     cfg.chmod(0o755)
     output = tmp_path / 'packaged executable' / ('ffmpeg.exe' if windows else 'ffmpeg')

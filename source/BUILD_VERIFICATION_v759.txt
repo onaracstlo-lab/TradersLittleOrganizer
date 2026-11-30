@@ -1,7 +1,7 @@
-TLO v2.0 Build 756 — NOT RELEASE-ATTESTED
-Companion TLO GitHub Build Process v179.
-Current source candidate; hosted acceptance is NOT ATTESTED for Build 756.
-Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v756.txt.
+TLO v2.0 Build 759 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v182.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 759.
+Ruff lint: lint not attested for the full GitHub Actions run. Local lint results are in REGRESSION_RESULTS_v759.txt.
 
 Historical Build 532 / Build 613 evidence — PREVIOUS BUILDS ONLY:
   Xvfb display (CI=1): previous standalone GUI tests were run under virtual display.
@@ -30,9 +30,9 @@ Build 747: responsive MSI progress UI; native PowerShell parsing, UI smoke and f
 Build 749: database-free raw source, external master staging and contamination gate; native acceptance remains required.
 
 
-Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 756.
+Current reference masters: not staged in the delivered source archive; the native build records verified SHA-256 values after external staging. No database data remediation performed in Build 759.
 
-Current local verification: see REGRESSION_RESULTS_v756.txt. Native hosted acceptance remains NOT ATTESTED.
+Current local verification: see REGRESSION_RESULTS_v759.txt. Native hosted acceptance remains NOT ATTESTED.
 
 Historical Build 753 source test evidence (actual external masters in temporary staging only): 3418 passed, 41 skipped, one unchanged environment-dependent Unix socket test failure. Target-version regression and actual PowerShell continuity probes passed. Native authenticated same-profile certificate renewal remains a Windows acceptance condition.
 
@@ -42,6 +42,12 @@ Historical Build 755: Windows executable icon only; application logic and MSI in
 
 Historical Build 755 final local regression: 3420 passed, 42 skipped and one unchanged sandbox-dependent Unix-socket failure reproduced directly on original Build 754. Process v178: 242 passed, 2 skipped; see the Build 755 regression report. Windows native build, executable resource validation and MSI acceptance must still run.
 
-Build 756 corrects the user-reported WinError 32 during local compileall validation. Process v179 uses a shared in-memory compiler. No installation logic change. Current local evidence: REGRESSION_RESULTS_v756.txt. Native hosted acceptance remains NOT ATTESTED.
+Historical Build 756 corrects the user-reported WinError 32 during local compileall validation. Process v179 uses a shared in-memory compiler. No installation logic change. Current local evidence: REGRESSION_RESULTS_v756.txt. Native hosted acceptance remains NOT ATTESTED.
 
-Build 756 local: 478 raw and 481 staged Python files compiled in memory under Python 3.12.14 and 3.13.5, six focused regression tests passed on both, and 72 existing process contract functions passed directly. Raw/staged readiness and source hygiene passed. Full pytest, pinned lint and PowerShell/native acceptance were not repeated locally; see REGRESSION_RESULTS_v756.txt for actual scope.
+Historical Build 756 local: 478 raw and 481 staged Python files compiled in memory under Python 3.12.14 and 3.13.5, six focused regression tests passed on both, and 72 existing process contract functions passed directly. Raw/staged readiness and source hygiene passed. Full pytest, pinned lint and PowerShell/native acceptance were not repeated locally; see REGRESSION_RESULTS_v756.txt for actual scope.
+
+Historical Build 757 local verification: see docs/history/REGRESSION_RESULTS_v757.txt. Local database staging completed; native external staging and acceptance are pending.
+
+Historical Build 758 verification: see docs/history/REGRESSION_RESULTS_v758.txt; native acceptance pending.
+
+Build 758 hosted Windows run 46431471291 FAILED at the documentation traceability test because default CP1252 decoded UTF-8 Python source; 3230 passed, 86 skipped at fail-fast stop. Build 759 fixes the encoding explicitly. Native rerun remains mandatory. See REGRESSION_RESULTS_v759.txt for current local evidence.

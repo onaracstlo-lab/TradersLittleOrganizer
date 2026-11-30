@@ -30,7 +30,7 @@ def test_unknown_location_keeps_positional_geography(tmp_path):
 def test_old_city_csv_cannot_override_sqlite_or_supply_new_alias(tmp_path):
     path = city_db(tmp_path / 'cities.sqlite', [('Boston', 'MA', ())])
     stale = tmp_path / 'cities.csv'
-    stale.write_text('city,region,country,aliases\nBoston,TX,USA,Wrong Alias\nFakeville,MA,USA,\n')
+    stale.write_text('city,region,country,aliases\nBoston,TX,USA,Wrong Alias\nFakeville,MA,USA,\n', encoding="utf-8")
     original = path.read_bytes()
     catalog = catalog_for_tlo(str(tmp_path))
     assert catalog.lookup_exact('Boston').region == 'MA'

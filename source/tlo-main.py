@@ -236,6 +236,7 @@ _MAIN_HELP_FIELDS = (
     "tag_copy_and_delete_enabled",
     "tag_copy_and_delete_path",
     "rename_compliantly",
+    "add_identified_events",
     "convert_shn",
     "delete_extra_tags",
     "etree_lookup",
@@ -749,6 +750,7 @@ def _parse_gui_command_line(argv=None):
         "tag_copy_and_delete_enabled",
         "tag_copy_and_delete_path",
         "rename_compliantly",
+        "add_identified_events",
         "convert_shn",
         "artist_in_album",
         "delete_extra_tags",
@@ -3240,6 +3242,7 @@ class App:
             tag_copy_destination=tag_copy_destination,
             tag_copy_and_delete_path=tag_copy_and_delete_path,
             rename_compliantly=rename_compliantly,
+            add_identified_events=bool(getattr(self.bool_vars.get("add_identified_events"), "get", lambda: False)()),
             convert_shn=self.bool_vars["convert_shn"].get(),
             artist_in_album=self.bool_vars["artist_in_album"].get(),
             delete_extra_tags=(
@@ -4689,6 +4692,7 @@ class AddToInventoryWindow:
         self.config.main_window_tag_copy_selected = values["tag_copy_during_inventory"]
         self.config.main_window_tag_copy_delete_selected = values["tag_copy_and_delete_enabled"]
         self.config.rename_compliantly = values["rename_compliantly"]
+        self.config.add_identified_events = values.get("add_identified_events", False)
         self.config.convert_shn = values["convert_shn"]
         self.config.artist_in_album = values["artist_in_album"]
         self.config.delete_extra_tags = (

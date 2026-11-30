@@ -25,12 +25,12 @@ def test_build_distribution_stage_puts_sqlite_beside_masters_and_preserves_them(
     (source/'TLO_DBs').mkdir()
     (source/'TLO_DBs/cities.sqlite').write_bytes((ROOT / 'TLO_DBs/cities.sqlite').read_bytes())
     (source/'TLO_DBs/artists.sqlite').write_bytes(b'artist db master')
-    (source/'TLO_DBs/venues.txt').write_text('venue master')
+    (source/'TLO_DBs/venues.txt').write_text('venue master', encoding="utf-8")
     assert len(stage(source,dist)) == 2
     for place in (source,dist):
         assert (place/'TLO_DBs/cities.sqlite').read_bytes() == (ROOT / 'TLO_DBs/cities.sqlite').read_bytes()
     assert (source/'TLO_DBs/artists.sqlite').read_bytes() == b'artist db master'
-    assert (source/'TLO_DBs/venues.txt').read_text() == 'venue master'
+    assert (source/'TLO_DBs/venues.txt').read_text(encoding="utf-8") == 'venue master'
 
 
 def test_bad_city_source_refused_without_overwriting_stage(tmp_path):

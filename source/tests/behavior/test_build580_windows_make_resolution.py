@@ -13,7 +13,7 @@ SCRIPT = ROOT / "build_audio_ffmpeg.sh"
 def _mock_ffmpeg(tmp_path):
     source = tmp_path / "source with spaces"
     source.mkdir()
-    (source / "Makefile").write_text("# verified upstream source placeholder\n")
+    (source / "Makefile").write_text("# verified upstream source placeholder\n", encoding="utf-8")
     config = source / "configure"
     config.write_text(
         "#!/bin/sh\nset -eu\nmkdir -p ffbuild\n"
@@ -21,7 +21,7 @@ def _mock_ffmpeg(tmp_path):
         "printf EXESUF= > ffbuild/config.mak\n"
         "cat > Makefile <<'EOF'\n"
         "all: ffmpeg\nffmpeg:\n\tprintf 'test-ffmpeg' > ffmpeg\n"
-        "EOF\n"
+        "EOF\n", encoding="utf-8"
     )
     config.chmod(0o755)
     return source

@@ -113,7 +113,7 @@ def test_worker_arguments_pass_download_path_as_single_arg(tmp_path, monkeypatch
     root = tmp_path / 'msi root'
     root.mkdir()
     worker = root / 'TLO-MSI-Update-Worker.ps1'
-    worker.write_text('# test')
+    worker.write_text('# test', encoding="utf-8")
     file = tmp_path / 'download area' / 'TLO_V2.0Build714_Windows_x64.msi'
     file.parent.mkdir()
     file.write_bytes(bytes.fromhex('d0cf11e0a1b11ae1')+b'1')

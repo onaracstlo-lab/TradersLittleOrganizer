@@ -43,7 +43,7 @@ def test_copy_replacement_conflict_survives_archive_rewrite(tmp_path):
     (dest / "audio.flac").write_bytes(b"replacement")
     now = time.time_ns() + 2_000_000_000
     os.utime(dest / "audio.flac", ns=(now, now))
-    journal.write_text(journal.read_text() + "# refreshed\n")
+    journal.write_text(journal.read_text(encoding="utf-8") + "# refreshed\n", encoding="utf-8")
     os.utime(journal, ns=(now + 10**9, now + 10**9))
     plan = reverse.prepare_reverse_plan(str(dest), tlo_home=str(home), log_path=str(journal))
     assert plan.operations[0].completed_ns == stamp
@@ -55,7 +55,7 @@ def test_copy_replacement_conflict_survives_archive_rewrite(tmp_path):
 def test_legacy_or_incomplete_copy_is_not_deleted(tmp_path):
     home, orig, dest = _copy_logs(tmp_path)
     log = home / "logs" / "tagsT.txt"
-    log.write_text(f"TAG_COPY: {orig} -> {dest}\n")
+    log.write_text(f"TAG_COPY: {orig} -> {dest}\n", encoding="utf-8")
     result = reverse.reverse_folder_operations(reverse.prepare_reverse_plan(str(dest), tlo_home=str(home), log_path=str(log)))
     assert result.conflicts == 1 and dest.exists()
 
@@ -111,7 +111,7 @@ def test_identity_repeat_same_day_no_journal_rewrite(tmp_path, monkeypatch):
 def test_invalid_legacy_registry_and_sqlite_leave_originals(tmp_path, monkeypatch):
     home, root, _ = _hardware(tmp_path, monkeypatch)
     legacy = home / storage.REGISTRY
-    legacy.write_text(json.dumps({"schema": 1, "roots": {"bad-id":{"name":"Incomplete"}}}))
+    legacy.write_text(json.dumps({"schema": 1, "roots": {"bad-id":{"name":"Incomplete"}}}), encoding="utf-8")
     original = legacy.read_bytes()
     with pytest.raises(storage.StorageIdentityError, match="Cannot migrate legacy"):
         storage.register_inventory_root(str(home), str(root))
@@ -139,7 +139,7 @@ def test_windows_compare_preserves_original_case(tmp_path, monkeypatch):
 def test_reverse_skips_unrelated_unc_and_reports_count(tmp_path):
     home, orig, dest = _copy_logs(tmp_path)
     log = home / "logs" / "tagsT.txt"
-    with log.open("a") as out:
+    with log.open("a", encoding="utf-8") as out:
         out.write(r"RENAME_COMPLIANTLY: \\server\share\before -> \\server\share\after" + "\n")
     plan = reverse.prepare_reverse_plan(str(dest), tlo_home=str(home))
     assert plan.skipped_log_lines == 1
@@ -185,7 +185,7 @@ def test_add_shows_multi_folder_discovery_keeps_active_and_tag_logs(tmp_path, mo
         assert update._add_shows_discovered_group(config,str(root))["music_files"] == audio
         assert logger.current_log_token == "4" and logger.paths == paths
         assert saved == {p.name:p.read_bytes() for p in (home/"logs").glob("*T.*")}
-        assert "Add Shows metadata" in Path(paths.show_metadata).read_text()
+        assert "Add Shows metadata" in Path(paths.show_metadata).read_text(encoding="utf-8")
     finally:
         logger._close_scope_handlers()
 
@@ -240,7 +240,7 @@ def test_archive_identity_compaction_preserves_operation_and_generations(tmp_pat
         return storage._encode(storage.IDENTITY_PREFIX, {"root_id":ident,"entry":item})
     operation = f"RENAME_COMPLIANTLY: {root}/before -> {root}/after\n"
     logging_lib.archive_folder_operations(str(home), (), operation_lines=[line(newer), operation, line(other), line(old)])
-    data = journal.read_text()
+    data = journal.read_text(encoding="utf-8")
     assert operation in data
     archived = [storage._identity_record(raw, storage.ARCHIVED_PREFIX)[1] for raw in data.splitlines() if raw.startswith(storage.ARCHIVED_PREFIX)]
     assert len(archived) == 2
@@ -280,6 +280,6 @@ def test_msi_rejects_retired_text_master_in_payload(tmp_path):
     (stage/"tlo-main.exe").write_bytes(b"exe")
     for name in MANAGED_DATABASES:
         (db/name).write_bytes(b"db")
-    (db/"venues.txt").write_text("retired data")
+    (db/"venues.txt").write_text("retired data", encoding="utf-8")
     with pytest.raises(ValueError,match="Unexpected MSI data payload"):
         generate(stage,tmp_path/"test.wxs","2.0.749")

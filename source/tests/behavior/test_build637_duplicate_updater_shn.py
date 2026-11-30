@@ -84,7 +84,7 @@ def test_shn_holding_unavailable_preserves_original_and_removes_flac(tmp_path, m
     import tlo_corruption
     monkeypatch.setattr(tlo_corruption, 'move_to_trash', lambda p: (_ for _ in ()).throw(OSError('no Trash')))
     src=tmp_path/'track.shn';src.write_bytes(b'original shn')
-    (tmp_path/'.tlo-shn-originals').write_text('not a directory')
+    (tmp_path/'.tlo-shn-originals').write_text('not a directory', encoding="utf-8")
     with pytest.raises(tag.TaggerError):
         tag.convert_shn_to_flac(str(src))
     assert src.read_bytes() == b'original shn'

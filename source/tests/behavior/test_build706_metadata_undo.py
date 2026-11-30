@@ -151,7 +151,7 @@ def test_build706_changed_bootlist_refuses_without_mutation(tmp_path, monkeypatc
 def test_build706_tampered_metadata_journal_refuses_undo(tmp_path, monkeypatch):
     home, old, _file_name, _old_setlist, result = _fixture(tmp_path, monkeypatch)
     journal = Path(result['undo_journal'])
-    payload = json.loads(journal.read_text())
+    payload = json.loads(journal.read_text(encoding="utf-8"))
     payload['record']['source'] = str(tmp_path / 'unrelated')
     journal.write_text(json.dumps(payload), encoding='ascii')
     with pytest.raises(ManualUndoError, match='integrity'):
@@ -161,7 +161,7 @@ def test_build706_tampered_metadata_journal_refuses_undo(tmp_path, monkeypatch):
 
 def test_build706_no_tagging_does_not_store_audio_tags(tmp_path, monkeypatch):
     home, _old, _file_name, _old_setlist, result = _fixture(tmp_path, monkeypatch, update_tags=False)
-    record = json.loads(Path(result['undo_journal']).read_text())['record']
+    record = json.loads(Path(result['undo_journal']).read_text(encoding="utf-8"))['record']
     assert record['tags_before'] == {} and record['tags_after'] == {}
     assert reverse_manual_update(result['new_path'], tlo_home=str(home))['reversed'] == 1
 
@@ -194,7 +194,7 @@ def test_build706_non_utf8_directory_has_readable_path_warning(tmp_path, monkeyp
     config.logs.start_search_path(str(root), 1)
     initial_dir_walk(config, str(root))
     assert any('bad-\\xff' in m and 'bytes_hex=' in m for m in messages)
-    assert 'UNIDENTIFIED_NON_UTF8_PATH:' in (home / 'unidentifiedShows.txt').read_text()
+    assert 'UNIDENTIFIED_NON_UTF8_PATH:' in (home / 'unidentifiedShows.txt').read_text(encoding="utf-8")
 
 
 def test_build706_unidentified_undo_restores_unidentified_and_tags(tmp_path, monkeypatch):
@@ -232,12 +232,12 @@ def test_build706_unidentified_undo_restores_unidentified_and_tags(tmp_path, mon
         update_tags=True,
     )
     assert FLAC(str(audio_file))['artist'] == ['Wrong Artist']
-    assert not (home / 'unidentifiedShows.txt').read_text()
+    assert not (home / 'unidentifiedShows.txt').read_text(encoding="utf-8")
     reverse_manual_update(str(final), tlo_home=str(home))
     assert final.exists() and not unknown.exists()  # Never moves an unidentified show
     assert FLAC(str(audio_file))['artist'] == ['Кино']
     assert FLAC(str(audio_file))['title'] == ['Группа крови']
-    assert (home / 'unidentifiedShows.txt').read_text() == str(unknown) + '\n'
+    assert (home / 'unidentifiedShows.txt').read_text(encoding="utf-8") == str(unknown) + '\n'
     assert MU.read_bootlist(str(home)) == []
     assert result['undo_journal'].endswith('.json')
 

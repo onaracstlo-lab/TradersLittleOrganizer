@@ -85,7 +85,7 @@ class TestInstalledDatabaseOwnership(unittest.TestCase):
 
     def test_unexpected_data_payload_rejected(self):
         self.generate_xml(BUNDLE_BUILD)
-        (self.program / "TLO_DBs" / "user-inventory.csv").write_text("must not be installed")
+        (self.program / "TLO_DBs" / "user-inventory.csv").write_text("must not be installed", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unexpected MSI data payload"):
             generate(self.program, self.root / "bad.wxs", f"1.7.{BUNDLE_BUILD}")
 

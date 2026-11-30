@@ -121,7 +121,7 @@ def test_transient_windows_sharing_lock_retries_and_keeps_other_groups(monkeypat
     try:
         assert LL._prune_structured_log(str(path), [str(tmp_path / 'parent' / 'child')], 'END_GROUP')
         assert len(calls) == 3
-        assert 'parent/other' in path.read_text().replace('\\', '/')
+        assert 'parent/other' in path.read_text(encoding="utf-8").replace('\\', '/')
     finally:
         manager._close_scope_handlers()
 
@@ -145,7 +145,7 @@ def test_unrelated_permission_failure_is_not_retried(monkeypatch, tmp_path):
         with pytest.raises(PermissionError):
             LL._prune_structured_log(str(path), [str(tmp_path / 'parent' / 'child')], 'END_GROUP')
         assert len(calls) == 1
-        assert 'parent/child' in path.read_text().replace('\\', '/')
+        assert 'parent/child' in path.read_text(encoding="utf-8").replace('\\', '/')
     finally:
         manager._close_scope_handlers()
 

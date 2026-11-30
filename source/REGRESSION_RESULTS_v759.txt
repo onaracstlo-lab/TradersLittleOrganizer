@@ -1,0 +1,23 @@
+TLO v2.0 Build 759 — NOT RELEASE-ATTESTED
+Companion GitHub Build Process v182.
+
+Build 758 native Windows run 46431471291 failed during the pre-signing regression suite: 3230 passed, 86 skipped, one failed at fail-fast stop. The failing test, test_matrix_catalog_has_unique_locators_and_explicit_traceability_status, reads a mapped Python test file via Path.read_text() with an unspecified encoding. The UTF-8 event regression file has byte 0x9D at offset 2727, undefined in CP1252. Exact unmodified Build 758 test reproduced the same UnicodeDecodeError using a simulated CP1252 default.
+
+Remediation: explicit UTF-8 decoding of the traceability source target; 187 formerly implicit Path text calls in 54 application test files, 110 in 32 process test files, and three additional known text file opens made explicit. No runtime user data reader changed. Added deterministic CP1252 contract regression and test-tree encoding audits in both bundles. All original event tests unchanged in substance.
+
+CP1252-simulated application run (all contracts plus Build 757/758 event regression tests): 275 passed in 26.99s.
+CP1252-simulated companion process suite: 231 passed, 20 skipped, 2 subtests passed in 3.58s.
+This simulation changes the default for Path.read_text and Path.write_text calls without an explicit encoding; it is not a native Windows run. No global UTF-8 environment override or permissive replacement decoding was used.
+
+Final full application pytest, exact code and tests, CPython 3.12.14 / pytest 9.1.1 / Mutagen 1.48.1, authoritative previously supplied masters staged only in a disposable tree:
+1 failed, 3512 passed, 43 skipped, 1 warning, 8 subtests passed in 162.07s (0:02:42)
+The one failed test is tests/behavior/test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups, which also fails on unmodified Build 757 and Build 758 because the sandbox denies Unix socket creation. The existing mandatory native gate is not waived. No new failed test IDs. Build 758 prior local baseline was 3510 passed, 43 skipped and the same failure. Native GUI and other platform-specific skips are not claimed as passes.
+
+Pinned Ruff 0.16.10 passed; application AST unused-import audit 483 files, zero issues; process AST audit 53 files, zero issues. Local tlo_* import target audit found no missing targets. In-memory compilation under Python 3.12.14 and 3.13.5 passed (483 application, 53 process files); no bytecode included.
+All 25 reserved remediation dispositions retained. Requirements DOCX and CSV event requirement text matches exactly, with mapped tests present; current core version/revision, names and source identity updated. Previous-build reports preserved historically. Raw and staged release readiness gates pass; SHA-256 archive manifests verified after packaging.
+Production application Python diff is tlo_version.py only. Process production scripts have only current version identity refresh. No event, compilation, metadata, installer, signing or database behavior changes. No database files or database CSV exports distributed. The three external masters used for testing match prior Build 758 hashes:
+artists.sqlite ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+cities.sqlite 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+venues.sqlite 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8
+
+Native Windows, Linux and macOS CI, signing, installer acceptance and promotion remain mandatory. No hosted release attestation.

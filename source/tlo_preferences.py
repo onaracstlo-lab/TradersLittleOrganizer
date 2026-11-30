@@ -118,6 +118,7 @@ tag_during_inventory = false
 artist_in_album = true
 setlistfm_lookup = false
 rename_compliantly = false
+add_identified_events = false
 tag_copy_during_inventory = false
 convert_shn = false
 setlistfm_upgrade = false

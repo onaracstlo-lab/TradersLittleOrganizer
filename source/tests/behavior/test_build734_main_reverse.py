@@ -77,7 +77,7 @@ def test_confirmed_reverse_restores_original_and_reports_result(fixture):
     app._open_reverse()
     assert not current.exists()
     assert (original / "audio.flac").read_bytes() == b"unchanged audio data"
-    assert "RESTORED_RENAME" in (home / "logs" / "reverseFolders.log").read_text()
+    assert "RESTORED_RENAME" in (home / "logs" / "reverseFolders.log").read_text(encoding="utf-8")
     assert "Reversed: 1" in gui.messagebox.showinfo.call_args.args[1]
     assert not app.reverse_active and app.worker is None
 
@@ -87,7 +87,7 @@ def test_confirmed_dry_run_keeps_folders_and_reports_preview(fixture):
     app.dry_run_var = SimpleNamespace(get=lambda: True)
     app._open_reverse()
     assert current.is_dir() and not original.exists()
-    assert "WOULD_RESTORE_RENAME" in (home / "logs" / "reverseFolders.log").read_text()
+    assert "WOULD_RESTORE_RENAME" in (home / "logs" / "reverseFolders.log").read_text(encoding="utf-8")
     assert "Would reverse: 1" in gui.messagebox.showinfo.call_args.args[1]
 
 
@@ -106,7 +106,7 @@ def test_quoted_literal_semicolon_is_supported(fixture):
     gui, app, home, original, current = fixture
     renamed = current.with_name("Current; show")
     current.rename(renamed)
-    (home / "logs" / "tags734.txt").write_text(f"RENAME_COMPLIANTLY: {original} -> {renamed}\n")
+    (home / "logs" / "tags734.txt").write_text(f"RENAME_COMPLIANTLY: {original} -> {renamed}\n", encoding="utf-8")
     app.vars["search_path_override"] = SimpleNamespace(get=lambda: '"' + str(renamed) + '"')
     app._open_reverse()
     gui.messagebox.askyesno.assert_called_once()

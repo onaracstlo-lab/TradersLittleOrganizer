@@ -4,12 +4,17 @@ from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
 
 from tlo_diagnostics import debug_suppressed_exception
+from tlo_bootlist_volume_policy import bootlist_path, read_bootlist_rows, normalize_path_for_compare, volume_key
+from tlo_storage_identities import stored_path
+from tlo_event_detector import ResolvedShow, detect_event, event_component
+from tlo_recording_position import is_recording_position
 from tlo_text_utils import read_text_file_full
 import json
 import os
 import re
 import unicodedata
 from datetime import date, datetime
+from functools import lru_cache
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from console_output_lib import console_print
@@ -4092,6 +4097,8 @@ def _parse_string2(string2: str, *, allow_lowercase_region_codes: bool = False, 
         value, allow_lowercase_region_codes=allow_lowercase_region_codes
     )
     if anchor:
+        if is_recording_position(left):
+            return "", "", "", "", ""
         if anchor == "NYC":
             return compact_ws(left), "New York", "NY", "", ""
         if anchor == "NOLA":
@@ -4144,6 +4151,8 @@ def _parse_string2(string2: str, *, allow_lowercase_region_codes: bool = False, 
             region = _state_term_to_code(matched_state)
             if region:
                 left_text = value[: match.start(1)].rstrip(" ,-")
+                if is_recording_position(left_text):
+                    return "", "", "", "", ""
                 tail = compact_ws(match.group('tail')).strip(" -,")
                 is_full_state_name = len(matched_state) > 2
                 venue, city = _split_left_for_city_and_venue(left_text, allow_city_only=is_full_state_name,
@@ -5499,6 +5508,142 @@ def _build_show_name(record: ShowMetadata) -> str:
     return _append_parentheticals_to_show_name(show_name, record.parentheticals)
 
 
+@lru_cache(maxsize=4)
+def _event_previous_names(home, stamp):
+    result = {}
+    for row in read_bootlist_rows(home):
+        key = (volume_key(row["Volume"]), normalize_path_for_compare(row["Path"]))
+        result.setdefault(key, set()).add(row["Show"])
+    return result
+
+
+def _prior_event_show_names(config, record):
+    home = getattr(config, "TLOHome", "")
+    if not home:
+        return set()
+    try:
+        stat = os.stat(bootlist_path(home))
+    except FileNotFoundError:
+        return set()
+    names = _event_previous_names(home, (stat.st_mtime_ns, stat.st_size, stat.st_ino))
+    if not names:
+        return set()
+    path = stored_path(home, record.volume_label, record.main_dir_path)
+    return names.get((volume_key(record.volume_label), normalize_path_for_compare(path)), set())
+
+
+def _event_name_fits(record, proposed, config, group=None):
+    """Conservative component and path growth check before any media write."""
+    def fits(value, limit):
+        return len(value.encode("utf-8")) <= limit and len(value.encode("utf-16-le")) // 2 <= limit
+    if not fits(proposed, 255):
+        return False
+    # Check the original and configured copy destination as well as descendants
+    # known to the resolver. Use a conservative Windows-compatible limit.
+    parents = [os.path.dirname(record.main_dir_path)]
+    for attr in ("tag_copy_destination", "tag_copy_and_delete_path", "current_path_copy_destination", "current_path_copy_delete_destination"):
+        destination = getattr(config, attr, "")
+        if destination:
+            parents.append(destination)
+    paths = [*record.music_dirs, *record.setlist_files, *((group or {}).get("music_files", []))]
+    try:
+        suffixes = [""] + [os.path.relpath(path, record.main_dir_path) for path in paths if path]
+    except ValueError:
+        return False
+    return all(fits(os.path.abspath(os.path.join(parent, proposed, suffix)), 259)
+               for parent in parents for suffix in suffixes)
+
+
+def _apply_resolved_event(record: ShowMetadata, config=None, group=None) -> None:
+    """Supplement only a resolved, non-conflicted performance identity."""
+    if record.show_in_conflict or record.album_name or record.descriptor:
+        return
+    resolved = ResolvedShow(record.artist, record.date, record.venue, record.location)
+    paths = tuple(dict.fromkeys(path for path in [record.setlist_file, *record.setlist_files] if path))
+    decision = detect_event(resolved, folder=record.main_dir_name, setlist_files=paths)
+    for item in decision.evidence:
+        record.evidence.setdefault("event", []).append(Candidate(item.value, item.source, item.confidence))
+    # The inventory may already contain an event from a no-rename run.
+    # Preserve it only if that exact prior identity can be reconstructed from
+    # the current resolved metadata plus a bounded event. Never import the
+    # prior artist/date/place, and never bypass a conflicting core record.
+    prior = set()
+    prior_event = ""
+    try:
+        if record.artist and record.show_name and record.venue and record.location:
+            prior = _prior_event_show_names(config, record)
+    except (OSError, ValueError):
+        record.observations.append("event identification: prior inventory unavailable; no event applied")
+        return
+    prefix = f"{record.artist} {record.date}"
+    if len(prior) == 1 and record.show_name.startswith(prefix + " "):
+        old = next(iter(prior))
+        if old != record.show_name:
+            old_decision = detect_event(resolved, folder=old)
+            old_event = old_decision.existing
+            if old_event and prefix + " " + old_event + record.show_name[len(prefix):] == old:
+                prior_event = old_event
+                record.evidence.setdefault("event", []).append(Candidate(old_event, "prior:exact-show-identity", 90))
+    # A previously established identity wins only as retention, not as
+    # independent metadata resolution or a new event proposal.
+    candidate = prior_event or decision.existing or decision.candidate
+    if decision.ambiguous:
+        record.observations.append("event identification: competing candidates; no new event applied")
+        if not (prior_event or decision.existing):
+            return
+    if not candidate:
+        return
+    if not record.artist or not record.show_name:
+        record.observations.append(f"event identification: {candidate}; unresolved performance identity, no event applied")
+        return
+    # Do not reconstruct the show or change the existing suffixes.
+    event = event_component(candidate, record.show_name)
+    if event and not (record.venue and record.location):
+        record.observations.append("event identification: incomplete venue/location; no event applied")
+        return
+    prefix = f"{record.artist} {record.date}"
+    if event and not (record.show_name == prefix or record.show_name.startswith(prefix + " ")):
+        record.observations.append("event identification: nonstandard show name; no event applied")
+        return
+    if event:
+        proposed = prefix + " " + event + record.show_name[len(prefix):]
+        if prior and prior != {proposed}:
+            record.observations.append(f"event identification: {candidate}; existing inventory protected; no new event applied")
+            return
+        # Existing folder/bootlist identities are retained even in evidence-
+        # only mode. Opt in only authorizes new, not previously inventoried, shows.
+        already_present = bool(decision.existing or prior_event) or prior == {proposed}
+        if not already_present and not getattr(config, "add_identified_events", False):
+            record.observations.append(f"event identification: {candidate}; evidence only (Add Identified Events off)")
+            return
+        if not already_present and not _event_name_fits(record, proposed, config, group):
+            record.observations.append(f"event identification: {candidate}; target path too long; no event applied")
+            return
+        record.show_name = proposed
+        if not already_present:
+            record.observations.append(f"EVENT_ADD: {candidate}")
+    record.event = candidate
+    record.observations.append(f"event identification: {record.event}")
+
+
+def _protect_embedded_recording_duration(record: ShowMetadata) -> None:
+    """Preserve a source/duration immediately before the independently resolved location."""
+    if not record.venue or not record.location or not record.show_name:
+        return
+    leaf = record.main_dir_name
+    location = r"[\s,]+".join(re.escape(word) for word in re.split(r"[\s,]+", record.location))
+    match = re.search(r"(?i)(?<!\w)(AUD|SBD|MTX|matrix)\s*"
+                      r"\((\d{1,3}\s*m(?:in(?:s)?)?)\)\s*" + location + r"(?=$|\s*\()",
+                      leaf)
+    if not match:
+        return
+    protected = _merge_parenthetical_items(record.parentheticals, f"({match[1]})", f"({match[2]})")
+    if protected != record.parentheticals:
+        record.parentheticals = protected
+        record.show_name = _build_show_name(record)
+        record.observations.append("embedded source/duration preserved before resolved location")
+
+
 def _protect_numbered_show_identity(record: ShowMetadata) -> None:
     """Retain an explicit Show N suffix when venue extraction was incomplete."""
     leaf = compact_ws(getattr(record, 'main_dir_name', '') or '')
@@ -5784,6 +5929,7 @@ def _format_switches_log_line(config, action: str = "Full Inventory") -> str:
         f"Tag Copy: {_yes_no(tag_copy_enabled)}",
         f"Tag Copy/Delete Original: {_yes_no(copy_delete_enabled)}",
         f"Rename Compliantly: {_yes_no(getattr(config, 'rename_compliantly', False))}",
+        f"Add Identified Events: {_yes_no(getattr(config, 'add_identified_events', False))}",
         f"Convert shn: {_yes_no(getattr(config, 'convert_shn', False))}",
         f"Artist in Album: {_yes_no(getattr(config, 'artist_in_album', True))}",
         f"Delete extra tags: {_yes_no(getattr(config, 'delete_extra_tags', False))}",
@@ -5842,6 +5988,8 @@ def _format_show_metadata_log_lines(record: ShowMetadata, date_matches: List[Dic
     lines.append(f"ALBUM_NAME: {getattr(record, 'album_name', '')}")
     lines.append(f"DESCRIPTOR: {getattr(record, 'descriptor', '')}")
     lines.append(f"DESCRIPTOR_SOURCE: {getattr(record, 'descriptor_source', '')}")
+    if getattr(record, "event", ""):
+        lines.append(f"EVENT: {record.event}")
     lines.append(f"IS_24_BIT: {'yes' if record.is_24_bit else 'no'}")
     if getattr(record, "setlistfm_setlist_candidates", None):
         lines.append(f"SETLISTFM_SETLISTS_JSON: {json.dumps(record.setlistfm_setlist_candidates, ensure_ascii=False)}")
@@ -5851,7 +5999,7 @@ def _format_show_metadata_log_lines(record: ShowMetadata, date_matches: List[Dic
         lines.append(f"FLAC_TAG_ALBUM: {sample.get('album', '')}")
         lines.append(f"FLAC_TAG_ALBUMARTIST: {sample.get('albumartist', '')}")
         lines.append(f"FLAC_TAG_DATE: {sample.get('date', '')}")
-    for field_name in ("artist", "date", "venue", "city", "region", "country", "qualifier"):
+    for field_name in ("artist", "date", "venue", "city", "region", "country", "qualifier", "event"):
         for candidate in record.evidence.get(field_name, []):
             lines.append(
                 "EVIDENCE_%s: %s | %s | %s"
@@ -8770,9 +8918,13 @@ def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[Ar
         # Recompose only when explicit, independently known venue evidence was
         # recovered. Never rewrite a previously valid show name gratuitously.
         record.show_name = _build_show_name(record)
+    if not dash_album_mode and not record.show_in_conflict:
+        _protect_embedded_recording_duration(record)
     _protect_numbered_show_identity(record)
     _record_verified_rename_prefix(record, artist_matcher)
     _normalize_record_ascii_for_output(record)
+    if not dash_album_mode:
+        _apply_resolved_event(record, config, group)
     return record, date_matches, _unique_preserve(unresolved_reasons + record.conflicts)
 
 

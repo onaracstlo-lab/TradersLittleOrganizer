@@ -39,7 +39,7 @@ def test_matrix_catalog_has_unique_locators_and_explicit_traceability_status():
     for r in rows:
         if r["Test_ID"]:
             filename, case = r["Test_ID"].split("::")
-            assert (ROOT / filename).is_file() and f"def {case}(" in (ROOT / filename).read_text()
+            assert (ROOT / filename).is_file() and f"def {case}(" in (ROOT / filename).read_text(encoding="utf-8")
     assert all(r["Needs_Atomization"] in ("yes", "no") for r in rows)
     assert any(r["Needs_Atomization"] == "yes" for r in rows)
     assert any(r["Section"].startswith("20.") for r in rows)

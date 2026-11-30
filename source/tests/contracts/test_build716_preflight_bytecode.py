@@ -46,8 +46,8 @@ def test_python_no_bytecode_flag_prevents_snapshot_pyc(tmp_path):
 def test_bad_pinned_hash_is_rejected_without_bytecode(tmp_path):
     source = _prepare_source(tmp_path)
     lock = source / 'requirements-build.txt'
-    lock.write_text(lock.read_text().replace('2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9',
-                                             '2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377147d9'))
+    lock.write_text(lock.read_text(encoding="utf-8").replace('2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9',
+                                             '2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377147d9'), encoding="utf-8")
     result = subprocess.run([sys.executable, str(source / 'verify_build_lock.py'), str(lock)],
                             cwd=source, env=_cache_neutral_environment(), capture_output=True, text=True, check=False)
     assert result.returncode != 0
@@ -56,8 +56,8 @@ def test_bad_pinned_hash_is_rejected_without_bytecode(tmp_path):
 
 
 def test_unprotected_import_reproduces_original_cache_defect(tmp_path):
-    (tmp_path / 'tlo_version.py').write_text('VERSION="v716"\n')
-    (tmp_path / 'old_preflight.py').write_text('from tlo_version import VERSION\nprint(VERSION)\n')
+    (tmp_path / 'tlo_version.py').write_text('VERSION="v716"\n', encoding="utf-8")
+    (tmp_path / 'old_preflight.py').write_text('from tlo_version import VERSION\nprint(VERSION)\n', encoding="utf-8")
     result = subprocess.run([sys.executable, str(tmp_path / 'old_preflight.py')], cwd=tmp_path,
                             env=_cache_neutral_environment(), capture_output=True, text=True, check=False)
     assert result.returncode == 0

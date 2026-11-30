@@ -129,7 +129,7 @@ def test_batch_zero_rejected():
 def test_cleanup_doc_contract():
     from docx import Document
     from tlo_version import VERSION
-    source = (ROOT / "tlo_inventory_update.py").read_text()
+    source = (ROOT / "tlo_inventory_update.py").read_text(encoding="utf-8")
     assert "rmdir /s /q" in source
     req = Document(ROOT / f"TLO_Inventory_Requirements_Working_{VERSION}.docx")
     for p in req.paragraphs:

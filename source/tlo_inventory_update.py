@@ -232,6 +232,11 @@ def _metadata_to_record_dict(record) -> Dict[str, str]:
         "location": data.get("location", "") or "",
         "parentheticals": data.get("parentheticals", "") or "",
         "album_name": data.get("album_name", "") or "",
+        "event": data.get("event", "") or "",
+        "descriptor": data.get("descriptor", "") or "",
+        "descriptor_source": data.get("descriptor_source", "") or "",
+        "event_evidence_json": json.dumps(data.get("evidence", {}).get("event", []), ensure_ascii=False),
+        "observations_json": json.dumps(data.get("observations", []), ensure_ascii=False),
         "main_dir_path": data.get("main_dir_path", "") or "",
         "show_in_conflict": "yes" if data.get("show_in_conflict") else "no",
         "setlist_files_json": json.dumps(data.get("setlist_files", []) or [], ensure_ascii=False),
@@ -1324,6 +1329,14 @@ def _json_list_value(value) -> List[str]:
     return [os.path.normpath(str(item)) for item in parsed if str(item or "").strip()]
 
 
+def _json_metadata_list(value):
+    try:
+        parsed = json.loads(value or "[]")
+    except (ValueError, TypeError):
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
 def _record_namespace_from_dict(record_dict: Dict[str, str]):
     """Return an attribute-style metadata object for Add Shows tag-in-place/logging."""
     main_dir_path = os.path.normpath(str(record_dict.get("main_dir_path", "") or ""))
@@ -1353,14 +1366,18 @@ def _record_namespace_from_dict(record_dict: Dict[str, str]):
         qualifier=str(record_dict.get("qualifier", "") or ""),
         parentheticals=str(record_dict.get("parentheticals", "") or ""),
         album_name=str(record_dict.get("album_name", "") or ""),
+        event=str(record_dict.get("event", "") or ""),
+        descriptor=str(record_dict.get("descriptor", "") or ""),
+        descriptor_source=str(record_dict.get("descriptor_source", "") or ""),
         is_24_bit=str(record_dict.get("is_24_bit", "") or "").casefold() == "yes",
         show_name=str(record_dict.get("show_name", "") or ""),
         show_in_conflict=str(record_dict.get("show_in_conflict", "") or "").casefold() == "yes",
         setlistfm_setlist_candidates=[],
         flac_tag_samples=[],
-        evidence={},
+        evidence={"event": [SimpleNamespace(**item) for item in _json_metadata_list(record_dict.get("event_evidence_json", "")) if isinstance(item, dict)]},
         conflicts=[],
-        observations=[str(record_dict.get("add_shows_observation", "") or "").strip()] if str(record_dict.get("add_shows_observation", "") or "").strip() else [],
+        observations=[str(item) for item in _json_metadata_list(record_dict.get("observations_json", ""))]
+            + ([str(record_dict["add_shows_observation"]).strip()] if record_dict.get("add_shows_observation") else []),
     )
 
 

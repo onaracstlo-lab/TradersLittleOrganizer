@@ -13,13 +13,13 @@ def test_mixed_volume_labels_skip_and_continue(tmp_path):
     wrong=tmp_path/'bad-volume'/'some folder'
     good=tmp_path/'good-volume'/'some folder'
     wrong.mkdir(parents=True);good.mkdir(parents=True)
-    (wrong/'keep.txt').write_text('valuable')
-    (good/'remove.txt').write_text('old')
+    (wrong/'keep.txt').write_text('valuable', encoding="utf-8")
+    (good/'remove.txt').write_text('old', encoding="utf-8")
     assert _append_delete_command(str(script),str(wrong),'Other Disk')
     assert _append_delete_command(str(script),str(good),'Correct Disk')
     stub=tmp_path/'bin';stub.mkdir()
     findmnt=stub/'findmnt'
-    findmnt.write_text('#!/bin/sh\ncase "$*" in *good-volume*) echo "Correct Disk";; *) echo "Wrong Disk";; esac\n')
+    findmnt.write_text('#!/bin/sh\ncase "$*" in *good-volume*) echo "Correct Disk";; *) echo "Wrong Disk";; esac\n', encoding="utf-8")
     findmnt.chmod(0o755)
     # The script prioritizes findmnt in this controlled environment.
     env=dict(os.environ,PATH=str(stub)+':'+os.environ.get('PATH',''))

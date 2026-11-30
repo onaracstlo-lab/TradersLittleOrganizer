@@ -59,7 +59,7 @@ def test_pre_registration_rename_legacy_header(tmp_path, monkeypatch):
     folder = home / "logs"
     folder.mkdir()
     log = folder / "tagsT.txt"
-    log.write_text(storage.storage_log_header(str(home), str(root)) + f"RENAME_COMPLIANTLY: {original} -> {dest}\n")
+    log.write_text(storage.storage_log_header(str(home), str(root)) + f"RENAME_COMPLIANTLY: {original} -> {dest}\n", encoding="utf-8")
     storage.register_inventory_root(str(home), str(root))
     p = reverse.prepare_reverse_plan(str(dest), tlo_home=str(home))
     assert reverse.reverse_folder_operations(p).reversed == 1
@@ -82,7 +82,7 @@ def test_missing_historical_evidence_requires_explicit_confirmation(tmp_path, mo
     dest.mkdir()
     (home / "logs").mkdir()
     log = home / "logs" / "tagsT.txt"
-    log.write_text(f"RENAME_COMPLIANTLY: {original} -> {dest}\n")
+    log.write_text(f"RENAME_COMPLIANTLY: {original} -> {dest}\n", encoding="utf-8")
     storage.register_inventory_root(str(home), str(root))
     p = reverse.prepare_reverse_plan(str(dest), tlo_home=str(home))
     r = reverse.reverse_folder_operations(p, confirm_unrecorded=lambda _m: False)
@@ -95,7 +95,7 @@ def test_missing_historical_evidence_requires_explicit_confirmation(tmp_path, mo
 @pytest.mark.parametrize("sidecar", [".DS_Store", "._t01.flac", "Thumbs.db", "desktop.ini", "AlbumArtSmall.jpg"])
 def test_copy_sidecars_and_permission_metadata_do_not_block(tmp_path, monkeypatch, sidecar):
     home, _root, a, b, _ = _copy(tmp_path, monkeypatch, registered=True)
-    (b / sidecar).write_text("OS metadata")
+    (b / sidecar).write_text("OS metadata", encoding="utf-8")
     os.chmod(b / "t01.flac", 0o600)
     p = reverse.prepare_reverse_plan(str(b), tlo_home=str(home))
     assert reverse.reverse_folder_operations(p, dry_run=True).reversed == 1
@@ -120,7 +120,7 @@ def test_copy_changed_bytes_backdated_and_new_empty_folder_refused(tmp_path, mon
 def test_missing_completion_reason_not_replacement(tmp_path, monkeypatch):
     home, _, a, b, _ = _copy(tmp_path, monkeypatch)
     log = home / "logs" / "tagsT.txt"
-    log.write_text(f"TAG_COPY: {a} -> {b}\n")
+    log.write_text(f"TAG_COPY: {a} -> {b}\n", encoding="utf-8")
     r = reverse.reverse_folder_operations(reverse.prepare_reverse_plan(str(b), tlo_home=str(home), log_path=str(log)))
     assert r.conflicts == 1 and b.is_dir()
     assert any("no reliable copy-completion evidence" in m for m in r.messages)
@@ -128,8 +128,8 @@ def test_missing_completion_reason_not_replacement(tmp_path, monkeypatch):
 
 def test_log_routing_leading_code_not_path(tmp_path, monkeypatch):
     home, *_ = _copy(tmp_path, monkeypatch)
-    assert "TAG_COPY_COMPLETE:" in (home / "logs" / "tagsT.txt").read_text()
-    assert "TAG_COPY_COMPLETE:" not in (home / "logs" / "tageT.txt").read_text()
+    assert "TAG_COPY_COMPLETE:" in (home / "logs" / "tagsT.txt").read_text(encoding="utf-8")
+    assert "TAG_COPY_COMPLETE:" not in (home / "logs" / "tageT.txt").read_text(encoding="utf-8")
     assert logs._tag_line_is_error("TAG_COPY_FAILED: any path")
     assert not logs._tag_line_is_error("TAG_COPY: x -> Failed Takes/file_errors=9")
     assert logs._tag_line_is_error("Complete: folders=1 tagged_files=0 skipped_folders=0 file_errors=1")
@@ -140,7 +140,7 @@ def test_legacy_ids_generated_and_bad_entry_skipped_only_on_confirmation(tmp_pat
     ident, bad = str(uuid.uuid4()), str(uuid.uuid4())
     legacy = home / storage.REGISTRY
     raw = {"schema": 1, "roots": {ident: {"name": "Archive", "path": str(root), "prefix": "/disk"}, bad: {"name": "Bad"}}}
-    legacy.write_text(json.dumps(raw))
+    legacy.write_text(json.dumps(raw), encoding="utf-8")
     original = legacy.read_bytes()
     with pytest.raises(storage.StorageIdentityError, match="missing or invalid path"):
         storage.load_registry(str(home))
@@ -225,14 +225,14 @@ def test_extended_hardware_placeholders(placeholder):
 def test_selected_log_skip_count(tmp_path, monkeypatch):
     home, _, a, b, _ = _copy(tmp_path, monkeypatch)
     badlog = home / "logs" / "tagsX.txt"
-    badlog.write_text("TAG_COPY: nowhere -> nowhere\n# STORAGE_OPERATION: invalid\n")
+    badlog.write_text("TAG_COPY: nowhere -> nowhere\n# STORAGE_OPERATION: invalid\n", encoding="utf-8")
     p = reverse.prepare_reverse_plan(str(b), tlo_home=str(home))
     assert p.skipped_log_lines == 0
     assert p.operations[0].source == str(a)
 
 
 def test_msi_progress_window_is_best_effort():
-    script = (Path(__file__).resolve().parents[2] / "msi" / "TLO-MSI-Update-Worker.ps1").read_text()
+    script = (Path(__file__).resolve().parents[2] / "msi" / "TLO-MSI-Update-Worker.ps1").read_text(encoding="utf-8")
     progress = script.split("function Start-TloUpdateProgress {",1)[1].split("function Stop-TloUpdateProgress",1)[0]
     assert "throw " not in progress
     assert "Write-TloProgressWarning" in progress

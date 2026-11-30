@@ -91,21 +91,21 @@ def test_unknown_db_artist_independently_confirmed(tmp_path):
 
 
 def test_setlist_with_incorrect_date_cannot_confirm_folder(tmp_path):
-    text = FIXTURE.read_text().replace("12/10/1994", "12/11/1994")
+    text = FIXTURE.read_text(encoding="utf-8").replace("12/10/1994", "12/11/1994")
     group = _group(tmp_path, text=text)
     record, _, _ = _extract_metadata_for_group(_config(tmp_path), group, _matcher())
     assert not any("setlist-confirmed Artist Venue City Date fallback" in x for x in record.observations)
 
 
 def test_setlist_with_unrelated_venue_does_not_confirm_folder(tmp_path):
-    text = FIXTURE.read_text().replace("The Talkhouse", "Unrelated Auditorium")
+    text = FIXTURE.read_text(encoding="utf-8").replace("The Talkhouse", "Unrelated Auditorium")
     group = _group(tmp_path, text=text)
     record, _, _ = _extract_metadata_for_group(_config(tmp_path), group, _matcher())
     assert not any("setlist-confirmed Artist Venue City Date fallback" in x for x in record.observations)
 
 
 def test_setlist_with_unrelated_artist_does_not_confirm_folder(tmp_path):
-    text = FIXTURE.read_text().replace("NRBQ 12/10/1994", "Other Band 12/10/1994")
+    text = FIXTURE.read_text(encoding="utf-8").replace("NRBQ 12/10/1994", "Other Band 12/10/1994")
     group = _group(tmp_path, text=text)
     record, _, _ = _extract_metadata_for_group(_config(tmp_path), group, _matcher())
     assert not any("setlist-confirmed Artist Venue City Date fallback" in x for x in record.observations)

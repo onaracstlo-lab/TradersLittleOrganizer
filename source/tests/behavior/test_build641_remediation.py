@@ -28,7 +28,7 @@ def test_unsupported_rename_is_explained_and_never_falls_back(tmp_path,monkeypat
     if up.os.name == 'nt':
         pytest.skip('POSIX native rename-specific test')
     # Code-level guarantee: no hard-link/no replacement fallback is used.
-    src=Path(up._publish_verified_download.__code__.co_filename).read_text()
+    src=Path(up._publish_verified_download.__code__.co_filename).read_text(encoding="utf-8")
     branch=src.split('def _publish_verified_download',1)[1].split('def _download_and_report_verified_asset',1)[0]
     assert 'errno.ENOTSUP' in branch and 'Choose a local Downloads folder' in branch
     assert 'os.link(' not in branch and 'os.replace(' not in branch

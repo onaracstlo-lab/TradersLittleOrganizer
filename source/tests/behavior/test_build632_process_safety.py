@@ -21,7 +21,7 @@ def test_run_settings_two_processes_atomic(tmp_path):
     a = subprocess.Popen([sys.executable, '-c', script, str(tmp_path), 'A'], env=env)
     b = subprocess.Popen([sys.executable, '-c', script, str(tmp_path), 'B'], env=env)
     assert a.wait(timeout=20) == b.wait(timeout=20) == 0
-    contents = Path(R.run_settings_log_path(str(tmp_path))).read_text()
+    contents = Path(R.run_settings_log_path(str(tmp_path))).read_text(encoding="utf-8")
     assert contents.count('Action: A') == contents.count('Action: B') == 12
     for entry in contents.strip().split('\n\n'):
         lines = entry.splitlines()
@@ -31,12 +31,12 @@ def test_run_settings_two_processes_atomic(tmp_path):
 
 
 def test_etree_user_agent_tracks_version():
-    assert 'DISPLAY_VERSION' in Path(E.__file__).read_text()
+    assert 'DISPLAY_VERSION' in Path(E.__file__).read_text(encoding="utf-8")
     assert V.DISPLAY_VERSION.startswith('v2.0 Build ')
 
 
 def test_copy_request_ps_absolute():
-    source = (Path(__file__).resolve().parents[2] / 'tlo_copy_requests.py').read_text()
+    source = (Path(__file__).resolve().parents[2] / 'tlo_copy_requests.py').read_text(encoding="utf-8")
     assert '["/bin/ps", "-o", "lstart=", "-p", str(pid)]' in source
     assert '["ps", "-o", "lstart=", "-p", str(pid)]' not in source
 

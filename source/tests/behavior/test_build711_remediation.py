@@ -31,7 +31,7 @@ def test_collision_preflight_marks_both_and_keeps_distinct_named_events():
 
 
 def test_mapped_drive_recovery_guard_rejects_symlinks_not_realpath_differences():
-    code = (ROOT / 'tlo_staging_recovery.py').read_text()
+    code = (ROOT / 'tlo_staging_recovery.py').read_text(encoding="utf-8")
     assert 'os.path.realpath(os.path.dirname(source)) != os.path.abspath(os.path.dirname(source))' not in code
     assert 'os.path.islink(cursor)' in code
 
@@ -53,11 +53,11 @@ def test_interrupted_undo_metadata_write_can_resume_without_media_backups(tmp_pa
     monkeypatch.setenv('XDG_STATE_HOME', str(tmp_path / 'keys'))
     home = tmp_path / 'home'; (home / 'setlists').mkdir(parents=True)
     old = tmp_path / 'Old'; new = tmp_path / 'New'
-    new.mkdir(); (new / 'text.txt').write_text('not media')
-    bootlist = home / 'bootlist.csv'; bootlist.write_text('before')
+    new.mkdir(); (new / 'text.txt').write_text('not media', encoding="utf-8")
+    bootlist = home / 'bootlist.csv'; bootlist.write_text('before', encoding="utf-8")
     journal = U.begin_manual_undo(str(home), str(new), str(new), mode='unidentified', update_tags=False,
                                   setlist_paths=[])
-    bootlist.write_text('after')
+    bootlist.write_text('after', encoding="utf-8")
     U.finish_manual_undo(str(home), journal)
     record = U._load_journal(str(home), journal)
     record.update(source=str(old), destination=str(new), mode='inventory',
@@ -74,10 +74,10 @@ def test_interrupted_undo_metadata_write_can_resume_without_media_backups(tmp_pa
     monkeypatch.setattr(U, '_restore_bytes', fail_once)
     with pytest.raises(U.ManualUndoError, match='Retry'):
         U.reverse_manual_update(str(new), tlo_home=str(home))
-    assert old.exists() and not new.exists() and bootlist.read_text() == 'after'
+    assert old.exists() and not new.exists() and bootlist.read_text(encoding="utf-8") == 'after'
     assert U._load_journal(str(home), journal)['state'] == 'reversing'
     assert U.reverse_manual_update(str(old), tlo_home=str(home))['reversed'] == 1
-    assert bootlist.read_text() == 'before'
+    assert bootlist.read_text(encoding="utf-8") == 'before'
     assert U._load_journal(str(home), journal)['state'] == 'reversed'
 
 
@@ -143,7 +143,7 @@ def test_tag_undo_roundtrip_per_container(tmp_path, suffix, codec):
 
 
 def test_msi_rejects_unrelated_valid_authenticode_signer_and_unique_error_log():
-    source = (ROOT / 'msi' / 'TLO-MSI-Update-Worker.ps1').read_text()
+    source = (ROOT / 'msi' / 'TLO-MSI-Update-Worker.ps1').read_text(encoding="utf-8")
     assert 'SignerCertificate.Subject' in source
     assert 'installed TLO publisher' in source
     assert '[guid]::NewGuid()' in source

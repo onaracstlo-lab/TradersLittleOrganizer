@@ -16,7 +16,7 @@ def test_installed_msi_handoff_hides_blank_console_and_keeps_exact_arguments(tmp
     installed = tmp_path / 'Installed TLO'
     installed.mkdir()
     worker = installed / WORKER.name
-    worker.write_text('# fixture')
+    worker.write_text('# fixture', encoding="utf-8")
     msi = tmp_path / 'verified update.msi'
     msi.write_bytes(b'fixture')
     calls = []
@@ -37,7 +37,7 @@ def test_installed_msi_handoff_hides_blank_console_and_keeps_exact_arguments(tmp
 
 
 def test_progress_updates_surround_existing_verification_wait_install_and_restart():
-    source = WORKER.read_text()
+    source = WORKER.read_text(encoding="utf-8")
     stages = [
         'Start-TloUpdateProgress\n$progressState.Status',
         'Checking the downloaded installer and its signature',
@@ -63,7 +63,7 @@ def test_progress_updates_surround_existing_verification_wait_install_and_restar
 
 
 def test_progress_is_independent_indeterminate_and_reports_failure_or_restart_required():
-    source = WORKER.read_text()
+    source = WORKER.read_text(encoding="utf-8")
     for token in ('[hashtable]::Synchronized', 'CreateRunspace()', "ApartmentState = 'STA'",
                   'BeginInvoke()', 'Ready = $true', '$readyDeadline', 'ShowDialog()',
                   "$bar.Style = 'Marquee'", '$timer.Add_Tick', "'Elapsed: '",
@@ -72,7 +72,7 @@ def test_progress_is_independent_indeterminate_and_reports_failure_or_restart_re
                   'Restart Windows before using', 'Start TLO from the Start menu'):
         assert token in source
     for gui in ('tlo-main.py', 'tlo-search.py'):
-        assert 'an update progress window normally remains visible' in (ROOT / gui).read_text()
+        assert 'an update progress window normally remains visible' in (ROOT / gui).read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows PowerShell syntax acceptance')
@@ -93,7 +93,7 @@ def test_worker_parses_in_native_windows_powershell():
 def test_native_progress_window_opens_animates_and_closes_without_installing(tmp_path):
     # Extract only the UI bootstrap, never the registry/installer code.
     # Exercise the actual shipped WinForms runspace and its close handshake.
-    source = WORKER.read_text()
+    source = WORKER.read_text(encoding="utf-8")
     bootstrap = source[source.index('$progressState = '):source.index('\ntrap {')]
     script = tmp_path / 'progress-smoke.ps1'
     script.write_text(

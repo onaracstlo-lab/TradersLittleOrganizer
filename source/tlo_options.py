@@ -154,6 +154,11 @@ OPTIONS = [
         help="Rename a folder using the resolved Show Name. Mutually exclusive with --compliant. In Full Inventory with no tagging/copy mode, rename the original folder in place without writing audio tags.",
     ),
     Option(
+        "add_identified_events", "--add-identified-events", "flag",
+        gui="checkbox", gui_label="Add Identified Events", gui_row=4, gui_col=2,
+        help="Opt in to adding supported events to new show identities; existing inventory is protected. Default: evidence only.",
+    ),
+    Option(
         "convert_shn", "--convert-shn", "flag",
         gui="checkbox", gui_label="Convert shn", gui_row=1, gui_col=3,
         help="Convert .shn/.shnf files to .flac during Tag, Full Inventory, or Add Shows; place originals in Trash or same-volume recoverable holding after verified conversion; never hard-delete them.",

@@ -57,6 +57,7 @@ def test_build441_checkbox_internal_layout_is_unchanged():
         "thorough_setlist_matching": (3, 0),
         "proper_grammar": (3, 1),
         "deep_audio_check": (4, 1),
+        "add_identified_events": (4, 2),
         "delete_extra_tags": (3, 3),
     }
     assert len(GUI_CHECKBOX_OPTIONS) == len(expected)

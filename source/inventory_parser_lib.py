@@ -59,6 +59,7 @@ class Config:
     tag_copy_destination: str = ""
     tag_copy_and_delete_path: str = ""
     rename_compliantly: bool = False
+    add_identified_events: bool = False
     convert_shn: bool = False
     artist_in_album: bool = True
     delete_extra_tags: bool = False
@@ -220,6 +221,7 @@ def build_inventory_parser() -> argparse.ArgumentParser:
         "tag_copy_destination",
         "tag_copy_and_delete_path",
         "rename_compliantly",
+        "add_identified_events",
         "convert_shn",
         "artist_in_album",
         "delete_extra_tags",
@@ -319,6 +321,7 @@ def build_config():
         tag_copy_destination=(values.get("tag_copy_destination") or ""),
         tag_copy_and_delete_path=(values.get("tag_copy_and_delete_path") or ""),
         rename_compliantly=bool(values.get("rename_compliantly", False)),
+        add_identified_events=bool(values.get("add_identified_events", False)),
         convert_shn=bool(values.get("convert_shn", False)),
         artist_in_album=bool(values.get("artist_in_album", True)),
         delete_extra_tags=bool(values.get("delete_extra_tags", False)),

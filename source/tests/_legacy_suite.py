@@ -317,7 +317,7 @@ def _support():
     write_venue_catalog(base, "Parc des Expos\nStadthalle\nMadison Square Garden\n")
     from tests._city_fixture import city_db
     city_db(os.path.join(base, "cities.sqlite"), [("Reims", "France", ()), ("St. Ingbert", "Germany", ())])
-    with open(os.path.join(base, "countries.csv"), "w") as fh:
+    with open(os.path.join(base, "countries.csv"), "w", encoding="utf-8") as fh:
         fh.write("name^code\nFrance^FR\nGermany^DE\n")
     return M._SupportData(base)
 
@@ -7965,9 +7965,10 @@ def test_v334_main_gui_checkbox_layout_preserves_original_two_rows_and_adds_v339
         "tag_copy_and_delete_enabled": (2, 2, "Tag Copy/Delete Original"),
         "proper_grammar": (3, 1, "Proper Grammar"),
         "deep_audio_check": (4, 1, "Deep Audio Check"),
+        "add_identified_events": (4, 2, "Add Identified Events"),
         "delete_extra_tags": (3, 3, "Delete Extra Tags"),
     }
-    assert len(GUI_CHECKBOX_OPTIONS) == 15
+    assert len(GUI_CHECKBOX_OPTIONS) == len(expected)
     for field, (row, col, label) in expected.items():
         option = OPTIONS_BY_FIELD[field]
         assert (option.gui_row, option.gui_col, option.gui_label) == (row, col, label)

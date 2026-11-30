@@ -39,7 +39,7 @@ def test_corrupt_neighbor_cannot_block_valid_matching_journal(tmp_path):
     good = output / 'manual-update-good.json'
     U._write_journal(str(home), str(good), {'schema': 1, 'home': str(home), 'state': 'committed',
                                             'source': str(wanted), 'destination': str(wanted)})
-    (output / 'manual-update-broken.json').write_text('garbled')
+    (output / 'manual-update-broken.json').write_text('garbled', encoding="utf-8")
     assert U._matching_journals(str(home), str(wanted)) == [str(good)]
 
 
@@ -66,8 +66,8 @@ def test_undo_folder_rename_failure_does_not_change_tags_or_catalog(tmp_path, mo
     original = tmp_path / 'Old Show'
     new = tmp_path / 'New Show'
     new.mkdir()
-    (new / 'track.txt').write_text('do not change')
-    (home / 'bootlist.csv').write_text('new catalog')
+    (new / 'track.txt').write_text('do not change', encoding="utf-8")
+    (home / 'bootlist.csv').write_text('new catalog', encoding="utf-8")
     journal = U.begin_manual_undo(str(home), str(new), str(new), mode='unidentified', update_tags=False, setlist_paths=[])
     # A true folder undo requires pre/post data pointing to source (old) and destination (new).
     record = U._load_journal(str(home), journal)
@@ -87,7 +87,7 @@ def test_undo_folder_rename_failure_does_not_change_tags_or_catalog(tmp_path, mo
     monkeypatch.setattr(U, 'rename_folder_exact_case', fail_rename)
     with pytest.raises(U.ManualUndoError, match='no tags/catalog changed'):
         U.reverse_manual_update(str(new), tlo_home=str(home))
-    assert (home / 'bootlist.csv').read_text() == 'new catalog'
+    assert (home / 'bootlist.csv').read_text(encoding="utf-8") == 'new catalog'
     assert new.exists() and not original.exists()
     assert U._load_journal(str(home), journal)['state'] == 'committed'
 
