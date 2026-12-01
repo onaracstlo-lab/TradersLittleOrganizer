@@ -104,7 +104,7 @@ def test_publish_race_preserves_foreign_target_and_chooses_alt(tmp_path, monkeyp
     result, _ = tag.prepare_inventory_tagging_target(config, group, record)
     assert len(seen) >= 2
     assert (dst / src.name / "other-file.txt").read_bytes() == b"foreign"
-    assert Path(result["main_dir_path"]).name.endswith("(alt1)")
+    assert Path(result["main_dir_path"]).name.endswith("(collision1)")
     assert (Path(result["main_dir_path"]) / "disc1" / "01.flac").read_bytes() == b"audio" * 25
     assert not list(dst.glob(".tlo-partial-*"))
 

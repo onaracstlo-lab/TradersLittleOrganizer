@@ -203,7 +203,7 @@ def test_build501_destination_reservation_retries_without_overwriting_racing_dir
     stage = parent / ".tlo-partial-stage"
     stage.mkdir()
     first = parent / "Show"
-    second = parent / "Show (alt1)"
+    second = parent / "Show (collision1)"
     calls = {"n": 0}
     publish = TL._publish_staged_directory_noreplace
     def racing_publish(source, target):
@@ -217,6 +217,7 @@ def test_build501_destination_reservation_retries_without_overwriting_racing_dir
     destination = TL._publish_verified_transfer(str(stage), str(parent), "Show", str(stage))
     assert Path(destination) == second
     assert first.is_dir() and second.is_dir()
+    assert (first / "foreign.txt").read_text(encoding="utf-8") == "different"
 
 
 def test_build501_copy_delete_cleanup_failure_retains_verified_destination_and_reports_recovery(tmp_path, monkeypatch):

@@ -11,6 +11,7 @@ from tlo_text_utils import split_trailing_parenthetical_groups
 pytestmark = pytest.mark.behavior
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize('compliant', [False, True])
 @pytest.mark.parametrize('catalog', [False, True])
 @pytest.mark.parametrize('venue,suffix', [
@@ -35,6 +36,7 @@ def test_recording_suffix_survives(tmp_path, compliant, catalog, venue, suffix):
         assert 'Quux Community Hall' in record.show_name
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize('compliant', [False, True])
 def test_venue_only_path_with_qualifier(tmp_path, compliant):
     record = case(tmp_path, 'Phish 1997-01-02 TDGarden (SBD)', compliant, DB)

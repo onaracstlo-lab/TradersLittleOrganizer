@@ -1,0 +1,7 @@
+TLO v2.0 Build 763 — SOURCE CANDIDATE, NOT RELEASE-ATTESTED
+Companion GitHub Build Process v185 unchanged. External master DBs not included.
+Local direct stdlib relationship regression: 13 passed.
+In-memory Python compilation of 489 Python sources passed.
+Native Windows/Linux/macOS acceptance, Ruff, full pytest, audio decoding,
+native GUI interactions, signed build and MSI install/uninstall not run.
+Required CI and signing gates are unchanged and mandatory before publication.

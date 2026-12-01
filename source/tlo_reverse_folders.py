@@ -39,10 +39,13 @@ class FolderOperation:
     destination: str
     completed_ns: int | None = None
     copy_manifest: dict | None = None
+    master_history: dict | None = None
 
     @property
     def operation(self) -> str:
         code = self.code.upper()
+        if code == "RELATIONSHIP_MASTER":
+            return "relationship-master"
         if code.startswith("TAG_COPY_DELETE_"):
             return "copy-delete"
         if code == "TAG_COPY":
@@ -151,6 +154,10 @@ def operations_from_log(log_path: str, skipped: list | None = None) -> list[Fold
 
 
 def _operation_is_current(op: FolderOperation) -> bool:
+    if op.master_history:
+        from tlo_relationship_reverse import master_state
+        home = os.path.dirname(os.path.dirname(os.path.dirname(op.log_path)))
+        return master_state(home, op.master_history)[0] == "current"
     src = os.path.isdir(op.source)
     dst = os.path.isdir(op.destination)
     if op.operation == "copy":
@@ -159,6 +166,10 @@ def _operation_is_current(op: FolderOperation) -> bool:
 
 
 def _operation_is_already_reversed(op: FolderOperation) -> bool:
+    if op.master_history:
+        from tlo_relationship_reverse import master_state
+        home = os.path.dirname(os.path.dirname(os.path.dirname(op.log_path)))
+        return master_state(home, op.master_history)[0] == "restored"
     src = os.path.isdir(op.source)
     dst = os.path.exists(op.destination)
     if op.operation == "copy":
@@ -182,6 +193,41 @@ def prepare_reverse_plan(
     if not requested or not os.path.isabs(requested):
         raise ReverseFoldersError("Path must be a fully qualified folder path.")
 
+    from tlo_relationship_reverse import master_history_paths, load_master_history, master_state
+    master_ops = []
+    for history in master_history_paths(resolved_home):
+        if log_path and _key(_norm(log_path)) != _key(history):
+            continue
+        try:
+            payload = load_master_history(resolved_home, history)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        final = payload["final_path"]
+        if _related(final, requested) or any(_related(row["original"], requested) for row in payload["members"]):
+            master_ops.append(FolderOperation(history, 1, "RELATIONSHIP_MASTER", final, final,
+                                              master_history=payload))
+    # Restored histories are historical evidence, not active operations.
+    # An explicit history log can still be inspected after restoration.
+    pending_masters = [op for op in master_ops
+                       if master_state(resolved_home, op.master_history)[0] != "restored"]
+    selected = master_ops if log_path and master_ops else pending_masters
+    if selected:
+        if len({op.destination for op in selected}) != len(selected):
+            raise ReverseFoldersError("Multiple relationship master histories match; select the specific history log.")
+        if not log_path:
+            # Ordinary operations outside a master are independently reversible.
+            # Never silently drop them from a broad-root selection.
+            ordinary = [op for candidate in _candidate_tag_logs(resolved_home)
+                        for op in _matching_operations(candidate, requested)
+                        if _operation_is_current(op)]
+            independent = [op for op in ordinary if not any(
+                _related(op.destination, master.destination) or
+                any(_related(op.destination, row["original"]) for row in master.master_history["members"])
+                for master in selected)]
+            if independent:
+                raise ReverseFoldersError("Both relationship masters and ordinary operations match. "
+                                          "Select a narrower folder or specify the history with --log.")
+        return ReversePlan(resolved_home, requested, selected[0].log_path, tuple(selected))
     skipped = []
     if log_path:
         chosen = _norm(log_path)
@@ -208,6 +254,9 @@ def prepare_reverse_plan(
         candidates.append((candidate, ops, active_score, mtime, len(candidate_skipped)))
 
     if not candidates:
+        exact_restored = [op for op in master_ops if _key(op.destination) == _key(requested)]
+        if len(exact_restored) == 1:
+            return ReversePlan(resolved_home, requested, exact_restored[0].log_path, tuple(exact_restored))
         raise ReverseFoldersError(f"No logged folder operation matches: {requested}")
 
     # Existing destination/source state identifies the run in normal cases.
@@ -405,6 +454,27 @@ def reverse_folder_operations(
     from tlo_storage_identities import check_folder_operation
     verified = {}
     for op in operations:
+        if op.master_history:
+            from tlo_relationship_reverse import restore_master
+            try:
+                state, reason = restore_master(plan.tlo_home, op.master_history, dry_run=dry_run)
+                if state == "restored":
+                    result.already_reversed += 1
+                    report(f"ALREADY_REVERSED: relationship master {op.destination}")
+                elif state == "conflict":
+                    result.conflicts += 1
+                    report(f"CONFLICT: relationship master {op.destination} | {reason}")
+                else:
+                    result.reversed += 1
+                    report(("WOULD_RESTORE" if dry_run else "RESTORED") + f" relationship master {op.destination}")
+                    for row in op.master_history["members"]:
+                        report(f"  {row['staged_name']} -> {row['original']}")
+                    if not dry_run:
+                        report("Run Full Inventory on the restored paths to refresh existing Search and setlist associations.")
+            except (OSError, ValueError, RuntimeError) as exc:
+                result.errors += 1
+                report(f"ERROR: relationship master {op.destination} | {exc}")
+            continue
         src_exists = os.path.isdir(op.source)
         dst_exists = os.path.isdir(op.destination)
         prefix = f"{op.operation.upper()} line {op.line_number}"
@@ -412,6 +482,15 @@ def reverse_folder_operations(
         if _operation_is_already_reversed(op):
             result.already_reversed += 1
             report(f"ALREADY_REVERSED: {prefix}: {op.destination} -> {op.source}")
+            continue
+
+        try:
+            from tlo_relationship_reverse import guard_master_directory_move
+            guard_master_directory_move(plan.tlo_home, op.destination, op.source if op.operation != "copy" else "",
+                                        retire_restored=not dry_run)
+        except OSError as exc:
+            result.conflicts += 1
+            report(f"CONFLICT: {prefix}: {exc}")
             continue
 
         try:

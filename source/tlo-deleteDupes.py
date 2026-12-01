@@ -1214,6 +1214,12 @@ def delete_duplicate_copy_directories(
                     record_mismatch(original_path, copy_path, reason)
                     emit(f"Preserved non-identical duplicate candidate {copy_path}: {reason}", error=True)
                     continue
+                from tlo_relationship_reverse import guard_master_directory_move
+                try:
+                    guard_master_directory_move(tlo_home, source_path)
+                except OSError as exc:
+                    emit(str(exc), error=True)
+                    continue
                 if legacy_trash_hook is not None:
                     legacy_trash_hook(source_path)
                     destination_path = os.path.join(holding_root or "duplicates", os.path.basename(source_path))

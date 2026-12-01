@@ -203,7 +203,7 @@ OPTIONS = [
         gui="checkbox", gui_label="Thorough Setlist Matching", gui_row=3, gui_col=0,
         help=(
             "Collect and compare additional local and enabled online setlist candidates for better track-title accuracy. "
-            "Only online sources explicitly enabled by their own lookup options are used. This can substantially increase "
+            "In non-compliant mode, also try a bounded date/venue reverse lookup for an unresolved artist. Only online sources explicitly enabled by their own lookup options are used. This can substantially increase "
             "processing time and online lookups. When setlist.fm "
             "is enabled without setlist.fm upgrade, thorough coverage remains constrained by the normal setlist.fm "
             "rate/call limits; enable setlist.fm upgrade for broader/faster setlist.fm evidence collection."

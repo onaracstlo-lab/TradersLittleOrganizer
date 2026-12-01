@@ -325,6 +325,36 @@ def path_for(tlo_home):
     return Path(tlo_home) / FILENAME
 
 
+def expose_missing_main_preferences(text):
+    """Show newly introduced settings on review; do not overwrite on startup.
+
+    Preserve all existing user lines and comments. Save & Close remains the
+    only commit point. Invalid input is left intact for the editor to repair.
+    """
+    entries, errors = _read_entries(text)
+    if errors or any((section, key) == ("main", "add_identified_events")
+                     for _, section, key, _ in entries):
+        return text
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    section = next((i for i, line in enumerate(lines)
+                    if re.match(r"(?i)^\s*\[main\]\s*(?:[;#].*)?$", line.rstrip("\r\n"))), None)
+    assignment = "add_identified_events = false" + newline
+    if section is None:
+        return text + ("" if not text or text.endswith(("\r", "\n")) else newline) + newline + "[main]" + newline + assignment
+    index = section + 1
+    for j in range(index, len(lines)):
+        if lines[j].lstrip().startswith("["):
+            break
+        if re.match(r"(?i)^\s*rename_compliantly\s*[=:]", lines[j]):
+            index = j + 1
+            break
+    if index and not lines[index-1].endswith(("\r", "\n")):
+        lines[index-1] += newline
+    lines.insert(index, assignment)
+    return "".join(lines)
+
+
 def load(tlo_home, *, initial_auto_update=False):
     """Create on first launch, never overwrite an existing preference file."""
     file_path = path_for(tlo_home)
@@ -338,7 +368,11 @@ def load(tlo_home, *, initial_auto_update=False):
             pass
     if file_path.stat().st_size > MAX_BYTES:
         raise ValueError('Preferences file exceeds 128 KB')
-    return parse_text(file_path.read_text(encoding='utf-8-sig'))
+    text = file_path.read_text(encoding='utf-8-sig')
+    result = parse_text(text)
+    if initial_auto_update and not any((section, key) == ('general', 'auto_update') for _, section, key, _ in _read_entries(text)[0]):
+        result['general']['auto_update'] = True
+    return result
 
 
 def save_text(tlo_home, new_text, *, expected_digest=None):
@@ -382,6 +416,20 @@ def set_auto_update(tlo_home, enabled):
     parse_text(original)
     matches = [(line_no, sec, key) for line_no, sec, key, _ in _read_entries(original)[0]
                if (sec, key) == ('general', 'auto_update')]
+    if not matches:
+        lines = original.splitlines(keepends=True)
+        section = next((i for i,line in enumerate(lines)
+                        if re.match(r"(?i)^\s*\[general\]\s*(?:[;#].*)?$",line.rstrip("\r\n"))),None)
+        assignment = "auto_update = " + str(bool(enabled)).lower() + "\n"
+        if section is None:
+            updated = original + ("\n" if original and not original.endswith("\n") else "") + "\n[general]\n" + assignment
+        else:
+            if not lines[section].endswith(("\r","\n")):
+                lines[section] += "\n"
+            lines.insert(section + 1, assignment)
+            updated = "".join(lines)
+        save_text(tlo_home, updated, expected_digest=hashlib.sha256(original_bytes).hexdigest())
+        return
     if len(matches) != 1:
         raise ValueError('Preferences must contain exactly one [general] auto_update entry')
     lines = original.splitlines(keepends=True)
@@ -445,7 +493,8 @@ def edit(root, tlo_home):
     editor.grid(row=0, column=0, sticky='nsew')
     scrollbar_y.grid(row=0, column=1, sticky='ns')
     scrollbar_x.grid(row=1, column=0, sticky='ew')
-    editor.insert('1.0', original)
+    displayed = expose_missing_main_preferences(original)
+    editor.insert('1.0', displayed)
     editor.edit_modified(False)
 
     def destroy_editor():
@@ -453,7 +502,7 @@ def edit(root, tlo_home):
         window.destroy()
 
     def close():
-        if editor.get('1.0', 'end-1c') != original:
+        if editor.get('1.0', 'end-1c') != displayed:
             if not messagebox.askyesno('Unsaved preferences', 'Discard unsaved preferences changes?', parent=window):
                 return
         destroy_editor()

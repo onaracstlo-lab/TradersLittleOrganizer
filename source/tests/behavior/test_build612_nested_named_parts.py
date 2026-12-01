@@ -41,9 +41,8 @@ def _groups(tmp_path, tracks, *, compliant=False, start=None):
 
 @pytest.mark.parametrize("branches,wrapper", [
     ((f"{SHOW} (one)", f"{SHOW} (two)"), "CD1"),
-    ((f"{SHOW} (copy1)", f"{SHOW} (two)"), "flac"),
-    ((f"{SHOW} (alt1)", f"{SHOW} (alt2)"), "Set 1"),
-    ((SHOW, f"{SHOW} (copy1)"), "Disc 1"),
+    ((f"{SHOW} (Set 1)", f"{SHOW} (Set 2)"), "flac"),
+    ((f"{SHOW} (CD1)", f"{SHOW} (CD2)"), "Set 1"),
 ])
 def test_part_branches_with_inner_wrappers_are_one_show(tmp_path, branches, wrapper):
     root, tracks = _make_tree(tmp_path, branches, wrapper)

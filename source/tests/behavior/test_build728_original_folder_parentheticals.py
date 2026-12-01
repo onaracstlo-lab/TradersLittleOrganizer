@@ -56,6 +56,7 @@ def path_only_record(root, name, artist, compliant, db):
     return cfg, folder, _extract_metadata_for_group(cfg, group, matcher)[0]
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize('artist,original_tail,expected_tail', CASES)
 @pytest.mark.parametrize('compliant', [True, False])
 @pytest.mark.parametrize('catalog', [True, False])

@@ -1,0 +1,12 @@
+TLO v2.0 Build 769 — source-local regression (NOT RELEASE-ATTESTED)
+
+Full database-free suite: 3545 passed, 190 skipped, 0 failed, 0 errors, 1 warning, 8 subtests passed (79.26s).
+Full staged-database suite: 3690 passed, 45 skipped, 0 failed, 0 errors, 1 warning, 8 subtests passed (150.15s).
+Exact source test population: 3735 tests plus subtests; no GUI display. The 145 additional local skips are reference-database-dependent tests. Required native CI must stage all three reference masters; no reference database or related export is distributed.
+Final focused regression: 93 passed, including all three working areas, physical full-path and legacy changes, exact catalog and undo, real FLAC inventory with tags enabled and disabled, rollback, protection of roots and metadata, cross-area refusal, redirection refusal, case-only changes and the corrected canonical volume-path assertions. Documentation-focused checks: 15 passed.
+Pinned Ruff 0.16.10 passed, 498 Python files compiled without bytecode; release hygiene/import-use AST and build-lock verification passed. Requirements DOCX rendered to 118 pages; pages 1, 81 and 118 visually verified, other pages matched the prior render.
+
+Historical Build 768 hosted Windows run 46570681359: 2699 passed, 77 skipped, 1 failed, 1 warning, 8 subtests passed; stopped at test_real_inventory_rename_and_copy_delete[False] before signing. Actual inventory was [TEST] plus a drive-letter-free forward-slash path; the assertion expected the native drive-qualified Windows pathname. Build 769 corrects the regression expectation and a similar parent-key assertion, not the inventory storage contract. Missing cities.sqlite warnings in the temporary fixture were not the assertion failure. Hosted Build 769 native acceptance remains pending; no release gate weakened.
+
+Native GUI, mapped/SUBST drives, WSL/NFS/SMB atomic moves, MSI upgrade and signing, and live setlist.fm authentication are not locally attested. Companion Process v185 unchanged.
+Logs: docs/validation/build769-*.txt.

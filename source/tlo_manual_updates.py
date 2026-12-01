@@ -7,6 +7,7 @@ __version__ = _TLO_CANONICAL_VERSION
 import copy
 import ntpath
 import os
+import posixpath
 import tempfile
 import re
 import stat
@@ -362,14 +363,19 @@ def _matching_bootlist_rows(tlo_home: str, original_path: str) -> List[Dict[str,
 def _replace_volume_path_leaf(volume_path: str, old_leaf: str, new_leaf: str) -> str:
     volume, physical = parse_volume_path_value(volume_path)
     physical = str(physical or "").strip()
-    if not physical:
-        new_physical = new_leaf
-    elif "\\" in physical or (len(physical) >= 2 and physical[1] == ":"):
+    # VolumePath is a catalog namespace, not a native filesystem path.
+    # Use POSIX separators for rootless stored paths on every OS (including
+    # already-mixed rows). Preserve explicitly rooted legacy backup paths:
+    # their drive/share identifies the actual cleanup target.
+    if ntpath.splitdrive(physical)[0]:
         parent = ntpath.dirname(physical)
         new_physical = ntpath.join(parent, new_leaf) if parent else new_leaf
+        new_physical = (new_physical.replace("/", "\\") if "\\" in physical
+                        else new_physical.replace("\\", "/"))
     else:
-        parent = os.path.dirname(physical)
-        new_physical = os.path.join(parent, new_leaf) if parent else new_leaf
+        stored = physical.replace("\\", "/")
+        parent = posixpath.dirname(stored.rstrip("/") or stored)
+        new_physical = posixpath.join(parent, new_leaf) if parent else new_leaf
     had_volume_prefix = str(volume_path or "").lstrip().startswith("[")
     return f"[{volume}] {new_physical}" if (volume or had_volume_prefix) else new_physical
 
@@ -499,6 +505,7 @@ def apply_folder_manual_update(
     parent = os.path.dirname(original)
     target = os.path.normpath(os.path.join(parent, new_leaf))
     old_leaf = os.path.basename(original)
+    _validate_manual_home_paths(config.TLOHome, original, target)
 
     rows_to_replace = _matching_bootlist_rows(config.TLOHome, original)
     old_rows_all = read_bootlist(config.TLOHome)
@@ -529,6 +536,8 @@ def apply_folder_manual_update(
             if os.path.lexists(target) and not same_existing_entry(original, target):
                 raise ManualUpdateError(f"New Name already exists beside Original: {target}")
             try:
+                from tlo_relationship_reverse import guard_master_directory_move
+                guard_master_directory_move(config.TLOHome, original, target)
                 rename_folder_exact_case(original, target)
             except Exception as exc:
                 raise ManualUpdateError(f"Unable to rename Original folder: {exc}") from exc
@@ -783,8 +792,61 @@ def _is_redirected(path: str) -> bool:
             bool(getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)))
 
 
+def _related_path_keys(left: str, right: str) -> bool:
+    return left == right or left.startswith(right + "/") or right.startswith(left + "/")
+
+
+def _lexical_path_key(path: str) -> str:
+    return os.path.abspath(path).replace("\\", "/").rstrip("/").casefold()
+
+
+def _strict_descendant(path: str, root: str) -> bool:
+    path = os.path.normcase(os.path.abspath(path))
+    root = os.path.normcase(os.path.abspath(root))
+    try:
+        return path != root and os.path.commonpath((path, root)) == root
+    except ValueError:
+        return False
+
+
+def _inside_real_work_area(path: str, root: str) -> bool:
+    """Require both the written and resolved paths to stay inside a real work area."""
+    if not _strict_descendant(path, root) or not _strict_descendant(
+            os.path.realpath(path), os.path.realpath(root)):
+        return False
+    # Reject links, junctions and mount roots in the work area, including
+    # indirect ancestors and the endpoint itself if it already exists.
+    current = os.path.abspath(path)
+    while True:
+        if os.path.lexists(current) and (_is_redirected(current) or os.path.ismount(current)):
+            return False
+        if os.path.normcase(current) == os.path.normcase(os.path.abspath(root)):
+            return os.path.isdir(current)
+        current = os.path.dirname(current)
+
+
+def _validate_manual_home_paths(home: str, original: str, target: str) -> None:
+    """Protect application data; permit corrections within one managed show area."""
+    if not any(_related_path_keys(key(path), key(home))
+               for key in (_path_key, _lexical_path_key) for path in (original, target)):
+        return
+    for directory in ("dups", "staged", "readyForXfer"):
+        root = os.path.join(home, directory)
+        if (_inside_real_work_area(original, root) and
+                _inside_real_work_area(target, root)):
+            return
+    raise ManualUpdateError(
+        "Cannot move TLOHome, its protected contents, or an ancestor of TLOHome. "
+        "Show folder renames must stay within the same real dups, staged, or readyForXfer folder.")
+
+
 def _validate_bulk_move(home: str, original: str, target: str) -> None:
     """Validate actual endpoints, including same-device and catalog isolation."""
+    from tlo_relationship_reverse import guard_master_directory_move
+    try:
+        guard_master_directory_move(home, original, target)
+    except OSError as exc:
+        raise ManualUpdateError(str(exc)) from exc
     parent = os.path.dirname(target)
     if not os.path.isdir(original) or _is_redirected(original) or os.path.ismount(original):
         raise ManualUpdateError(f"Original must be an existing real show folder, not a link or mount root: {original}")
@@ -792,12 +854,9 @@ def _validate_bulk_move(home: str, original: str, target: str) -> None:
         raise ManualUpdateError(f"Destination parent must already exist as a real directory: {parent}")
     if original == target:
         raise ManualUpdateError("Original and destination are identical.")
-    source_key, target_key, home_key = map(_path_key, (original, target, home))
-    def related(left, right):
-        return left == right or left.startswith(right + "/") or right.startswith(left + "/")
-    if related(source_key, home_key) or related(target_key, home_key):
-        raise ManualUpdateError("Cannot move TLOHome, its contents, or an ancestor of TLOHome.")
-    if source_key != target_key and related(source_key, target_key):
+    _validate_manual_home_paths(home, original, target)
+    source_key, target_key = map(_path_key, (original, target))
+    if source_key != target_key and _related_path_keys(source_key, target_key):
         raise ManualUpdateError("Original and destination must not contain one another.")
     if os.stat(original).st_dev != os.stat(parent).st_dev:
         raise ManualUpdateError("Cross-filesystem moves are not supported by Manual Tweaks; no copy/delete attempted.")

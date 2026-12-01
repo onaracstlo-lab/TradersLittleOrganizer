@@ -13,7 +13,7 @@ SHOW = "Return to Forever 1976-03-07 Olympia Paris, France"
 
 
 def _fixture(tmp_path, names=None):
-    names = names or (f"{SHOW} (copy1)", f"{SHOW} (two)")
+    names = names or (f"{SHOW} (one)", f"{SHOW} (two)")
     root = tmp_path / "inventory" / SHOW
     files = []
     for i, name in enumerate(names):
@@ -90,7 +90,7 @@ def test_copy_delete_moves_one_root_and_preserves_both_children(tmp_path):
     assert published.is_dir() and not root.exists()
     assert new_record.main_dir_path == str(published)
     assert new_group["main_dir_path"] == str(published)
-    assert sorted(p.name for p in published.iterdir()) == sorted([f"{SHOW} (copy1)", f"{SHOW} (two)"])
+    assert sorted(p.name for p in published.iterdir()) == sorted([f"{SHOW} (one)", f"{SHOW} (two)"])
     assert len(list(published.rglob("*.flac"))) == 12
     assert len(list(dest.iterdir())) == 1
     for original in files:
@@ -99,11 +99,9 @@ def test_copy_delete_moves_one_root_and_preserves_both_children(tmp_path):
 
 
 @pytest.mark.parametrize("suffixes", [
-    ("(alt1)", "(copy2)"),
     ("(Set 1)", "(Set 2)"),
     ("(CD1)", "(Disc2)"),
     ("(one)", "(two)"),
-    ("", "(alt1)"),
 ])
 def test_parent_matched_part_labels_form_one_show(tmp_path, suffixes):
     names = [SHOW + (" " + suffix if suffix else "") for suffix in suffixes]
@@ -179,13 +177,13 @@ def test_nonmatching_parent_name_never_claims_child_parts(tmp_path):
     assert len(_groups(tmp_path / "archive", tracks)) == 2
 
 
-def test_explicit_alternate_editions_with_restarted_track_numbers_still_group(tmp_path):
+def test_legacy_alternate_editions_with_restarted_tracks_remain_independent(tmp_path):
     root, _files = _fixture(tmp_path, (f"{SHOW} (copy1)", f"{SHOW} (alt1)"))
     second = root / f"{SHOW} (alt1)"
     for track in second.glob("*.flac"):
         track.rename(second / f"{int(track.name[:2]) - 6:02d} other.flac")
     files = sorted(root.rglob("*.flac"))
     groups = _groups(tmp_path / "inventory", files)
-    assert len(groups) == 1
-    assert groups[0]["main_dir_path"] == str(root)
-    assert groups[0]["music_file_count"] == 12
+    assert len(groups) == 2
+    assert all(g["main_dir_path"] != str(root) for g in groups)
+    assert sum(g["music_file_count"] for g in groups) == 12

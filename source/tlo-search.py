@@ -48,7 +48,7 @@ try:
     from tlo_github_updates import (
         check_for_updates,
         download_update,
-    install_downloaded_msi,
+        install_downloaded_msi,
         is_auto_update_enabled,
         set_auto_update_enabled,
         should_auto_check,
@@ -164,12 +164,16 @@ class AppPaths:
 class CsvRow:
     show: str
     volume_path: str
+    master: str = ""
+    family: str = ""
+    relationship_kind: str = ""
+    part: int = 0
 
     def as_display_values(self) -> tuple[str, str]:
         return (self.show, self.volume_path)
 
     def search_text(self) -> str:
-        return " | ".join(self.as_display_values())
+        return " | ".join((*self.as_display_values(), self.master, self.relationship_kind))
 
 
 class SearchExpressionError(ValueError):
@@ -335,6 +339,7 @@ class BootlistSearchApp:
         self.search_entry: ttk.Combobox | None = None
         self.font_selector: ttk.Combobox | None = None
         self.auto_update_var = tk.BooleanVar(value=False)
+        self.update_status_var = tk.StringVar(value="")
         self._update_check_thread = None
         self.csv_result_windows: List[CsvSearchResultsWindow] = []
         self.available_font_families = self._build_font_family_list()
@@ -496,6 +501,7 @@ class BootlistSearchApp:
 
         ttk.Button(button_frame, text="Execute search", command=self.execute_search).pack(side="left")
         ttk.Button(button_frame, text="Quit", command=self.root.destroy).pack(side="left", padx=(8, 0))
+        ttk.Label(outer, textvariable=self.update_status_var).pack(anchor="w", pady=(6, 0))
 
     def _run_after_menu_closes(self, callback: Callable[[], None]) -> None:
         try:
@@ -532,30 +538,36 @@ class BootlistSearchApp:
 
     def _toggle_auto_update(self) -> None:
         if set_auto_update_enabled is None:
-            messagebox.showerror("TLO Auto update", "The update checker is not available in this build.")
+            messagebox.showerror("Traders Little Organizer™ Auto Update", "The update checker is not available in this build.")
             self.auto_update_var.set(False)
             return
         enabled = bool(self.auto_update_var.get())
         try:
+            if getattr(self, "_preferences_loaded", False):
+                tlo_preferences.set_auto_update(self.paths.tlohome, enabled)
+                self.preferences["general"]["auto_update"] = enabled
             set_auto_update_enabled(self.paths.tlohome, enabled)
         except Exception as exc:
             self.auto_update_var.set(False)
-            messagebox.showerror("TLO Auto update", str(exc))
+            messagebox.showerror("Traders Little Organizer™ Auto Update", str(exc))
             return
         if enabled:
             messagebox.showinfo(
-                "TLO Auto update",
+                "Traders Little Organizer™ Auto Update",
                 "Auto update is enabled. TLO will check GitHub at startup and ask before downloading the preferred signed update to Downloads. On Windows, update_downloads = msi is the default; set update_downloads = zip to download a portable ZIP instead.",
             )
             self._start_update_check(manual=False)
 
     def _startup_auto_update_check(self) -> None:
+        if getattr(self, "_startup_update_checked", False):
+            return
+        self._startup_update_checked = True
         if is_auto_update_enabled is None or should_auto_check is None:
             return
         try:
             if is_auto_update_enabled(self.paths.tlohome):
                 self.auto_update_var.set(True)
-                if should_auto_check(self.paths.tlohome):
+                if should_auto_check(self.paths.tlohome, minimum_hours=0):
                     self._start_update_check(manual=False)
         except Exception:
             self.auto_update_var.set(False)
@@ -575,13 +587,16 @@ class BootlistSearchApp:
             result = check_for_updates(self.paths.tlohome, manual=manual, download=False)
             schedule_tk_after(self.root, 0, lambda: self._finish_update_check(result, manual))
 
+        status = getattr(self, "update_status_var", None)
+        if status is not None:
+            status.set("Checking for Traders Little Organizer™ updates…")
         self._update_check_thread = threading.Thread(target=worker, daemon=True)
         self._update_check_thread.start()
 
     def _ask_auto_update_download(self, result) -> bool:
         decision = {"download": False}
         dialog = tk.Toplevel(self.root)
-        dialog.title("TLO update available")
+        dialog.title("Traders Little Organizer™ update available")
         dialog.transient(self.root)
         dialog.resizable(False, False)
         frame = ttk.Frame(dialog, padding=14)
@@ -637,6 +652,9 @@ class BootlistSearchApp:
             messagebox.showinfo(result.title, result.message)
 
     def _finish_update_check(self, result, manual: bool) -> None:
+        status = getattr(self, "update_status_var", None)
+        if status is not None:
+            status.set(result.title)
         if result.status == "available":
             if self._ask_auto_update_download(result):
                 self._start_auto_update_download(result)
@@ -659,7 +677,7 @@ class BootlistSearchApp:
         try:
             install_downloaded_msi(result)
         except Exception as exc:
-            messagebox.showerror("TLO MSI update", str(exc), parent=self.root)
+            messagebox.showerror("Traders Little Organizer™ MSI update", str(exc), parent=self.root)
             return True
         self.root.destroy()
         return True
@@ -828,7 +846,9 @@ class CsvSearchResultsWindow:
         tree_frame = ttk.Frame(outer)
         tree_frame.pack(fill="both", expand=True)
 
-        self.tree = ttk.Treeview(tree_frame, columns=DISPLAY_COLUMNS, show="headings", selectmode="extended")
+        self.tree = ttk.Treeview(tree_frame, columns=DISPLAY_COLUMNS, show="tree headings", selectmode="extended")
+        self.tree.column("#0", width=32, minwidth=32, stretch=False)
+        self.tree.heading("#0", text="")
 
         for column in DISPLAY_COLUMNS:
             self.tree.heading(column, text=column)
@@ -845,8 +865,16 @@ class CsvSearchResultsWindow:
         tree_frame.rowconfigure(0, weight=1)
         tree_frame.columnconfigure(0, weight=1)
 
-        for idx, row in enumerate(self.rows):
-            self.tree.insert("", "end", iid=str(idx), values=row.as_display_values())
+        self._master_children = {}
+        groups = group_search_rows(self.rows)
+        for master, indices in groups:
+            parent = ""
+            if master:
+                parent = f"master:{indices[0]}"
+                self._master_children[parent] = indices
+                self.tree.insert("", "end", iid=parent, values=(master, f"{len(indices)} recording(s)"), open=True)
+            for idx in indices:
+                self.tree.insert(parent, "end", iid=str(idx), values=self.rows[idx].as_display_values())
 
         button_frame = ttk.Frame(outer)
         button_frame.pack(fill="x", pady=(10, 0))
@@ -926,7 +954,13 @@ class CsvSearchResultsWindow:
             messagebox.showinfo("No selection", "No files are selected.", parent=self.window)
             return
 
-        selected_indices = [int(item_id) for item_id in selected]
+        selected_indices = []
+        for item_id in selected:
+            if item_id.startswith("master:"):
+                selected_indices.extend(getattr(self, "_master_children", {}).get(item_id, []))
+            else:
+                selected_indices.append(int(item_id))
+        selected_indices = list(dict.fromkeys(selected_indices))
         if not enforce_open_limit(self.window, len(selected_indices)):
             return
 
@@ -1381,7 +1415,49 @@ def load_bootlist_rows(csv_path: Path) -> List[CsvRow]:
                 )
             )
 
-    return rows
+    return attach_recording_relationships(csv_path.parent, rows)
+
+
+def attach_recording_relationships(home: Path, rows: Sequence[CsvRow]) -> List[CsvRow]:
+    """Join only exact show/path pairs; ignore missing or stale sidecars."""
+    import json
+    try:
+        with (home / "recording-relationships.json").open("r", encoding="utf-8") as handle:
+            entries = json.load(handle)
+        lookup = {(entry["show"], entry["volume_path"]): entry for entry in entries
+                  if isinstance(entry, dict) and isinstance(entry.get("show"), str)
+                  and isinstance(entry.get("volume_path"), str)}
+    except (OSError, ValueError, TypeError, KeyError):
+        return list(rows)
+    output = []
+    for row in rows:
+        entry = lookup.get((row.show, row.volume_path), {})
+        try:
+            part = int(entry.get("relationship_part") or 0)
+        except (ValueError, TypeError):
+            part = 0
+        output.append(CsvRow(row.show, row.volume_path,
+            str(entry.get("relationship_base") or ""),
+            str(entry.get("relationship_family") or ""),
+            str(entry.get("relationship_kind") or ""), part))
+    return output
+
+
+def group_search_rows(rows: Sequence[CsvRow]):
+    """Preserve exact child identities and order parts by their explicit index."""
+    indexed = {}
+    for i, row in enumerate(rows):
+        key = (row.family, row.master) if row.family and row.master and row.relationship_kind != "uncertain" else ("single", i)
+        indexed.setdefault(key, []).append(i)
+    result = []
+    for key, indices in indexed.items():
+        master = rows[indices[0]].master if key[0] != "single" else ""
+        if len(indices) == 1 and rows[indices[0]].relationship_kind == "primary":
+            master = ""
+        indices.sort(key=lambda i: (rows[i].part, rows[i].relationship_kind == "copy", rows[i].show.casefold()))
+        result.append((master, indices))
+    return result
+
 
 def tokenize_search_expression(text: str) -> List[str]:
     """Tokenize explicit boolean syntax while preserving literal show qualifiers."""

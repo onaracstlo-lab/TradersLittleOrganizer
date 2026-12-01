@@ -90,6 +90,7 @@ def _fixture(tmp_path, matcher):
     return config, folder, group, record
 
 
+@pytest.mark.requires_reference_db('artists.sqlite')
 def test_user_report_full_setlist_identification_and_real_folder_rename(tmp_path, matcher):
     config, source, group, record = _fixture(tmp_path, matcher)
     original = {p.name: p.read_bytes() for p in source.iterdir()}
@@ -109,6 +110,7 @@ def test_user_report_full_setlist_identification_and_real_folder_rename(tmp_path
     assert dest.is_dir() and not any(line.startswith("RENAME_COMPLIANTLY: ") for line in messages)
 
 
+@pytest.mark.requires_reference_db('artists.sqlite')
 @pytest.mark.parametrize("mode", ["copy", "copy-delete", "add-shows"])
 def test_other_workflows_use_identical_guard(tmp_path, matcher, mode):
     from tlo_inventory_update import _metadata_to_record_dict, _rename_add_shows_folder_compliantly
@@ -157,6 +159,7 @@ def test_other_identity_and_conflicting_dates_still_protected(source):
     assert not safe_rename_target(source, TARGET, artist=ARTIST, date=DATE, verified_prefix="rw2c")[0]
 
 
+@pytest.mark.requires_reference_db('artists.sqlite')
 def test_numeric_alias_requires_unique_db_proof(matcher):
     assert matcher.exact_map["rw2c"] == {ARTIST}
     assert not safe_rename_target(SOURCE, TARGET, artist=ARTIST, date=DATE)[0]

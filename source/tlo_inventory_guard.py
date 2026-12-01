@@ -137,7 +137,7 @@ def archive_inventory_metadata(config):
         # close the underlying file before the Windows-compatible replace.
         with open(pending, "wb") as stream:
             with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as out:
-                for name in ("bootlist.csv", "setlist-index.json", "unidentifiedShows.txt", "artistsNotInDatabase.txt"):
+                for name in ("bootlist.csv", "setlist-index.json", "recording-relationships.json", "unidentifiedShows.txt", "artistsNotInDatabase.txt"):
                     path = home / name
                     if path.is_file():
                         out.write(path, name)
@@ -169,7 +169,7 @@ def restore_inventory_metadata(config):
     with zipfile.ZipFile(backup) as src:
         # Only our explicitly enumerated files are restored. Storage identity history
         # is not rolled back; it may include a valid new registration.
-        managed = ("bootlist.csv", "setlist-index.json", "unidentifiedShows.txt", "artistsNotInDatabase.txt")
+        managed = ("bootlist.csv", "setlist-index.json", "recording-relationships.json", "unidentifiedShows.txt", "artistsNotInDatabase.txt")
         names = set(src.namelist())
         for name in managed:
             dest = home / name

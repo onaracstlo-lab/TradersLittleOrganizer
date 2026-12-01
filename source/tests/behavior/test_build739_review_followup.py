@@ -67,6 +67,7 @@ def test_successful_repair_preserves_original(tmp_path):
     assert not list(tmp_path.glob(".tlo-deleteDupes-backup-*.flac"))
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_aux_article_and_accent_matches():
     import searchAuxDBs as aux
     obj = SimpleNamespace(db_path=ROOT / "TLO_DBs" / "artists.sqlite",

@@ -4822,13 +4822,14 @@ def test_v265_inventory_leaves_unidentified_show_in_place_before_copy_delete_or_
 
     records = P.process_groups_for_search_path_v2(config, artist_matcher=None)
 
-    assert records == [record]
+    assert records == []  # Unmoved Copy/Delete sources must never become destination inventory.
     assert source.is_dir()
     assert audio.is_file()
     assert list(destination.iterdir()) == []
     assert record.main_dir_path == str(source)
     assert any("TAG_COPY_AND_DELETE_SKIP" in message for message in logs.tag_messages)
     assert any("TAG_SKIP" in message for message in logs.tag_messages)
+    assert any("COPY_DELETE_FAILED_NOT_INVENTORIED" in message for message in logs.conflict_messages)
 
 
 def test_v265_standalone_tagger_does_not_rename_unidentified_group(tmp_path, monkeypatch):
@@ -7151,7 +7152,8 @@ def test_v319_gui_forced_exits_sweep_children_before_os_exit():
     assert "terminate_all_children()" in source
     assert "flush_standard_streams()" in source
     assert "os._exit(code)" in source
-    assert source.count("self._force_exit_after_child_cleanup(130)") >= 3
+    assert "def _await_safe_quit" in source
+    assert "worker.is_alive()" in source
 
 
 def test_v319_cli_keyboard_interrupt_cleans_newly_allocated_tokens():

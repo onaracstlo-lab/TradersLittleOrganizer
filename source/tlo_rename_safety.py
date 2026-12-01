@@ -12,8 +12,10 @@ import re
 import unicodedata
 from datetime import date as calendar_date
 
-from tlo_constants import MONTHS
-from tlo_text_utils import compact_ws, split_trailing_parenthetical_groups
+from tlo_constants import MONTHS, US_STATE_CODE_TO_NAME
+from tlo_relationships import strip_classification_markers
+from tlo_text_utils import compact_ws, split_trailing_parenthetical_groups, standard_ascii_text
+from tlo_security import windows_reserved_folder_name
 
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 _NUMBER = re.compile(r"(?<!\d)\d+(?!\d)")
@@ -137,15 +139,77 @@ _SHORTHAND_LEAF = re.compile(
 )
 
 
+_COMPACT_SOURCE_LEAF = re.compile(
+    r"(?P<prefix>[A-Za-z][A-Za-z0-9]{0,5}?)(?P<date>\d{6})"
+    r"[._-](?P<source>aud|sbd|mtx|matrix)(?:[._-](?P<mic>[A-Za-z][A-Za-z0-9]{0,7}))?"
+    r"\.(?P<format>flac16|flac24|flac)", re.I)
+
+
+def compact_source_leaf(source: str):
+    core, _ = split_trailing_parenthetical_groups(source)
+    return _COMPACT_SOURCE_LEAF.fullmatch(core.strip())
+
+
+# Full artist/date plus an explicitly delimited venue.city,STATE.source...flac
+# trading name. This explicit, non-parenthesized technical tail is extraneous
+# to the compliant identity. Do not treat arbitrary periods in ordinary show
+# names as separators or remove an unrecognized tail. Parentheticals remain
+# independently protected.
+_DOTTED_PLACE_TAIL = re.compile(
+    r"(?P<venue>[^,()]+?)\.(?P<city>[^.,()]+),\s*(?P<region>[A-Z]{2})\."
+    r"(?P<note>(?i:aud|sbd|sdb|mtx|matrix|fm|soundboard|audience)"
+    r"(?:\.[A-Za-z0-9_-]{1,40}){0,8}\.(?i:flac(?:16|24)?(?:44|48|88|96|176|192)?))"
+)
+
+
+def dotted_source_place_leaf(source: str, artist: str, date: str):
+    """Recognize only a full literal artist and exact calendar date."""
+    if not artist or not _FULL_DATE.fullmatch(date):
+        return None
+    try:
+        calendar_date.fromisoformat(date)
+    except ValueError:
+        return None
+    core, _ = split_trailing_parenthetical_groups(source)
+    prefix = re.match(re.escape(artist.strip()) + r"\s+" + re.escape(date) + r"\s+", core, re.I)
+    match = _DOTTED_PLACE_TAIL.fullmatch(core[prefix.end():].strip()) if prefix else None
+    if not match or match["region"] not in US_STATE_CODE_TO_NAME:
+        return None
+    if not match["venue"].strip() or not match["city"].strip():
+        return None
+    return match
+
+
+def dotted_place_city(city: str, region: str) -> str:
+    """The existing SF shortcut is unambiguous only with explicit California."""
+    if city.strip().casefold() == "sf" and region == "CA":
+        return "San Francisco"
+    return city.strip()
+
+
 def shorthand_artist_prefix(source: str) -> str:
     core, _ = split_trailing_parenthetical_groups(source)
-    match = _SHORTHAND_LEAF.fullmatch(core.strip())
+    match = _SHORTHAND_LEAF.fullmatch(core.strip()) or compact_source_leaf(core)
     return match.group("prefix") if match else ""
 
 
 def _normalize_verified_trading_leaf(source: str, target: str, artist: str,
                                      date: str, verified_prefix: str) -> str:
     core, suffixes = split_trailing_parenthetical_groups(source)
+    compact = compact_source_leaf(core)
+    if compact and verified_prefix:
+        try:
+            selected = calendar_date.fromisoformat(date)
+        except ValueError:
+            return source
+        if (compact["prefix"].casefold() == verified_prefix.casefold()
+                and compact["date"] == selected.strftime("%y%m%d")
+                and date in _FULL_DATE.findall(target)):
+            # Keep all source-qualified information (SBD/MG, etc.) protected;
+            # normal 16-bit FLAC format is redundant, 24-bit must survive.
+            note = compact_ws(" ".join([compact["source"], compact["mic"] or "",
+                                        compact["format"] if compact["format"].casefold() == "flac24" else ""]))
+            return compact_ws(" ".join([artist, date, f"({note})", *suffixes]))
     match = _SHORTHAND_LEAF.fullmatch(core.strip())
     if not match or not artist.strip() or not _FULL_DATE.fullmatch(date):
         return source
@@ -182,7 +246,7 @@ def spaced_album_separator(show_name: str, artist: str, date: str) -> str:
     return f"{artist.strip()} - {match.group(1)}" if match else show_name
 
 
-def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "", date: str = "", verified_prefix: str = "") -> tuple[str, str]:
+def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "", date: str = "", verified_prefix: str = "", relationship_reclassification: bool = False) -> tuple[str, str]:
     """Return (accepted target, reason); empty target means do not rename.
 
     Except for exact case and lossless undated Artist/Album separator repairs,
@@ -217,8 +281,23 @@ def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "
         return "", "resolved artist missing from proposed name"
     # Recognize a *proved equivalent* human-readable source date.  The rest
     # of the source identity remains protected from deletion.
-    comparable_source = _normalize_verified_trading_leaf(source, target, artist, date, verified_prefix)
+    identity_source = strip_classification_markers(source, include_parts=True) if relationship_reclassification else source
+    comparable_source = _normalize_verified_trading_leaf(identity_source, target, artist, date, verified_prefix)
     comparable_source = _normalize_verifiable_source_date(comparable_source, target)
+    dotted = dotted_source_place_leaf(identity_source, artist, date)
+    if dotted:
+        # Only discard the recognized, explicitly delimited non-parenthesized
+        # technical tail. Keep the original venue, city, state and all actual
+        # source parentheticals subject to the ordinary identity guards.
+        core, suffixes = split_trailing_parenthetical_groups(identity_source)
+        head = core[:len(core) - len(dotted[0])].strip()
+        city = dotted["city"].strip()
+        canonical = dotted_place_city(city, dotted["region"])
+        if re.search(rf"(?<!\w){re.escape(canonical)},\s*{dotted['region']}(?!\w)", target, re.I):
+            city = canonical
+        comparable_source = compact_ws(" ".join([
+            head, dotted["venue"].strip(), city + ",", dotted["region"], *suffixes
+        ]))
     # A year cannot disappear, and yyyy-xx-xx never replaces a known full date.
     source_years = set(_YEAR.findall(comparable_source))
     target_years = set(_YEAR.findall(target))
@@ -241,10 +320,25 @@ def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "
     missing = (_words(comparable_source) - _date_months(comparable_source) - _GENERIC) - _words(target)
     if missing:
         return "", "source identifying text would be lost: " + ", ".join(sorted(missing))
-    if not _ordinary_suffixes_preserved(source, target):
+    if not _ordinary_suffixes_preserved(identity_source, target):
         return "", "trailing recording parenthetical would be lost or altered"
     # Case changes remain permitted. Prevent losing commas/other punctuation
     # alone, which otherwise causes run-two rename churn.
     if source != target and re.sub(r"[,;]", "", source) == re.sub(r"[,;]", "", target):
         return "", "punctuation-only reduction"
     return target, ""
+
+
+INVALID_FOLDER_CHARS_RE = re.compile(r'[<>:"/\\|?*]+')
+
+
+def safe_compliant_folder_name(show_name: str, fallback: str = "TLO Show") -> str:
+    fallback_ascii = standard_ascii_text(fallback, fallback="TLO Show") or "TLO Show"
+    value = standard_ascii_text(show_name, fallback=fallback_ascii)
+    value = INVALID_FOLDER_CHARS_RE.sub(" ", value)
+    value = re.sub(r"\s+", " ", value).strip(" .")
+    if windows_reserved_folder_name(value):
+        value = f"{value} - TLO"
+    return value or fallback_ascii or "TLO Show"
+
+

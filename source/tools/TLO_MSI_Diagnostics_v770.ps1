@@ -30,7 +30,7 @@ foreach ($path in @('C:\.tlo','F:\.tlo','C:\Config.Msi','F:\Config.Msi')) {
 Write-Output '=== Registered per-user TLO uninstall entry ==='
 # Do NOT use Win32_Product: enumerating it may trigger MSI repair.
 Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.DisplayName -eq 'Traders Little Organizer' } |
+    Where-Object { $_.DisplayName -in @('Traders Little Organizer', ('Traders Little Organizer' + [char]0x2122)) } |
     Select-Object DisplayName, DisplayVersion, PSChildName, InstallLocation, InstallSource, UninstallString | Format-List
 Write-Output '=== Recent installer events (read-only) ==='
 Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='MsiInstaller';StartTime=(Get-Date).AddDays(-3)} -MaxEvents 60 -ErrorAction SilentlyContinue |

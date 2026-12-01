@@ -1,0 +1,5 @@
+TLO v2.0 Build 765 — local regression results
+37 focused tests passed: 13 retained Build 763 relationship tests, 10 Build 764 metadata/preference/update/branding checks, and 14 Build 765 integration and safety tests. Local synthetic fixtures used an inert no-tag-read Mutagen stub because platform dependencies could not be installed. These do not attest actual tags, audio decoding, live update endpoints, native GUI/MSI, or signing.
+See docs/validation/build765-focused.txt for test-by-test results. CI and native release approval remain required.
+
+Additional local checks: all 492 Python files compiled without bytecode; all-source AST import-use audit passed (0 issues); both current Requirements/catalog/manual/FAQ/README contract tests passed; current release hygiene and companion Process v185 raw source/database exclusion and documentation readiness checks passed. Native pinned Ruff, native document rendering, CI and signed acceptance remain pending.

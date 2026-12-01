@@ -1,3 +1,11 @@
+Build 770 / Process v185: Correct legacy Manual Tweaks catalog path separators and strengthen Windows/POSIX exact storage tests.
+Build 769 / Process v185: Permit Manual Tweaks within the three working areas; correct portable bootlist and parent-path regression assertions.
+Build 768 / Process v185: Deep review remediation and release-test integrity.
+Build 767 / Process v185: Dotted source-tail normalization and fail-closed Copy/Delete inventory.
+Build 766 / Process v185: Guarded reverse artist resolution in Thorough non-compliant mode.
+Build 765 / Process v185: Complete flat mixed recording relationships, shared pre-mutation planning, Tag and Add Shows integration, exact per-folder setlists, and guarded dated master reversal.
+Build 764 / Process v185: Trading setlist headers, event preference, startup discovery and trademark.
+Build 763 / Process v185: FLAC manifest relationships, logical collection masters and safe same-parent aggregation.
 Build 762 / Process v185: Manual Tweaks full-path batch moves and inventory replacement with rollback and undo.
 Build 761 / Process v184: isolate native MSI progress smoke fixture from signer/installation state; no runtime change.
 Build 760 / Process v183: MSI signer authorization survives normal Artifact Signing issuer rotation; preserve exact TLOHome drive and path; add fail-closed destination and rollback diagnostics.

@@ -154,7 +154,7 @@ def test_same_volume_collision_race_keeps_existing_foreign_directory(tmp_path,mo
     monkeypatch.setattr(t,'_publish_staged_directory_noreplace',race)
     result,_=t.prepare_inventory_copy_delete_target(c,g,r)
     assert n==[1] and (dst/src.name/'other.txt').read_bytes()==b'not ours'
-    assert Path(result['main_dir_path']).name.endswith('(alt1)')
+    assert Path(result['main_dir_path']).name.endswith('(collision1)')
     assert not src.exists() and not list(dst.glob('.tlo-partial-*'))
 
 

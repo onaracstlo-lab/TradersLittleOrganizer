@@ -59,14 +59,23 @@ def _needs_tk_at_collection(path):
     # misses these dependencies. The module name and loader call are
     # both necessary, to avoid skipping harmless source-text inspections.
     gui_names = {'tlo-main.py', 'tlo-search.py', 'searchAuxDBs.py'}
-    has_gui_filename = any(isinstance(node, ast.Constant) and
-                           isinstance(node.value, str) and node.value in gui_names
-                           for node in ast.walk(module))
-    has_dynamic_import = any(isinstance(node, ast.Call) and
-                             ((isinstance(node.func, ast.Attribute) and node.func.attr == 'spec_from_file_location') or
-                              (isinstance(node.func, ast.Name) and node.func.id == 'spec_from_file_location'))
-                             for node in ast.walk(module))
-    return has_gui_filename and has_dynamic_import
+    # A loader may receive a previously constructed filename or helper
+    # parameter, so retain gating for ambiguous dynamic loaders. A loader
+    # whose explicit Python filename is unrelated to Tk (e.g. WiX generation)
+    # must not gate a module merely containing GUI source-text assertions.
+    has_gui = any(isinstance(n, ast.Constant) and isinstance(n.value, str)
+                  and n.value in gui_names for n in ast.walk(module))
+    for node in ast.walk(module):
+        if not isinstance(node, ast.Call) or not (
+            (isinstance(node.func, ast.Attribute) and node.func.attr == 'spec_from_file_location') or
+            (isinstance(node.func, ast.Name) and node.func.id == 'spec_from_file_location')):
+            continue
+        filenames = {n.value for n in ast.walk(node) if isinstance(n, ast.Constant)
+                     and isinstance(n.value, str) and n.value.endswith(".py")}
+        if filenames & gui_names or (not filenames and has_gui):
+            return True
+    return False
+
 
 
 def _tkinter_is_available():
@@ -202,3 +211,19 @@ if _ci_enabled() and not _TKINTER_AVAILABLE:
     raise RuntimeError("CI requires Tkinter; GUI tests cannot silently disappear")
 
 _start_ci_xvfb_if_needed()
+
+
+def pytest_collection_modifyitems(config, items):
+    """Missing external masters are a local skip, never a release-CI pass."""
+    home = Path(__file__).resolve().parent / "TLO_DBs"
+    for item in items:
+        marker = item.get_closest_marker("requires_reference_db")
+        if marker is None:
+            continue
+        missing = [name for name in marker.args if not (home / name).is_file()]
+        if not missing:
+            continue
+        reason = "External reference database(s) not staged: " + ", ".join(missing)
+        if _ci_enabled():
+            raise pytest.UsageError(reason + "; CI requires the complete reference masters")
+        item.add_marker(pytest.mark.skip(reason=reason))

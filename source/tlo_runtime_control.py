@@ -19,6 +19,7 @@ _pause_requested = threading.Event()
 _lock = threading.RLock()
 _active_executor = None
 _active_pause_proxy = None
+_active_cancel_proxy = None
 _worker_priority_applied = False
 _windows_original_priority = None
 _throttle_state = threading.local()
@@ -39,10 +40,34 @@ def clear_cancel_request():
 
 def request_cancel():
     _cancel_requested.set()
+    with _lock:
+        proxy = _active_cancel_proxy
+    if proxy is not None:
+        try:
+            proxy.set()
+        except (OSError, EOFError) as exc:
+            debug_suppressed_exception(__name__, exc)
+
+
+def register_active_cancel_proxy(proxy):
+    global _active_cancel_proxy
+    with _lock:
+        _active_cancel_proxy = proxy
+        if proxy is not None and _cancel_requested.is_set():
+            proxy.set()
 
 
 def is_cancel_requested():
-    return _cancel_requested.is_set()
+    if _cancel_requested.is_set():
+        return True
+    with _lock:
+        proxy = _active_cancel_proxy
+    if proxy is not None:
+        try:
+            return bool(proxy.is_set())
+        except (OSError, EOFError):
+            return True  # lost coordinator: stop, never continue mutations
+    return False
 
 
 def request_pause():
@@ -86,6 +111,14 @@ def unregister_active_pause_proxy(proxy=None):
         if proxy is None or _active_pause_proxy is proxy:
             _active_pause_proxy = None
 
+
+
+def initialize_inventory_worker(mode, pause_event, cancel_event):
+    """Bind process-shared events during spawn/fork, without resetting state."""
+    global _active_pause_proxy, _active_cancel_proxy
+    _active_pause_proxy = pause_event
+    _active_cancel_proxy = cancel_event
+    apply_worker_process_priority(mode)
 
 def _proxy_pause_requested(config=None):
     proxy = getattr(config, "runtime_pause_proxy", None) if config is not None else None

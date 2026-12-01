@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DB = ROOT / 'TLO_DBs' / 'cities.sqlite'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_valid_shipping_sqlite_has_proto_schema():
     assert DB.stat().st_size > 1_000_000
     with closing(sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)) as conn, conn:
@@ -26,6 +27,7 @@ def test_valid_shipping_sqlite_has_proto_schema():
         assert conn.execute('pragma quick_check').fetchone()[0] == 'ok'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_explicit_geography_corrects_only_approved_typo():
     assert resolve_city('San Fransisco', 'CA', str(DB.parent))['status'] == 'FUZZY_HIGH'
     assert corrected_city('San Fransisco', 'CA', 'USA', str(DB.parent)) == 'San Francisco'
@@ -36,6 +38,7 @@ def test_explicit_geography_corrects_only_approved_typo():
     assert resolve_city('Portland', '', str(DB.parent))['status'] == 'AMBIGUOUS'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_folder_parser_recovers_multiword_city_boundary_without_swallowing_venue():
     assert _parse_string2('Great Hall San Fransisco CA', tlo_dbs_dir=str(DB.parent))[:3] == (
         'Great Hall', 'San Francisco', 'CA')
@@ -54,6 +57,7 @@ def test_setlist_parser_does_not_confuse_colombia_with_colorado():
     assert got[1] == ''
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_selected_setlist_corrects_anchored_typo_and_keeps_raw_evidence(tmp_path):
     setlist = tmp_path / 'concert.txt'
     setlist.write_text('Artist: Phish\nDate: 1997-01-02\nVenue: Civic Center\nLocation: San Fransisco, CA\n\n01. First Song\n', encoding='utf-8')
@@ -78,12 +82,14 @@ def test_city_without_geography_must_be_unique_and_complete():
     assert split_city_suffix('Red Rocks Boulder', 'CO', '') is None
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_sqlite_catalog_provides_exact_city_index():
     catalog = catalog_for_tlo(str(DB.parent))
     assert catalog and catalog.lookup_exact('Cologne') is not None
     assert catalog.lookup_exact('London') is not None
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_stage_sqlite_read_only_without_modifying_master(tmp_path):
     source = tmp_path / 'source'; dist = tmp_path / 'distribution'
     (source / 'TLO_DBs').mkdir(parents=True); dist.mkdir()
@@ -95,6 +101,7 @@ def test_stage_sqlite_read_only_without_modifying_master(tmp_path):
     assert (source / 'TLO_DBs' / 'cities.sqlite').read_bytes() == original
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_prototype_cli_uses_runtime_TLO_DBs_default():
     import json
     import subprocess

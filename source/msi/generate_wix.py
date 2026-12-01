@@ -21,7 +21,7 @@ ET.register_namespace("ui", UI_NS)
 # Stable identity. Do NOT change after shipping the first MSI.
 UPGRADE_CODE = "{B5B5E48C-0AC6-44F5-8E80-8EB1AE8BA2B2}"
 COMPONENT_NAMESPACE = uuid.UUID("96bd23cc-55ca-4916-836d-9b811e5a1556")
-PACKAGE_NAME = "Traders Little Organizer"
+PACKAGE_NAME = "Traders Little Organizer\u2122"
 MANUFACTURER = "Traders Little Organizer"
 PER_USER_INSTALL_KEY = r"Software\TradersLittleOrganizer\Installer"
 PER_USER_COMPONENTS_KEY = r"Software\TradersLittleOrganizer\Installer\Components"

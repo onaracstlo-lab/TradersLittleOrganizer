@@ -1,0 +1,12 @@
+TLO v2.0 Build 763 — local candidate evidence only
+PYTHONPATH=. python tests/behavior/test_build763_relationships.py
+13 tests passed using synthetic files (no claim of valid FLAC decoding).
+Tests cover suffix stripping, ancillary independence, transfer-integrity
+separation, self-copy exclusion, ordered parts, similar venue alternate,
+early/late, unrelated venue, uncertainty, guarded renaming, physical
+master aggregation, unrelated destination refusal, injected rollback,
+and exact setlist lookup from grouped Search.
+In-memory compilation of 489 Python files passed.
+Full regression not run: pinned pytest and mutagen unavailable in this
+workspace; package installation was blocked. Native GUI/CI not attested.
+Prior Build 762 results are archived separately, not reused as current.

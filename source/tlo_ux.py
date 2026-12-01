@@ -107,6 +107,7 @@ class PreviewResult:
     issues: list[RunIssue] = field(default_factory=list)
     elapsed_seconds: float = 0.0
     truncated: bool = False
+    relationship_plan: dict = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -438,7 +439,8 @@ def _preview_config_for_root(config, root: str, complete_path_file: str, result:
     preview_config.current_run_log_tokens = []
 
     def add_discovery_issue(category: str, message: str) -> None:
-        result.issues.append(RunIssue(category, message, root, "warning", "preview"))
+        severity = "error" if category == "Inaccessible path" else "warning"
+        result.issues.append(RunIssue(category, message, root, severity, "preview"))
 
     preview_config.logs = _PreviewLogSink(complete_path_file, add_discovery_issue)
     if not str(getattr(preview_config, "artist_sqlite_db_file", "") or "").strip():
@@ -471,11 +473,6 @@ def preview_operation(
     cancel_check=None,
 ) -> PreviewResult:
     """Resolve show metadata and planned tags without changing user content."""
-    from initial_dir_walk_lib import initial_dir_walk
-    from tlo_artist_db import load_artist_matcher
-    from tlo_phase23_v2 import _build_groups_from_search_path
-    from tlo_tag_lib import build_dry_run_group_plan
-
     started = time.monotonic()
     result = PreviewResult(operation=operation)
     tagger = operation.casefold().startswith("tag")
@@ -512,6 +509,23 @@ def preview_operation(
 
     result.roots = [root for root, _mode, _destination in roots]
     include_tags = _include_tag_details(config, tagger=tagger)
+    batches = []
+    # Preserve temporary discovery logs through the second pass. The first
+    # pass scans all roots, the second renders the globally classified plans.
+    with tempfile.TemporaryDirectory(prefix="tlo-dry-run-") as shared_temp:
+        _preview_roots(config, roots, tagger, tag_jobs, tag_job_map, result, include_tags,
+                       sample_limit, cancel_check, batches, shared_temp)
+    result.elapsed_seconds = time.monotonic() - started
+    return result
+
+
+def _preview_roots(config, roots, tagger, tag_jobs, tag_job_map, result, include_tags,
+                   sample_limit, cancel_check, batches, shared_temp):
+    from initial_dir_walk_lib import initial_dir_walk
+    from tlo_artist_db import load_artist_matcher
+    from tlo_phase23_v2 import _build_groups_from_search_path, _extract_metadata_for_group
+    from tlo_tag_lib import build_dry_run_group_plan
+    from tlo_relationships import build_relationship_plan, read_record_titles, relationship_conflicts
 
     for root, copy_mode, _copy_destination in roots:
         if cancel_check and cancel_check():
@@ -522,133 +536,199 @@ def preview_operation(
             continue
 
         try:
-            with tempfile.TemporaryDirectory(prefix="tlo-dry-run-") as temp_dir:
-                complete_path_file = os.path.join(temp_dir, "compP.log")
-                Path(complete_path_file).touch()
-                preview_config = _preview_config_for_root(config, root, complete_path_file, result)
-                if tagger and tag_jobs is not None:
-                    job = tag_job_map.get(os.path.normcase(os.path.normpath(root)), {})
-                    preview_config.current_slam = str(job.get("slam") or "").strip()
-                    global_mode_selected = bool(
-                        getattr(config, "tag_during_inventory", False)
-                        or getattr(config, "tag_copy_during_inventory", False)
-                        or str(getattr(config, "tag_copy_and_delete_path", "") or "").strip()
-                    )
-                    if not global_mode_selected:
-                        if copy_mode == "copy":
-                            preview_config.tag_copy_during_inventory = True
-                            preview_config.tag_copy_destination = _copy_destination
-                        elif copy_mode == "copy-delete":
-                            preview_config.tag_copy_and_delete_path = _copy_destination
-                initial_dir_walk(preview_config, root)
-                groups = _build_groups_from_search_path(preview_config, root)
-                collection_plans = []
-                if not tagger:
-                    from tlo_sibling_collections import discover_collection_plans, _logged_media_paths
-                    collection_plans = discover_collection_plans(root, _logged_media_paths(complete_path_file))
-                for collection in collection_plans:
-                    result.samples.append(PreviewItem(
-                        path=collection.final_path, media_files=0, shn_files=0,
-                        actions=(f"WOULD CONSOLIDATE {len(collection.members)} sibling folders (no changes in Dry Run)",),
-                        show_name=collection.base_name, artist='', album=collection.base_name,
-                        track_source='', notes=(
-                            'Actual run groups these sibling collections into this container; the operation is not currently reversible through TLO Reverse',
-                        ),
-                    ))
-                    result.issues.append(RunIssue(
-                        'Sibling collection consolidation',
-                        f"Would consolidate {len(collection.members)} folders into {collection.final_path}; TLO Reverse does not undo this consolidation",
-                        collection.final_path, 'warning', 'preview',
-                    ))
-                try:
-                    artist_matcher = load_artist_matcher(preview_config)
-                except Exception as exc:
-                    artist_matcher = None
-                    result.issues.append(RunIssue(
-                        "Artist database unavailable",
-                        f"Artist master-name matching was skipped during this dry run: {exc}",
-                        root,
-                        "warning",
-                        "preview",
-                    ))
+            temp_dir = tempfile.mkdtemp(dir=shared_temp)
+            complete_path_file = os.path.join(temp_dir, "compP.log")
+            Path(complete_path_file).touch()
+            preview_config = _preview_config_for_root(config, root, complete_path_file, result)
+            if not tagger:
+                prepared_items = getattr(config, "prepared_inventory_items", []) or []
+                settings = next((item for item in prepared_items if os.path.normcase(os.path.normpath(item[0])) == os.path.normcase(os.path.normpath(root))), None)
+                if settings:
+                    preview_config.current_slam = str(settings[1] or "").strip()
+                    preview_config.current_volume_label = settings[2]
+                    preview_config.current_volume_key = settings[3]
+                else:
+                    for input_item in parse_search_path_input(
+                            getattr(config, "search_path_override", ""),
+                            slam_override=getattr(config, "search_path_slam_override", ""),
+                            copy_override=getattr(config, "search_path_copy_override", ""),
+                            copy_delete_override=getattr(config, "search_path_copy_delete_override", "")):
+                        if os.path.normcase(os.path.normpath(input_item[1])) == os.path.normcase(os.path.normpath(root)):
+                            preview_config.current_slam = str(input_item[2] or "").strip()
+                            break
+                preview_config.current_path_copy_destination = _copy_destination if copy_mode == "copy" else ""
+                preview_config.current_path_copy_delete_destination = _copy_destination if copy_mode == "copy-delete" else ""
+                if not getattr(preview_config, "tag_copy_and_delete_path", "") and copy_mode == "copy-delete":
+                    preview_config.tag_copy_and_delete_path = _copy_destination
+                elif not getattr(preview_config, "tag_copy_and_delete_path", "") and copy_mode == "copy":
+                    preview_config.tag_copy_during_inventory = True
+                    preview_config.tag_copy_destination = _copy_destination
+            if tagger and tag_jobs is not None:
+                job = tag_job_map.get(os.path.normcase(os.path.normpath(root)), {})
+                preview_config.current_slam = str(job.get("slam") or "").strip()
+                global_mode_selected = bool(
+                    getattr(config, "tag_during_inventory", False)
+                    or getattr(config, "tag_copy_during_inventory", False)
+                    or str(getattr(config, "tag_copy_and_delete_path", "") or "").strip()
+                )
+                if not global_mode_selected:
+                    if copy_mode == "copy":
+                        preview_config.tag_copy_during_inventory = True
+                        preview_config.tag_copy_destination = _copy_destination
+                    elif copy_mode == "copy-delete":
+                        preview_config.tag_copy_and_delete_path = _copy_destination
+            from tlo_sibling_collections import assert_no_interrupted_sibling_consolidations
+            assert_no_interrupted_sibling_consolidations(root)
+            initial_dir_walk(preview_config, root)
+            groups = _build_groups_from_search_path(preview_config, root)
+            collection_plans = []
+            if not tagger and bool(getattr(preview_config, "rename_compliantly", False)):
+                from tlo_sibling_collections import discover_collection_plans, _logged_media_paths
+                collection_plans = discover_collection_plans(root, _logged_media_paths(complete_path_file))
+            for collection in collection_plans:
+                result.samples.append(PreviewItem(
+                    path=collection.final_path, media_files=0, shn_files=0,
+                    actions=(f"WOULD CONSOLIDATE {len(collection.members)} sibling folders (no changes in Dry Run)",),
+                    show_name=collection.base_name, artist='', album=collection.base_name,
+                    track_source='', notes=(
+                        'Actual run groups these sibling collections into this container; the operation is not currently reversible through TLO Reverse',
+                    ),
+                ))
+                result.issues.append(RunIssue(
+                    'Sibling collection consolidation',
+                    f"Would consolidate {len(collection.members)} folders into {collection.final_path}; TLO Reverse does not undo this consolidation",
+                    collection.final_path, 'warning', 'preview',
+                ))
+            try:
+                artist_matcher = None if preview_config.current_slam else load_artist_matcher(preview_config)
+            except Exception as exc:
+                artist_matcher = None
+                result.issues.append(RunIssue(
+                    "Artist database unavailable",
+                    f"Artist master-name matching was skipped during this dry run: {exc}",
+                    root,
+                    "warning",
+                    "preview",
+                ))
 
-                for group_number, group in enumerate(groups, start=1):
-                    if cancel_check and cancel_check():
-                        result.issues.append(RunIssue("Preview cancelled", "Preview was cancelled.", root, "warning", "preview"))
-                        break
-                    group["group_number"] = group_number
-                    plan = build_dry_run_group_plan(
-                        preview_config,
-                        group,
-                        artist_matcher,
-                        include_tags=include_tags,
-                        standalone_tagger=tagger,
-                    )
-                    audio_files = list(plan.get("audio_files", []) or [])
-                    shn_count = int(plan.get("shn_files", 0) or 0)
-                    music_dirs = list(group.get("music_dirs", []) or [])
-                    result.music_folders += max(1, len(music_dirs))
-                    result.media_files += len(audio_files)
-                    result.shn_files += shn_count
-                    actions = _preview_actions(preview_config, copy_mode=copy_mode, tagger=tagger, shn_count=shn_count)
-                    record = plan.get("_record")
-                    if bool(getattr(preview_config, "rename_compliantly", False)):
-                        from tlo_tag_lib import _compliant_rename_show_name_from_record, safe_compliant_folder_name
-                        from tlo_rename_safety import safe_rename_target
-                        leaf = os.path.basename(os.path.normpath(group["main_dir_path"]))
-                        if not record or not record.artist or not record.show_name:
-                            actions += ("rename skipped: show unidentified",)
-                        else:
-                            target = safe_compliant_folder_name(_compliant_rename_show_name_from_record(record), fallback=leaf)
-                            accepted, reason = safe_rename_target(leaf, target, artist=record.artist, date=record.date,
-                                                                  verified_prefix=record.verified_rename_prefix)
-                            actions += (("rename skipped: " + reason) if not accepted else
-                                        ("no rename needed" if accepted == leaf else "rename to " + accepted),)
-                    if record and record.evidence.get("artist") and all(
-                        item.source.startswith("subdirectory:") for item in record.evidence["artist"]
-                    ):
-                        actions += ("Review artist: based only on directory evidence",)
-                    if not tagger and (
-                        bool(getattr(preview_config, "deep_audio_check", False))
-                        or bool(getattr(preview_config, "tag_during_inventory", False))
-                        or bool(getattr(preview_config, "tag_copy_during_inventory", False))
-                        or bool(getattr(preview_config, "tag_copy_and_delete_path", ""))
-                    ):
-                        # The new corruption gate requires a real, reversible tag
-                        # write. Dry Run/Preview must never modify audio, even
-                        # temporarily; report that results await the real run.
-                        actions = tuple(actions) + (
-                            "CORRUPTION_NOT_ASSESSED (Dry Run cannot perform tag-write validation; no deletion performed)",
-                        )
-                    tags = [PreviewTag(**entry) for entry in (plan.get("tags", []) or [])]
-                    provisional = any(
-                        len(collection.members) > 1 and any(os.path.commonpath([os.path.abspath(m.path), os.path.abspath(d)]) == os.path.abspath(d)
-                            or os.path.commonpath([os.path.abspath(d), os.path.abspath(m.path)]) == os.path.abspath(m.path)
-                            for m in collection.members)
-                        for d in (group.get('music_dirs') or [group.get('main_dir_path') or root])
-                        for collection in collection_plans
-                    )
-                    if provisional:
-                        actions = tuple(actions) + ('PROVISIONAL: sibling consolidation changes the final show grouping',)
-                    item = PreviewItem(
-                        path=os.path.normpath(str(plan.get("folder") or group.get("main_dir_path") or root)),
-                        media_files=len(audio_files),
-                        shn_files=shn_count,
-                        actions=actions,
-                        show_name=str(plan.get("show_name") or ""),
-                        artist=str(plan.get("artist") or ""),
-                        album=str(plan.get("album") or ""),
-                        track_source=str(plan.get("track_source") or ""),
-                        tags=tags,
-                        notes=tuple(str(value) for value in (plan.get("notes", []) or []) if str(value).strip()),
-                        unresolved=tuple(str(value) for value in (plan.get("unresolved", []) or []) if str(value).strip()),
-                    )
-                    if sample_limit is None or sample_limit <= 0 or len(result.samples) < sample_limit:
-                        result.samples.append(item)
+            prepared = []
+            for group_number, group in enumerate(groups, start=1):
+                group["group_number"] = group_number
+                prepared.append(_extract_metadata_for_group(preview_config, group, artist_matcher))
+            batches.append((root, copy_mode, preview_config, artist_matcher, collection_plans, groups, prepared))
+        except Exception as exc:
+            result.issues.append(RunIssue("Dry-run analysis failed", str(exc), root, "error", "preview"))
+
+    try:
+        if len(roots) > 1:
+            result.relationship_plan = build_relationship_plan(
+                [(root, prepared, groups) for root, _mode, _cfg, _matcher, _collections, groups, prepared in batches],
+                title_reader=read_record_titles)
+        else:
+            from tlo_relationships import classify_recordings
+            for _root, _mode, _cfg, _matcher, _collections, groups, prepared in batches:
+                classify_recordings([item[0] for item in prepared], groups, title_reader=read_record_titles)
+    except Exception as exc:
+        result.issues.append(RunIssue("Relationship preflight failed", str(exc), "", "error", "preview"))
+        return
+
+    for root, copy_mode, preview_config, artist_matcher, collection_plans, groups, prepared in batches:
+        try:
+            planned_masters = {}
+            if bool(getattr(preview_config, "rename_compliantly", False)) and not copy_mode and not getattr(preview_config, "tag_copy_during_inventory", False) and not getattr(preview_config, "tag_copy_and_delete_path", ""):
+                from tlo_relationship_aggregation import plan_relationship_aggregations
+                for master_plan, members in plan_relationship_aggregations(
+                        [item[0] for item in prepared], groups, search_root=root,
+                        conflicts=relationship_conflicts(prepared)):
+                    for i, _record, _group in members:
+                        planned_masters[i] = master_plan.final_path
+            blocked = relationship_conflicts(prepared)
+            for group_number, group in enumerate(groups, start=1):
+                if cancel_check and cancel_check():
+                    result.issues.append(RunIssue("Preview cancelled", "Preview was cancelled.", root, "warning", "preview"))
+                    break
+                group["group_number"] = group_number
+                plan = build_dry_run_group_plan(
+                    preview_config,
+                    group,
+                    artist_matcher,
+                    include_tags=include_tags,
+                    standalone_tagger=tagger,
+                    extracted=prepared[group_number - 1],
+                )
+                audio_files = list(plan.get("audio_files", []) or [])
+                shn_count = int(plan.get("shn_files", 0) or 0)
+                music_dirs = list(group.get("music_dirs", []) or [])
+                result.music_folders += max(1, len(music_dirs))
+                result.media_files += len(audio_files)
+                result.shn_files += shn_count
+                actions = _preview_actions(preview_config, copy_mode=copy_mode, tagger=tagger, shn_count=shn_count)
+                if group_number - 1 in planned_masters:
+                    actions = (*actions, f"move part beneath master {planned_masters[group_number - 1]}")
+                record = plan.get("_record")
+                if record and getattr(record, "relationship_base", ""):
+                    plan.setdefault("notes", []).append(
+                        f"Relationship: {record.relationship_kind}; master: {record.relationship_base}")
+                if bool(getattr(preview_config, "rename_compliantly", False)):
+                    from tlo_tag_lib import _compliant_rename_show_name_from_record, safe_compliant_folder_name
+                    from tlo_rename_safety import safe_rename_target
+                    leaf = os.path.basename(os.path.normpath(group["main_dir_path"]))
+                    if not record or not record.artist or not record.show_name:
+                        actions += ("rename skipped: show unidentified",)
                     else:
-                        result.truncated = True
-                    for issue_text in plan.get("issues", []) or []:
-                        result.issues.append(RunIssue("Dry-run analysis", str(issue_text), item.path, "warning", "preview"))
+                        target = safe_compliant_folder_name(_compliant_rename_show_name_from_record(record), fallback=leaf)
+                        accepted, reason = safe_rename_target(leaf, target, artist=record.artist, date=record.date,
+                                                              verified_prefix=record.verified_rename_prefix, relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"))
+                        actions += (("rename skipped: " + reason) if not accepted else
+                                    ("no rename needed" if accepted == leaf else "rename to " + accepted),)
+                if record and record.evidence.get("artist") and all(
+                    item.source.startswith("subdirectory:") for item in record.evidence["artist"]
+                ):
+                    actions += ("Review artist: based only on directory evidence",)
+                if not tagger and (
+                    bool(getattr(preview_config, "deep_audio_check", False))
+                    or bool(getattr(preview_config, "tag_during_inventory", False))
+                    or bool(getattr(preview_config, "tag_copy_during_inventory", False))
+                    or bool(getattr(preview_config, "tag_copy_and_delete_path", ""))
+                ):
+                    # The new corruption gate requires a real, reversible tag
+                    # write. Dry Run/Preview must never modify audio, even
+                    # temporarily; report that results await the real run.
+                    actions = tuple(actions) + (
+                        "CORRUPTION_NOT_ASSESSED (Dry Run cannot perform tag-write validation; no deletion performed)",
+                    )
+                tags = [PreviewTag(**entry) for entry in (plan.get("tags", []) or [])]
+                if group_number - 1 in blocked:
+                    actions = ("relationship unresolved or Show collision; mutation skipped",)
+                    tags = []
+                provisional = any(
+                    len(collection.members) > 1 and any(os.path.commonpath([os.path.abspath(m.path), os.path.abspath(d)]) == os.path.abspath(d)
+                        or os.path.commonpath([os.path.abspath(d), os.path.abspath(m.path)]) == os.path.abspath(m.path)
+                        for m in collection.members)
+                    for d in (group.get('music_dirs') or [group.get('main_dir_path') or root])
+                    for collection in collection_plans
+                )
+                if provisional:
+                    actions = tuple(actions) + ('PROVISIONAL: sibling consolidation changes the final show grouping',)
+                item = PreviewItem(
+                    path=os.path.normpath(str(plan.get("folder") or group.get("main_dir_path") or root)),
+                    media_files=len(audio_files),
+                    shn_files=shn_count,
+                    actions=actions,
+                    show_name=str(plan.get("show_name") or ""),
+                    artist=str(plan.get("artist") or ""),
+                    album=str(plan.get("album") or ""),
+                    track_source=str(plan.get("track_source") or ""),
+                    tags=tags,
+                    notes=tuple(str(value) for value in (plan.get("notes", []) or []) if str(value).strip()),
+                    unresolved=tuple(str(value) for value in (plan.get("unresolved", []) or []) if str(value).strip()),
+                )
+                if sample_limit is None or sample_limit <= 0 or len(result.samples) < sample_limit:
+                    result.samples.append(item)
+                else:
+                    result.truncated = True
+                for issue_text in plan.get("issues", []) or []:
+                    result.issues.append(RunIssue("Dry-run analysis", str(issue_text), item.path, "warning", "preview"))
         except Exception as exc:
             result.issues.append(RunIssue("Dry-run analysis failed", str(exc), root, "error", "preview"))
 
@@ -669,8 +749,6 @@ def preview_operation(
                     'rename/tag/copy mutations require distinct identities',
                     item.path, 'warning', 'preview',
                 ))
-    result.elapsed_seconds = time.monotonic() - started
-    return result
 
 
 
@@ -688,7 +766,7 @@ def preview_add_shows(
     from tlo_inventory_update import (
         _build_single_folder_group,
         _metadata_to_record_dict,
-        _record_dict_for_new_folder,
+        prepare_add_shows_relationships,
         find_potential_duplicate_rows_for_folder,
     )
     from tlo_postprocess import _adjust_show_name_for_output
@@ -734,6 +812,11 @@ def preview_add_shows(
     convert_only = bool(getattr(config, "convert_shn", False)) and not tag_enabled
     include_file_details = tag_enabled or convert_only
 
+    relationship_config = copy.copy(config)
+    relationship_config.dry_run = True
+    relationship_config.current_slam = getattr(config, "current_slam", "")
+    relationship_batch = {} if duplicate_mode else prepare_add_shows_relationships(
+        relationship_config, [entry.path for entry in top_level], artist_matcher, check_duplicates=check_duplicates)
     for entry in top_level:
         if cancel_check and cancel_check():
             result.issues.append(RunIssue("Dry run cancelled", "Dry run was cancelled.", entry.path, "warning", "preview"))
@@ -750,11 +833,20 @@ def preview_add_shows(
             record = plan.pop("_record", None)
             if record is None:
                 raise RuntimeError("Unable to resolve Add Shows metadata for dry run")
+            blocked = False
             if duplicate_mode:
                 record_dict = _metadata_to_record_dict(record)
+                matches = find_potential_duplicate_rows_for_folder(config, entry.path, record, artist_matcher)
             else:
-                record_dict = _record_dict_for_new_folder(config, entry.path, record, artist_matcher)
-            matches = find_potential_duplicate_rows_for_folder(config, entry.path, record, artist_matcher) if (duplicate_mode or check_duplicates) else []
+                record_dict, matches, blocked, error = relationship_batch[entry.path]
+                if error:
+                    raise RuntimeError(error)
+                if blocked and not record_dict:
+                    result.samples.append(PreviewItem(path=entry.path, media_files=0, shn_files=0,
+                        actions=("multiple independent recordings under a master; retain for Full Inventory",)))
+                    continue
+            route_duplicate = bool(not duplicate_mode and check_duplicates and
+                                   (matches or record_dict.get("relationship_kind") == "copy"))
             final_show_name = _adjust_show_name_for_output(record_dict)
             plan["show_name"] = final_show_name
             final_artist = str(record_dict.get("artist") or plan.get("artist") or "")
@@ -795,7 +887,9 @@ def preview_add_shows(
             if duplicate_mode:
                 actions.append("prepare duplicate/upgrade review")
                 actions.append("leave folders unchanged during this scan")
-            elif check_duplicates and matches:
+            elif blocked:
+                actions.append("relationship unresolved or Show collision; retain folder without modification")
+            elif route_duplicate:
                 actions.append("move folder to dups for potential duplicate review; no tagging, inventory or setlist changes")
             else:
                 actions.append("add resulting show to bootlist.csv")
@@ -808,7 +902,7 @@ def preview_add_shows(
                 actions.append("move accepted folder to staged")
 
             # Preview must not imply tagging when duplicate routing wins.
-            tags = [] if (not duplicate_mode and check_duplicates and matches) else [
+            tags = [] if (blocked or route_duplicate) else [
                 PreviewTag(**tag) for tag in (plan.get("tags", []) or [])
             ]
             item = PreviewItem(

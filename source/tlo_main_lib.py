@@ -68,21 +68,25 @@ def _preflight_cross_root_show_identities(config) -> None:
     from tlo_ux import _inventory_roots, preview_operation
 
     roots = _inventory_roots(config)
+    config.relationship_preflight_plan = {}
     if len(roots) < 2:
         return
     mutating = any(bool(getattr(config, field, False)) for field in (
         'tag_during_inventory', 'tag_copy_during_inventory',
-        'rename_compliantly', 'convert_shn',
+        'rename_compliantly', 'convert_shn', 'deep_audio_check',
     )) or bool(str(getattr(config, 'tag_copy_and_delete_path', '') or '').strip()) or any(
         mode in ('copy', 'copy-delete') for _root, mode, _destination in roots
     )
     if not mutating:
         return
+    config.relationship_lookup_cache = {}
     preview = preview_operation(config, operation='Full Inventory', sample_limit=None)
     errors = [issue for issue in preview.issues if issue.severity == 'error']
     if errors or preview.truncated:
         detail = errors[0].message if errors else 'preview results were truncated'
         raise RuntimeError('Multi-root mutation preflight incomplete: ' + detail)
+    if any(issue.category == "Sibling collection consolidation" for issue in preview.issues):
+        raise RuntimeError("Multi-root mutation preflight requires legacy non-date collection consolidation to be completed in a separate single-root run.")
     identities = {}
     for item in preview.samples:
         show = ' '.join((item.show_name or '').split()).casefold()
@@ -96,6 +100,8 @@ def _preflight_cross_root_show_identities(config) -> None:
                 'No folder was tagged, renamed, transferred or converted; disambiguate first.'
                 % (item.show_name, previous, path)
             )
+
+    config.relationship_preflight_plan = getattr(preview, "relationship_plan", {})
 
 
 def run_inventory(config) -> int:

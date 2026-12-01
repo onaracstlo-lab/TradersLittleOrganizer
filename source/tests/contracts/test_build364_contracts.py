@@ -48,19 +48,20 @@ def test_build364_archives_prior_change_log():
 
 def test_build364_requirements_define_exact_copy_vs_alt_classification():
     text = _docx_text(RA.REQUIREMENTS_FILENAME)
-    assert "Copy-versus-alternate naming is determined by the same recursive filename and exact-size rule" in text
-    assert "relative descendant folder names (including empty folders)" in text
-    assert "without reading or hashing file bytes" in text
-    assert "differ yield (altN)" in text
-    assert "already ending with (copyN) is revalidated" in text
+    # Updated recording-family classification is distinct from physical duplicate deletion.
+    assert "complete multiset of exact FLAC basenames and byte sizes" in text
+    assert "Ancillary files and empty directories do not affect this classification." in text
+    assert "historical suffix alone never establishes" in text
+    assert "alternate or exact copy of that part adds (altN) or (copyN)" in text
 
 
 def test_build364_manual_documents_copy_vs_alt_classification():
     text = (ROOT / RA.MANUAL_FILENAME).read_text(encoding="utf-8", errors="ignore")
     assert "does not call the new folder a copy merely because the name is already present" in text
-    assert "A (copyN) suffix is used when the recursive relative folder names" in text
-    assert "make the new item an (altN) instead" in text
-    assert "existing folder already named with (copyN) is also rechecked" in text
+    assert "It compares complete FLAC filenames and exact sizes" in text
+    assert "Different FLAC manifests do not establish an alternate by themselves." in text
+    assert "Unresolved destination collisions use (collisionN)." in text
+    assert "Historical copy, alt and dup markers are removed before parsing" in text
 
 
 def test_build364_delete_dupes_contracts_and_packaging():

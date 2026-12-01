@@ -1,0 +1,12 @@
+TLO v2.0 Build 770 — source-local regression (NOT RELEASE-ATTESTED)
+
+Full database-free suite: 3580 passed, 190 skipped, 0 failed, 0 errors, 1 warning, 8 subtests passed (87.65s).
+Full staged-database suite: 3725 passed, 45 skipped, 0 failed, 0 errors, 1 warning, 8 subtests passed (162.80s).
+Exact source test population: 3770 tests plus subtests; no GUI display. The 145 additional local skips are reference-database-dependent tests. Native CI must stage all three masters; no reference database or related export is distributed.
+Final focused regression: 186 passed. New path regression: 35 cases — 32 simulated Windows/POSIX namespace cases and three real mixed-separator row repairs with exact byte-for-byte undo. Initial pre-fix reproduction: 14 failed, 13 passed; this intentionally failed run is separately identified, and includes an exact reproduction of the hosted native path symptom. All final new cases passed. Existing Build 769 exact assertion retained. Older Build 474 test now compares exact stored text rather than masking separators. Documentation-focused checks: 15 passed.
+Pinned Ruff 0.16.10 passed; 499 Python files compiled without bytecode; release hygiene/import-use AST and build-lock verification passed. Requirements DOCX rendered to 118 pages; pages 1, 81 and 118 visually checked; all others match the prior render.
+
+Historical Build 769 hosted Windows run 46573527521: 2727 passed, 79 skipped, 1 failed, 1 warning, 8 subtests passed in 458.26s before signing. The legacy single-folder Manual Tweaks writer appended the native Windows separator to a rootless stored bootlist path (the old application produced ".../home/dups\\New" instead of ".../home/dups/New"). The Build 769 test was correct. Build 770 fixes the writer independently of host OS, corrects mixed rootless separators in the affected row, retains explicit legacy physical roots, stored volume/parent and exact undo, and leaves unrelated rows untouched. Build 768 run 46570681359 is a separate historical assertion-expectation defect; the corresponding test progressed successfully in the Build 769 native run.
+
+Native Windows verification, native GUI, mapped/SUBST drives, WSL/NFS/SMB atomic moves, MSI upgrade and signing, and live setlist.fm authentication are not locally attested. No release gate weakened. Companion Process v185 unchanged.
+Logs: docs/validation/build770-*.txt.

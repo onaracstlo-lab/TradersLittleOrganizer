@@ -1,0 +1,7 @@
+TLO v2.0 Build 764 — SOURCE CANDIDATE / NOT RELEASE-ATTESTED
+13 retained relationship tests and 10 new metadata/preferences/update/
+branding checks passed locally. Metadata fixture run used a no-tag-read
+Mutagen stub because pinned dependency installation is unavailable.
+No real FLAC decoding, live GUI, actual update endpoint, WiX installer
+execution or native acceptance claimed. Existing signing and CI gates
+remain mandatory, with companion Process v185 unchanged.

@@ -293,8 +293,9 @@ def test_link_and_tlohome_protection(tmp_path, fixture):
     assert original.is_dir() and home.is_dir()
 
 
+@pytest.mark.parametrize("area", [None, "dups", "staged", "readyForXfer"])
 @pytest.mark.parametrize("update_tags", [False, True])
-def test_real_normal_inventory_on_new_leaf(tmp_path, monkeypatch, update_tags):
+def test_real_normal_inventory_on_new_leaf(tmp_path, monkeypatch, update_tags, area):
     from inventory_parser_lib import Config
     from tests.venue_fixture import write_venue_catalog
     home = tmp_path / "home"
@@ -310,7 +311,7 @@ def test_real_normal_inventory_on_new_leaf(tmp_path, monkeypatch, update_tags):
           INSERT INTO terms VALUES (1,1,'Grateful Dead','master',0);
         """)
     write_venue_catalog(db, "Barton Hall\n")
-    old = tmp_path / "collection" / "Old"
+    old = (home / area if area else tmp_path / "collection") / "Old"
     old.mkdir(parents=True)
     dest = old.parent / "Grateful Dead 1977-05-08 Barton Hall Ithaca, NY"
     fixture_file = Path(__file__).resolve().parents[1] / "fixtures" / "build543_silence.flac"

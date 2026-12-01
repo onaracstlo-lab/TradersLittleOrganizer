@@ -456,6 +456,68 @@ def performance_from_node(
     )
 
 
+
+# Isolated last-resort lookup. The ordinary artist/year path deliberately avoids
+# top-level performances because some servers have returned internal errors.
+REVERSE_PERFORMANCE_QUERY = """
+query ReversePerformance($dates: [String!]!, $venue: String!, $city: String, $first: Int!) {
+  performances(filter: {date: {in: $dates}, venue: {eq: $venue}, city: {eq: $city}}, first: $first) {
+    totalCount
+    pageInfo { hasNextPage }
+    edges { node { id date venue city state isCompilation artist { id name } } }
+  }
+}
+"""
+
+
+def lookup_artists_by_date_venue(date_yyyy_mm_dd: str, venue: str, city: str = "") -> list[PerformanceResult]:
+    """One bounded exact-date/venue request; refuse incomplete or invalid responses."""
+    date = validate_yyyy_mm_dd(date_yyyy_mm_dd)
+    if not venue.strip():
+        return []
+    query = REVERSE_PERFORMANCE_QUERY
+    # The live catalog often stores dates as MM/DD/YY rather than ISO.
+    # Search the supported numeric variants in one request, rather than
+    # multiplying venue retries or searching an entire day/year.
+    parsed = datetime.strptime(date, "%Y-%m-%d")
+    dates = {date}
+    for separator in ("/", "-", "."):
+        for month in {str(parsed.month), f"{parsed.month:02d}"}:
+            for day in {str(parsed.day), f"{parsed.day:02d}"}:
+                dates.add(separator.join((str(parsed.year), month, day)))
+                dates.add(separator.join((month, day, str(parsed.year))))
+                short = separator.join((month, day, f"{parsed.year % 100:02d}"))
+                if normalize_etree_date(short) == date:
+                    dates.add(short)
+    variables = {"dates": sorted(dates), "venue": venue, "first": 100}
+    if city:
+        variables["city"] = city
+    else:
+        query = query.replace(", $city: String", "").replace(", city: {eq: $city}", "")
+    data = graphql_request(query, variables, timeout_seconds=15)
+    connection = data.get("performances")
+    if not isinstance(connection, dict):
+        raise ETreeDBError("Reverse lookup missing performance connection.")
+    nodes = connection_nodes(connection)
+    total = connection.get("totalCount")
+    if (not isinstance(total, int) or total != len(nodes)
+            or page_info(connection).get("hasNextPage") is not False
+            or total > 100):
+        raise ETreeDBError("Reverse lookup incomplete or exceeds result limit.")
+    results = []
+    for node in nodes:
+        artist = node.get("artist")
+        if (node.get("isCompilation") is not False or not isinstance(artist, dict)
+                or not isinstance(artist.get("id"), int)
+                or not isinstance(artist.get("name"), str) or not artist["name"].strip()):
+            raise ETreeDBError("Reverse lookup returned a compilation or unidentifiable artist.")
+        result = performance_from_node(artist["id"], artist["name"], node)
+        if result is None or result.normalized_date != date:
+            raise ETreeDBError("Reverse lookup returned invalid performance metadata.")
+        results.append(result)
+    return results
+
+
 def fetch_exact_artist_year_performances(
     requested_artist: str,
     year: int,

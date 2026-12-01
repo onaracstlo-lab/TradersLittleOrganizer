@@ -51,6 +51,7 @@ def _parse(tmp_path, name, *, compliant=False, matcher=None, setlist=''):
     return record
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 @pytest.mark.parametrize('compliant', [False, True])
 def test_explicit_artist_city_date_recognizes_london_without_inventing_country(tmp_path, compliant):
     r = _parse(tmp_path, 'Jethro Tull, London 2007-02-04', compliant=compliant)
@@ -59,6 +60,7 @@ def test_explicit_artist_city_date_recognizes_london_without_inventing_country(t
     assert r.show_name == 'Jethro Tull 2007-02-04 London'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 @pytest.mark.parametrize('alias', ['Cologne', 'Koln'])
 def test_folder_alias_is_output_not_canonical_city(tmp_path, alias):
     r = _parse(tmp_path, f'The Who, {alias} 1970-04-01')
@@ -67,17 +69,20 @@ def test_folder_alias_is_output_not_canonical_city(tmp_path, alias):
     assert r.country == ''  # No auto-imputed country
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_full_unicode_city_is_normalized_only_at_normal_output_boundary(tmp_path):
     r = _parse(tmp_path, 'The Who, Köln 1970-04-01')
     assert r.city == 'Koln'  # normal TLO print-safe ASCII normalization
     assert r.show_name.endswith(' Koln')
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_postdate_city_is_not_venue(tmp_path):
     r = _parse(tmp_path, 'King Crimson 1974-06-28 Amsterdam')
     assert (r.venue, r.city, r.location) == ('', 'Amsterdam', 'Amsterdam')
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_multitoken_city_with_known_artist_and_venue(tmp_path):
     r = _parse(tmp_path, 'NRBQ The Stephen Talkhouse Miami Beach 1994-12-10')
     assert (r.artist, r.venue, r.city, r.region, r.country) == (
@@ -85,23 +90,27 @@ def test_multitoken_city_with_known_artist_and_venue(tmp_path):
     assert 'The Stephen Talkhouse Miami Beach' in r.show_name
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_artist_collision_retains_known_leading_artist_but_neither_city_nor_venue(tmp_path):
     r = _parse(tmp_path, 'NRBQ The Stephen Talkhouse Miami Beach 1994-12-10', matcher=_matcher(True))
     assert r.artist == 'NRBQ'
     assert not r.venue and not r.city and not r.location
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 @pytest.mark.parametrize('bad', ['Nice', 'Bowie', 'Reading', 'Woodstock', 'Mobile', 'Soundboard', 'Matrix'])
 def test_unsafe_music_and_word_city_tokens_stay_unknown(tmp_path, bad):
     r = _parse(tmp_path, f'NRBQ, {bad} 1994-12-10')
     assert not r.city
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_chicago_artist_never_becomes_city(tmp_path):
     r = _parse(tmp_path, 'Chicago 1971-03-01')
     assert r.artist == 'Chicago' and r.city == ''
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_existing_path_city_precedence_over_setlist_is_unchanged(tmp_path):
     # Existing TLO precedence: path City is stronger than selected setlist City.
     r = _parse(tmp_path, 'Jethro Tull, London 2007-02-04',
@@ -110,6 +119,7 @@ def test_existing_path_city_precedence_over_setlist_is_unchanged(tmp_path):
     assert r.country == ''
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_combined_index_name_alias_equivalence_and_full_text_guard():
     cat = catalog_for_tlo(str(MASTER.parent))
     assert cat.lookup_exact('Cologne').country == ''  # also a distinct Italian city
@@ -125,6 +135,7 @@ def test_sqlite_alias_compatibility(tmp_path):
     assert CityCatalog.from_sqlite(p).lookup_exact('Köln').city == 'Köln'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_obsolete_local_csv_is_ignored(tmp_path):
     (tmp_path / 'cities.csv').write_text('city,region\nLondon,UK\n', encoding='utf-8')
     assert catalog_for_tlo(str(tmp_path)) is None
@@ -132,6 +143,7 @@ def test_obsolete_local_csv_is_ignored(tmp_path):
     assert r.city == 'Cologne'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_setlist_parser_keeps_explicit_alias_spelling(tmp_path):
     shutil.copyfile(MASTER, tmp_path / "cities.sqlite")
     support = _SupportData(str(tmp_path))
@@ -140,6 +152,7 @@ def test_setlist_parser_keeps_explicit_alias_spelling(tmp_path):
     assert _parse_location_from_text('Indianapolis, in', support)[:3] == ('', '', '')
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_packaged_city_data_on_all_platforms(tmp_path, monkeypatch):
     """External TLO_DBs data must be discoverable without a Python copy."""
     import sys
@@ -165,6 +178,7 @@ def test_packaged_city_data_on_all_platforms(tmp_path, monkeypatch):
     _cached_catalog.cache_clear()
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_refiner_preserves_alias_and_does_not_invent_country(tmp_path):
     out = refine_parsed_fields(folder_name='The Who, Cologne 1970-04-01',
                               artist='The Who', date='1970-04-01',

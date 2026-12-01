@@ -1,5 +1,5 @@
 {
-  "build": 762,
+  "build": 770,
   "reviewed_baseline": 685,
   "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
   "findings": {
@@ -794,5 +794,21 @@
       "status": "deferred",
       "rationale": "User excluded physical master data changes from scope."
     }
-  }
+  },
+  "recording_relationships_765": {
+    "status": "local focused; native pending",
+    "test": "tests/behavior/test_build765_relationship_completion.py",
+    "scope": "Flat mixed slots, cross-root mutation preflight, standalone Tag, incoming Add Shows batch, exact per-folder setlists and guarded dated master reversal. Cross-parent masters are logical only; already-inventoried Add Shows candidates remain subject to independent review."
+  },
+  "reverse_artist_lookup_766": {
+    "description": "Bounded opt-in reverse artist lookup; never replace an existing artist or remove unrelated conflicts.",
+    "test": "tests/behavior/test_build766_reverse_artist_lookup.py",
+    "native_acceptance": "pending"
+  },
+  "dotted_rename_transfer_767": {
+    "description": "Normalize explicit dotted trading folders containing a resolved full artist/date and verified venue.city,STATE followed by a recognizable source/FLAC tail. Drop the extraneous tail only when outside parentheses. Existing trailing parentheticals remain protected. Normalize SF,CA to San Francisco, CA. Never discard an unrecognized tail or conflicting place identity. Copy/Delete Original shall inventory only folders successfully transferred; safety skips or conflicts leave source folders and existing destination inventory untouched and are logged as not inventoried.",
+    "test": "tests/behavior/test_build767_dotted_rename_transfer.py",
+    "native_acceptance": "pending"
+  },
+  "deep_review": "docs/reviews/BUILD765_DEEP_REVIEW_REMEDIATION.md"
 }

@@ -1,0 +1,11 @@
+TLO v2.0 Build 766 — local regression results (NOT RELEASE-ATTESTED)
+
+Full source-local suite: 3626 passed, 45 skipped, 1 failed, 1 warning, 8 subtests passed.
+Same environment and externally staged approved artist/city/venue SQLite masters, Build 765: 3577 passed, 45 skipped, 22 failed, 1 warning, 8 subtests passed.
+The only Build 766 failure is inherited: tests/behavior/test_build683_rename_search_parallel.py::test_process_pool_crash_retains_completed_groups. This sandbox denies the Unix socket bind for multiprocessing.Manager (PermissionError: Operation not permitted), yielding EOFError before the crash fixture can run. The test and worker were not modified. No new full-suite test failures were observed.
+The 28 new reverse-lookup tests passed independently (0.53 s). The 14 focused inherited-contract tests also passed after correction. These corrections align existing tests/docs to approved copy, preview and destination collision behavior, restore category markers and release metadata, and narrow a build-number parsing exception to ValueError.
+Runtime: Python 3.12.14, pytest 9.1.1, Ruff 0.16.10, Mutagen 1.48.1; the native pinned Python version and platform-specific CI were not available here. This was not a signed native acceptance run.
+Pinned Ruff: all checks passed. All 493 Python files compiled in memory. AST import-use audit: 493 files, zero issues. Release hygiene passed. Requirements DOCX rendered in LibreOffice: 117 pages, only pages 1, 81, 117 changed from Build 765; changed pages visually inspected.
+Live direct etreeDB reverse check: 2002-03-24 / Stella Blue / Asheville NC returned Robert Walter's 20th Congress; 1977-05-08 / Barton Hall, Cornell University / Ithaca NY returned Grateful Dead. Historical slash-form source dates were exercised. The setlist.fm API request and pagination tests use mocked answers; no live key was available.
+External reference masters staged only for local tests; not included in source ZIP. No application reference database or Process v185 changes.
+See docs/validation/build766-full.txt and docs/validation/build766-focused.txt. Native Windows/Linux/macOS CI, GUI, release signing and installer acceptance remain required. Previous builds' evidence is historical only.

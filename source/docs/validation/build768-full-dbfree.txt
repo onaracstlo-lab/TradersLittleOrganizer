@@ -1,0 +1,157 @@
+..............................................s......................... [  1%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+.......................................s................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+...........s............................................................ [ 25%]
+........................................................................ [ 27%]
+..............................................................ss........ [ 29%]
+..s..........s.......................................................... [ 31%]
+........ssssssss........................................................ [ 33%]
+..........ssss...............s......................................ss.s [ 35%]
+........s............................................................... [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+.....................................................ssss..ss.ssssssssss [ 42%]
+ssssssss.ssss......sss..........ss.s.sss...s.........................s.. [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+.......................s................................................ [ 52%]
+...s.................................................................... [ 54%]
+........................................................................ [ 56%]
+...................................................sss.s..sss...ssssssss [ 58%]
+ssssssssssssss.ssssssssssssssssssssssss..ssssssssssssssssssssssss.....s. [ 60%]
+s..s................................................sssssssss... [ 62%]
+..s..................ss........................ssss..............s...... [ 64%]
+..s.....s.....sssssssssss...ss..........................s.s............. [ 65%]
+.....................................................s.................. [ 67%]
+............................s..................s........................ [ 69%]
+.....................................................................s.. [ 71%]
+.................s...................................................... [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+.........................sss............................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+..............................................................s......... [ 91%]
+........................................................................ [ 93%]
+..................ss.................................................... [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+....................................                                     [100%]
+=============================== warnings summary ===============================
+tests/behavior/test_build509_review_remediation.py::test_build509_zip_rejects_duplicate_ads_and_windows_device_names
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'a.txt'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/behavior/test_build407_artist_and_research_gui.py:102: Tk display unavailable: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build501_review_remediation.py:83: Tk display is unavailable: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build533_cleanup_batch_label_safety.py:60: native cmd.exe confirmation requires Windows
+SKIPPED [1] tests/behavior/test_build559_cleanup_windows_label_guard.py:94: cmd.exe and actual-volume verification require native Windows
+SKIPPED [1] tests/behavior/test_build559_cleanup_windows_label_guard.py:131: native Windows required
+SKIPPED [1] tests/behavior/test_build560_recycle_fail_closed.py:181: requires native Windows with real Recycle Bin
+SKIPPED [1] tests/behavior/test_build561_trusted_windows_powershell.py:73: Requires native Windows host
+SKIPPED [4] tests/behavior/test_build585_corruption_ffp.py:48: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:54: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:66: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:75: FLAC test-fixture encoder unavailable
+SKIPPED [1] tests/behavior/test_build585_corruption_ffp.py:89: FLAC test-fixture encoder unavailable
+SKIPPED [2] tests/behavior/test_build595_review_vertical_scroll.py:32: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build595_review_vertical_scroll.py:81: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build595_review_vertical_scroll.py:102: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build598_live_window_icons.py:87: No graphical display: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/behavior/test_build603_preferences.py:111: Tk display required
+SKIPPED [1] tests/behavior/test_build603_preferences.py:169: Tk display required
+SKIPPED [1] tests/behavior/test_build603_preferences.py:202: Tk display required
+SKIPPED [1] tests/behavior/test_build604_preferences_validation.py:112: Tk display required
+SKIPPED [4] tests/behavior/test_build638_preferences_editor.py:15: Tk display required
+SKIPPED [2] tests/behavior/test_build639_windows_path_drops.py:89: Tk display required
+SKIPPED [2] tests/behavior/test_build640_city_catalog.py:54: External reference database(s) not staged: cities.sqlite
+SKIPPED [2] tests/behavior/test_build640_city_catalog.py:63: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:72: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:79: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:85: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:93: External reference database(s) not staged: cities.sqlite
+SKIPPED [7] tests/behavior/test_build640_city_catalog.py:100: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:107: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:113: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:122: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:138: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:146: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:155: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build640_city_catalog.py:181: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build642_city_hardening.py:33: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build642_city_hardening.py:42: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build642_city_hardening.py:47: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build646_staged_city_database.py:15: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build646_staged_city_database.py:23: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build646_staged_city_database.py:47: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build646_staged_city_database.py:71: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build646_staged_city_database.py:87: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build646_staged_city_database.py:109: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build647_numbered_release.py:25: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build649_signed_archive_validation.py:56: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build686_review_integrity.py:120: Tk display is required
+SKIPPED [1] tests/behavior/test_build696_windows_stage_recovery.py:60: native Win32 PID behavior
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:22: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:30: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:41: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:60: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:85: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:92: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build724_sqlite_city_integration.py:104: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build725_sqlite_only.py:53: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build725_sqlite_only.py:65: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [2] tests/behavior/test_build725_sqlite_only.py:80: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [17] tests/behavior/test_build726_venue_catalog.py:60: External reference database(s) not staged: venues.sqlite, cities.sqlite
+SKIPPED [1] tests/behavior/test_build726_venue_catalog.py:80: External reference database(s) not staged: venues.sqlite, cities.sqlite
+SKIPPED [1] tests/behavior/test_build726_venue_catalog.py:108: External reference database(s) not staged: venues.sqlite, cities.sqlite
+SKIPPED [1] tests/behavior/test_build726_venue_catalog.py:127: External reference database(s) not staged: venues.sqlite, cities.sqlite
+SKIPPED [20] tests/behavior/test_build727_parenthetical_preservation.py:14: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [2] tests/behavior/test_build727_parenthetical_preservation.py:39: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [24] tests/behavior/test_build728_original_folder_parentheticals.py:59: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build729_msi_database_ownership.py:110: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build729_msi_database_ownership.py:133: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build729_msi_database_ownership.py:92: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [8] tests/behavior/test_build732_aux_search_album.py:76: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build732_aux_search_album.py:101: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build732_aux_search_album.py:156: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build735_powershell_home.py:50: Native Windows PowerShell acceptance
+SKIPPED [1] tests/behavior/test_build735_powershell_home.py:76: Native Windows PowerShell acceptance
+SKIPPED [1] tests/behavior/test_build737_numeric_trading_alias.py:93: External reference database(s) not staged: artists.sqlite
+SKIPPED [3] tests/behavior/test_build737_numeric_trading_alias.py:113: External reference database(s) not staged: artists.sqlite
+SKIPPED [1] tests/behavior/test_build737_numeric_trading_alias.py:162: External reference database(s) not staged: artists.sqlite
+SKIPPED [1] tests/behavior/test_build738_review_remediation.py:112: External reference database(s) not staged: venues.sqlite
+SKIPPED [1] tests/behavior/test_build739_review_followup.py:70: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [6] tests/behavior/test_build742_artist_safety.py:23: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [4] tests/behavior/test_build742_artist_safety.py:30: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build742_artist_safety.py:40: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build742_artist_safety.py:67: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build742_artist_safety.py:101: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/behavior/test_build747_msi_update_progress.py:78: Windows PowerShell syntax acceptance
+SKIPPED [1] tests/behavior/test_build747_msi_update_progress.py:119: Windows Forms smoke acceptance
+SKIPPED [1] tests/behavior/test_build749_review_findings.py:210: External reference database(s) not staged: cities.sqlite
+SKIPPED [1] tests/behavior/test_build753_msi_signer_profile.py:16: PowerShell unavailable
+SKIPPED [1] tests/behavior/test_build754_checkbox_spacing.py:56: Tk display required for checkbox geometry
+SKIPPED [1] tests/behavior/test_build760_msi_data_home.py:66: Windows native path normalization
+SKIPPED [1] tests/behavior/test_build760_msi_signer_authorization.py:175: PowerShell unavailable; native worker test required
+SKIPPED [1] tests/behavior/test_gui_behavior.py:43: A graphical display is required for Tkinter GUI behavior tests
+SKIPPED [1] tests/behavior/test_gui_behavior.py:72: A graphical display is required for Tkinter GUI behavior tests
+SKIPPED [1] tests/behavior/test_gui_behavior.py:88: A graphical display is required for Tkinter GUI behavior tests
+SKIPPED [1] tests/behavior/test_research_behavior.py:200: Tk display unavailable: no display name and no $DISPLAY environment variable
+SKIPPED [1] tests/contracts/test_build677_release_gate_entrypoint.py:21: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+SKIPPED [1] tests/contracts/test_build677_release_gate_entrypoint.py:32: External reference database(s) not staged: artists.sqlite, cities.sqlite, venues.sqlite
+3510 passed, 190 skipped, 1 warning, 8 subtests passed in 92.90s (0:01:32)

@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import uuid
 from dataclasses import asdict
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from tlo_security import csv_formula_escape, csv_formula_unescape
@@ -37,6 +38,7 @@ from tlo_phase23_v2 import (
     _match_compliant_string_dash_string_date,
     _compliant_string_date_matches,
 )
+from tlo_relationships import RELATIONSHIP_FIELDS, classify_recordings, read_record_titles, relationship_conflicts
 from tlo_postprocess import (
     _adjust_show_name_for_output,
     _export_combined_setlist_text,
@@ -46,6 +48,7 @@ from tlo_postprocess import (
     _unique_setlist_filename,
     _write_text_file,
     _write_setlist_identity_index,
+    _write_relationship_index,
 )
 from tlo_setlist_file_selection import find_setlist_files_for_music_dir
 from tlo_text_utils import normalized_compare_value
@@ -242,6 +245,7 @@ def _metadata_to_record_dict(record) -> Dict[str, str]:
         "setlist_files_json": json.dumps(data.get("setlist_files", []) or [], ensure_ascii=False),
         "music_dirs_json": json.dumps(data.get("music_dirs", []) or [], ensure_ascii=False),
     }
+    out.update({key: data.get(key, "") for key in RELATIONSHIP_FIELDS})
     _adjust_show_name_for_output(out)
     return out
 
@@ -318,6 +322,7 @@ def write_bootlist(tlo_home: str, rows: List[Dict[str, str]]) -> str:
             os.fsync(outfile.fileno())
         os.replace(temp_name, path_name)
         _write_setlist_identity_index(tlo_home, rows_out)
+        _write_relationship_index(tlo_home, rows_out)
     except (OSError, UnicodeError, csv.Error):
         try:
             os.remove(temp_name)
@@ -805,7 +810,8 @@ def _rename_add_shows_folder_compliantly(config, folder_path: str, record_dict: 
     target_leaf = _safe_compliant_folder_name(show_name, fallback=original_leaf)
     target_leaf, _reason = safe_rename_target(
         original_leaf, target_leaf, artist=record_dict.get("artist", ""), date=record_dict.get("date", ""),
-        verified_prefix=record_dict.get("verified_rename_prefix", "")
+        verified_prefix=record_dict.get("verified_rename_prefix", ""),
+        relationship_reclassification=record_dict.get("relationship_kind", "") not in ("", "uncertain"),
     )
     if not target_leaf:
         return source_root
@@ -814,11 +820,13 @@ def _rename_add_shows_folder_compliantly(config, folder_path: str, record_dict: 
     if not _folder_name_write_needed(source_root, target_leaf):
         return source_root
     if os.path.lexists(direct_target) and not same_existing_entry(source_root, direct_target):
+        if record_dict.get("relationship_kind") in ("part", "alternate", "copy"):
+            return source_root
         destination = _unique_destination_path(parent_dir, target_leaf)
     else:
         destination = direct_target
     try:
-        rename_folder_exact_case(source_root, destination)
+        rename_folder_exact_case(source_root, destination, no_replace=True)
     except (OSError, ValueError) as exc:
         raise InventoryUpdateError(f"Rename Compliantly failed for {source_root}: {exc}") from exc
     _rewrite_record_dict_paths(record_dict, source_root, destination)
@@ -1115,6 +1123,7 @@ def _add_bootlist_row_for_record(tlo_home: str, record_dict: Dict[str, str], cur
         "Show": show,
         "VolumePath": volume_path,
         "Setlist": os.path.basename(setlist_path) if setlist_path else "",
+        **{key: record_dict.get(key, "") for key in RELATIONSHIP_FIELDS},
     })
     write_bootlist(tlo_home, rows)
 
@@ -1393,6 +1402,7 @@ def _record_namespace_from_dict(record_dict: Dict[str, str]):
         flac_tag_samples=[],
         evidence={"event": [SimpleNamespace(**item) for item in _json_metadata_list(record_dict.get("event_evidence_json", "")) if isinstance(item, dict)]},
         conflicts=[],
+        **{key: record_dict.get(key, "") for key in RELATIONSHIP_FIELDS},
         observations=[str(item) for item in _json_metadata_list(record_dict.get("observations_json", ""))]
             + ([str(record_dict["add_shows_observation"]).strip()] if record_dict.get("add_shows_observation") else []),
     )
@@ -1622,6 +1632,73 @@ def _tag_add_shows_folder_in_place(config, folder_path: str, record_dict: Dict[s
     return subtotal
 
 
+def prepare_add_shows_relationships(config, folders, artist_matcher, *, check_duplicates=True):
+    """Resolve one incoming batch before staging can alter files or its catalog.
+
+    A pre-existing inventory match still enters the user's explicit upgrade
+    review. Inaccessible old recordings cannot prove a duplicate. Within the
+    incoming batch, verified distinct parts/alternates are accepted without
+    routing the second part to dups merely because the first was staged.
+    """
+    from tlo_models import ShowMetadata
+    results, records, prepared, paths = {}, [], [], []
+    for folder in folders:
+        try:
+            # A dated master from Full Inventory is already a collection of
+            # independent children. Never silently treat the whole master as
+            # one recording in the Add Shows single-folder workflow.
+            from tlo_relationships import split_classification_markers
+            with os.scandir(folder) as children:
+                independent = [child.name for child in children
+                               if child.is_dir(follow_symlinks=False) and
+                               split_classification_markers(child.name, include_parts=True)[1] and
+                               re.search(r"(?<!\d)(?:19|20)\d{2}-\d{2}-\d{2}(?!\d)", child.name)]
+            if len(independent) > 1:
+                results[folder] = ({}, [], True, "")
+                continue
+            if getattr(config, "dry_run", False):
+                # Dry Run must not call prepare_updater_config or create
+                # operational logs. Use the same extractor with a local scope.
+                import copy
+                local = copy.copy(config)
+                local.current_search_path = folder
+                group = _build_single_folder_group(local, folder)
+                record, _dates, _issues = _extract_metadata_for_group(local, group, artist_matcher)
+            else:
+                record = identify_folder(config, folder, artist_matcher=artist_matcher)
+            record_dict = _record_dict_for_new_folder(config, folder, record, artist_matcher)
+            candidates = find_potential_duplicate_rows_for_folder(config, folder, record, artist_matcher) if check_duplicates else []
+            # Use the exact projected Add Shows metadata (including compliant
+            # fallback), not an alternative identity from another code path.
+            projected = ShowMetadata(1, os.path.basename(folder), folder,
+                         str(record_dict.get("setlist_file") or ""), 0,
+                         artist=str(record_dict.get("artist") or ""),
+                         date=str(record_dict.get("date") or ""),
+                         venue=str(record_dict.get("venue") or ""),
+                         location=str(record_dict.get("location") or ""),
+                         parentheticals=str(record_dict.get("parentheticals") or ""),
+                         show_name=str(record_dict.get("show_name") or ""),
+                         show_in_conflict=str(record_dict.get("show_in_conflict") or "").lower() == "yes")
+            results[folder] = (record_dict, candidates, False, "")
+            records.append(projected)
+            prepared.append((projected, [], []))
+            paths.append(folder)
+        except Exception as exc:
+            results[folder] = ({}, [], False, str(exc) or exc.__class__.__name__)
+    classify_recordings(records, title_reader=read_record_titles)
+    blocked = relationship_conflicts(prepared)
+    for index, (folder, projected) in enumerate(zip(paths, records)):
+        record_dict, candidates, _blocked, error = results[folder]
+        if projected.relationship_family:
+            for key in ("show_name", "parentheticals", *RELATIONSHIP_FIELDS):
+                record_dict[key] = getattr(projected, key)
+        # A proven copy goes through the existing explicit review route, even
+        # when only the other incoming recording is present.
+        # An uncertain same-name batch is held rather than guessed.
+        results[folder] = (record_dict, candidates, index in blocked and not candidates, error)
+    return results
+
+
 def process_new_shows(config, current_volume: str, check_duplicates: bool = True, search_path: str = "", *, progress_callback: Optional[Callable[[dict], None]] = None) -> Dict[str, object]:
     prepare_updater_config(config)
     dirs = ensure_updater_directories(config.TLOHome)
@@ -1641,7 +1718,6 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
     # Fail before processing any candidates if a selected copy mode cannot run.
     _add_shows_tag_mode(config)
     folders = _iter_top_level_dirs(source_root)
-
     def report_progress(stage: str, folder_name: str = "") -> None:
         if progress_callback is not None:
             progress_callback({
@@ -1658,18 +1734,22 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
             })
 
     report_progress("start")
+    relationship_batch = prepare_add_shows_relationships(config, folders, artist_matcher, check_duplicates=check_duplicates)
     for folder in folders:
         source_leaf = os.path.basename(folder)
         processed_count += 1
         report_progress("processing", source_leaf)
         outcome = "error"
         try:
-            record = identify_folder(config, folder, artist_matcher=artist_matcher)
-            matches = []
-            if check_duplicates:
-                matches = find_potential_duplicate_rows_for_folder(config, folder, record, artist_matcher)
-            record_dict = _record_dict_for_new_folder(config, folder, record, artist_matcher)
-            if matches:
+            record_dict, matches, blocked, error = relationship_batch[folder]
+            if error:
+                raise InventoryUpdateError(error)
+            if blocked:
+                held_count += 1
+                outcome = "held"
+                issue_records.append({"path": folder, "message": "Relationship unresolved or Show collision; folder retained", "level": "warning"})
+                continue
+            if matches or (check_duplicates and record_dict.get("relationship_kind") == "copy"):
                 # A potential duplicate is never a newly accepted performance,
                 # even if its existing match is on a disconnected partition.
                 # Move before renaming, tagging, setlist creation or bootlist writes.
@@ -1702,10 +1782,13 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
                 continue
             folder = _rename_add_shows_folder_compliantly(config, folder, record_dict)
             incoming_parent = os.path.dirname(folder)
-            original_bootlist_path = bootlist_path(config.TLOHome)
-            original_bootlist_bytes = (open(original_bootlist_path, "rb").read()
-                                       if os.path.isfile(original_bootlist_path) else None)
+            catalog_paths = [bootlist_path(config.TLOHome),
+                             os.path.join(config.TLOHome, "setlist-index.json"),
+                             os.path.join(config.TLOHome, "recording-relationships.json")]
+            original_catalog = {path: Path(path).read_bytes() if os.path.isfile(path) else None
+                                for path in catalog_paths}
             staged_folder = move_folder_to(folder, dirs["staged"])
+            _rewrite_record_dict_paths(record_dict, folder, staged_folder)
             generated_setlist = ""
             try:
                 # Use the ACTUAL destination name if staged already contained
@@ -1718,18 +1801,19 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
                 # source, keeping the previous inventory bytes untouched.
                 if generated_setlist and os.path.isfile(generated_setlist):
                     os.remove(generated_setlist)
-                if original_bootlist_bytes is None:
-                    if os.path.isfile(original_bootlist_path):
-                        os.remove(original_bootlist_path)
-                else:
-                    fd, temp_bootlist = tempfile.mkstemp(prefix=".addshows-restore-", dir=config.TLOHome)
-                    try:
-                        with os.fdopen(fd, "wb") as outfile:
-                            outfile.write(original_bootlist_bytes)
-                        os.replace(temp_bootlist, original_bootlist_path)
-                    finally:
-                        if os.path.exists(temp_bootlist):
-                            os.remove(temp_bootlist)
+                for catalog_path, original_bytes in original_catalog.items():
+                    if original_bytes is None:
+                        if os.path.isfile(catalog_path):
+                            os.remove(catalog_path)
+                    else:
+                        fd, temp_bootlist = tempfile.mkstemp(prefix=".addshows-restore-", dir=config.TLOHome)
+                        try:
+                            with os.fdopen(fd, "wb") as outfile:
+                                outfile.write(original_bytes)
+                            os.replace(temp_bootlist, catalog_path)
+                        finally:
+                            if os.path.exists(temp_bootlist):
+                                os.remove(temp_bootlist)
                 move_folder_to(staged_folder, incoming_parent)
                 raise
             staged_count += 1
@@ -1821,9 +1905,13 @@ def process_duplicate_folder(config, item: Dict[str, object], selected_rows: Seq
     folder = _rename_add_shows_folder_compliantly(config, folder, record)
     original_parent = os.path.dirname(os.path.normpath(folder))
     bootlist_file = bootlist_path(config.TLOHome)
-    prior_bootlist = open(bootlist_file, "rb").read() if os.path.isfile(bootlist_file) else None
-    prior_script = open(script_path, "rb").read() if os.path.isfile(script_path) else None
+    prior_bootlist = Path(bootlist_file).read_bytes() if os.path.isfile(bootlist_file) else None
+    prior_script = Path(script_path).read_bytes() if os.path.isfile(script_path) else None
+    sidecar_paths = [os.path.join(config.TLOHome, name) for name in
+                     ("setlist-index.json", "recording-relationships.json")]
+    prior_sidecars = [(path, Path(path).read_bytes() if os.path.isfile(path) else None) for path in sidecar_paths]
     staged_folder = move_folder_to(folder, dirs["staged"])
+    _rewrite_record_dict_paths(record, folder, staged_folder)
     generated_setlist = ""
     deleted_old = 0
     scripted_rows: List[Dict[str, str]] = []
@@ -1848,7 +1936,7 @@ def process_duplicate_folder(config, item: Dict[str, object], selected_rows: Seq
     except Exception:
         if generated_setlist and os.path.isfile(generated_setlist):
             os.remove(generated_setlist)
-        for path_name, original in ((bootlist_file, prior_bootlist), (script_path, prior_script)):
+        for path_name, original in [(bootlist_file, prior_bootlist), (script_path, prior_script), *prior_sidecars]:
             if original is None:
                 if os.path.isfile(path_name):
                     os.remove(path_name)

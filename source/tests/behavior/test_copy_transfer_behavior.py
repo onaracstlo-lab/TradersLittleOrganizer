@@ -330,7 +330,7 @@ def test_collision_name_uses_copy_when_same_size_file_bytes_differ(tmp_path):
     assert allocated == str(destination / f"{existing.name} (copy1)")
 
 
-def test_collision_name_uses_alt_when_folder_structure_differs(tmp_path):
+def test_collision_name_uses_copy_when_ancillary_structure_differs(tmp_path):
     import tlo_tag_lib as tag
 
     destination = tmp_path / "destination"
@@ -342,10 +342,10 @@ def test_collision_name_uses_alt_when_folder_structure_differs(tmp_path):
 
     allocated = tag._unique_destination_path(destination, existing.name, incoming)
 
-    assert allocated == str(destination / f"{existing.name} (alt1)")
+    assert allocated == str(destination / f"{existing.name} (copy1)")
 
 
-def test_collision_name_uses_alt_when_relative_file_set_differs(tmp_path):
+def test_collision_name_uses_copy_when_ancillary_file_set_differs(tmp_path):
     import tlo_tag_lib as tag
 
     destination = tmp_path / "destination"
@@ -358,7 +358,7 @@ def test_collision_name_uses_alt_when_relative_file_set_differs(tmp_path):
 
     allocated = tag._unique_destination_path(destination, existing.name, incoming)
 
-    assert allocated == str(destination / f"{existing.name} (alt1)")
+    assert allocated == str(destination / f"{existing.name} (copy1)")
 
 
 def test_collision_copy_classification_can_match_existing_family_member(tmp_path):
@@ -430,13 +430,13 @@ def test_rename_collision_labels_same_name_and_size_copy(tmp_path):
         record,
     )
 
-    expected = parent / f"{record.show_name} (copy1)"
+    expected = parent / "Artist 1970-01-01 Venue City ST (copy1)"
     assert renamed_group["main_dir_path"] == str(expected)
     assert renamed_record.main_dir_path == str(expected)
     assert expected.is_dir()
 
 
-def test_existing_copy_show_qualifier_requires_exact_sibling_tree(tmp_path):
+def test_legacy_copy_marker_always_stripped_before_resolution(tmp_path):
     import tlo_phase23_v2 as phase
 
     base = tmp_path / "Artist 1970-01-01 Venue City ST"
@@ -445,10 +445,10 @@ def test_existing_copy_show_qualifier_requires_exact_sibling_tree(tmp_path):
     _make_collision_tree(copied, payload=b"same")
     group = {"main_dir_path": str(copied), "main_dir_name": copied.name}
 
-    assert phase._group_trailing_parentheticals(group) == "(copy2)"
+    assert phase._group_trailing_parentheticals(group) == ""
 
 
-def test_existing_copy_show_qualifier_kept_when_only_contents_differ(tmp_path):
+def test_legacy_copy_marker_stripped_even_when_file_sizes_match(tmp_path):
     import tlo_phase23_v2 as phase
 
     base = tmp_path / "Artist 1970-01-01 Venue City ST"
@@ -457,10 +457,10 @@ def test_existing_copy_show_qualifier_kept_when_only_contents_differ(tmp_path):
     _make_collision_tree(copied, payload=b"BBBB")
     group = {"main_dir_path": str(copied), "main_dir_name": copied.name}
 
-    assert phase._group_trailing_parentheticals(group) == "(copy2)"
+    assert phase._group_trailing_parentheticals(group) == ""
 
 
-def test_existing_copy_show_qualifier_becomes_alt_when_structure_differs(tmp_path):
+def test_legacy_copy_marker_not_converted_to_alt_by_ancillary_structure(tmp_path):
     import tlo_phase23_v2 as phase
 
     base = tmp_path / "Artist 1970-01-01 Venue City ST"
@@ -469,4 +469,4 @@ def test_existing_copy_show_qualifier_becomes_alt_when_structure_differs(tmp_pat
     _make_collision_tree(copied, add_empty=False)
     group = {"main_dir_path": str(copied), "main_dir_name": copied.name}
 
-    assert phase._group_trailing_parentheticals(group) == "(alt3)"
+    assert phase._group_trailing_parentheticals(group) == ""

@@ -53,6 +53,7 @@ def test_database_manifest_membership_no_longer_inspected(tmp_path):
     assert inspect(p)['databases_included'] is True
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_build_time_db_gate_remains_strict_and_separate(tmp_path):
     p=tmp_path/'release.zip'
     package(p,files=('artists.sqlite','venues.txt'),kind='complete')

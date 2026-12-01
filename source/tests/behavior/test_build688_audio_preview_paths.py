@@ -103,7 +103,10 @@ def test_preview_sibling_collection_is_read_only_and_named(tmp_path):
         (folder/f'0{n} Unique Track.flac').write_bytes(b'audio')
         (folder/'info.txt').write_text(f'0{n} Unique Track {n}\n', encoding='utf-8')
     before = sorted(p.as_posix() for p in root.rglob('*'))
-    config = _v345_preview_config(tmp_path, root, tag_during_inventory=False)
+    config = _v345_preview_config(tmp_path, root, tag_during_inventory=False, compliant=False)
+    read_only = preview_operation(config, operation='Full Inventory Dry Run')
+    assert not any('WOULD CONSOLIDATE' in ' '.join(item.actions) for item in read_only.samples)
+    config.rename_compliantly = True
     result = preview_operation(config, operation='Full Inventory Dry Run')
     collections = [item for item in result.samples if 'WOULD CONSOLIDATE' in ' '.join(item.actions)]
     assert len(collections) == 1, [(item.path, item.actions) for item in result.samples]

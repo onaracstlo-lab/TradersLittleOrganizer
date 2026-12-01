@@ -74,6 +74,9 @@ def _rename_noreplace(source: str, destination: str) -> None:
         raise OSError(errno.ENOTSUP, "Atomic non-overwriting rename unavailable")
     if result != 0:
         err = ctypes.get_errno()
+        if err in {errno.EINVAL, errno.ENOTSUP, errno.ENOSYS}:
+            raise OSError(err, "Filesystem does not support atomic no-overwrite rename; "
+                               "use compatible storage or native Windows. Source retained.", destination)
         raise OSError(err, os.strerror(err), destination)
 
 

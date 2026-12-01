@@ -92,6 +92,9 @@ class Config:
     max_workers: int = 0
     runtime_pause_proxy: object = None
     prepared_inventory_items: list = field(default_factory=list)
+    relationship_preflight_plan: dict = field(default_factory=dict)
+    relationship_lookup_cache: object = None
+    runtime_cancel_proxy: object = None
     inventory_volume_actions: dict = field(default_factory=dict)
     inventory_path_actions: list = field(default_factory=list)
     volume_action_callback: object = None

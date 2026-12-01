@@ -49,3 +49,10 @@ class ShowMetadata:
     observations: List[str] = field(default_factory=list)
     verified_rename_prefix: str = ""
     event: str = ""
+    relationship_family: str = ""
+    relationship_base: str = ""
+    relationship_kind: str = ""
+    relationship_suffix: str = ""
+    relationship_reason: str = ""
+    recording_id: str = ""
+    relationship_part: int = 0

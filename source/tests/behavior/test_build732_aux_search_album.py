@@ -73,6 +73,7 @@ def test_manual_name_clears_stale_performance_date():
     assert row["album_name"] == TITLE
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize("separator", ["-", " - ", " – ", "—"])
 @pytest.mark.parametrize("compliant", [True, False])
 def test_extraction_from_real_artist_db(separator, compliant, tmp_path):
@@ -97,6 +98,7 @@ def test_extraction_from_real_artist_db(separator, compliant, tmp_path):
     assert _album_for_record(config, record) == TITLE
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_three_real_database_searches():
     # Authoritative staged catalogs, with guaranteed examples from supplied files.
     db_dir = ROOT / "TLO_DBs"
@@ -151,8 +153,10 @@ def test_main_search_launches_requested_tool_with_clipboard(monkeypatch, tmp_pat
     assert cmd[4:] == (["--find", "Boston"] if db == "Inventory" else ["--database", db, "--find=Boston"])
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.gui
-def test_aux_radio_buttons_are_mutually_exclusive_and_search_preloads():
+def test_aux_radio_buttons_are_mutually_exclusive_and_search_preloads(monkeypatch):
+    monkeypatch.setattr(aux.messagebox, "showerror", lambda *a, **k: pytest.fail(str(a)))
     try:
         root = tk.Tk()
     except tk.TclError:

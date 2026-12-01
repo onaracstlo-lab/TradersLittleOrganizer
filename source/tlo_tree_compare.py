@@ -4,13 +4,14 @@ from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
 
 import hashlib
+from tlo_relationships import flac_recordings_match, strip_classification_markers
 from tlo_path_policy import is_tlo_work_directory
 import os
 import re
 from typing import Dict, List, Optional, Set, Tuple
 
 COLLISION_SUFFIX_RE = re.compile(
-    r"^(?P<base>.+?)\s+\((?P<kind>copy|alt)(?P<num>\d*)\)$",
+    r"^(?P<base>.+?)\s+\((?P<kind>copy|alt|dup)(?P<num>\d*)\)$",
     re.IGNORECASE,
 )
 
@@ -150,8 +151,7 @@ def collision_family_directories(parent_dir: str, base: str) -> List[str]:
                         continue
                 except OSError:
                     continue
-                split = split_collision_suffix(entry.name)
-                if entry.name.casefold() == base.casefold() or (split and split[0].casefold() == base.casefold()):
+                if strip_classification_markers(entry.name).casefold() == strip_classification_markers(base).casefold():
                     result.append(os.path.normpath(entry.path))
     except OSError:
         pass
@@ -159,16 +159,9 @@ def collision_family_directories(parent_dir: str, base: str) -> List[str]:
 
 
 def has_exact_tree_match_in_family(source_root: str, parent_dir: str, base: str, *, exclude_source: bool = False) -> bool:
-    """Return whether source has matching relative names and exact sizes."""
-    source_root = os.path.normpath(str(source_root or ""))
+    """Compare complete FLAC names/sizes; never compare a folder to itself."""
+    source_root = str(source_root or "")
     for existing in collision_family_directories(parent_dir, base):
-        if exclude_source:
-            try:
-                if os.path.samefile(source_root, existing):
-                    continue
-            except OSError:
-                if os.path.normcase(source_root) == os.path.normcase(existing):
-                    continue
-        if directory_trees_match_names_and_sizes(source_root, existing):
+        if flac_recordings_match(source_root, existing):
             return True
     return False

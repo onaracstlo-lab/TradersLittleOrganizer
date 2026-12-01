@@ -82,7 +82,7 @@ def test_build474_folder_save_renames_in_place_replaces_bootlist_and_setlist(tmp
     assert len(rows) == 1 and rows[0]["Show"] == "New Folder"
     label, physical = BP.parse_volume_path_value(rows[0]["VolumePath"])
     assert label == "TestVolume"
-    assert physical.replace("\\", "/").casefold() == BP.storage_path_without_drive(str(new_path)).casefold()
+    assert physical == BP.storage_path_without_drive(str(new_path))
     assert not old_setlist.exists()
     assert (setlists / "NewFolder.txt").is_file()
 

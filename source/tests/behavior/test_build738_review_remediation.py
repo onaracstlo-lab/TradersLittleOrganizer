@@ -109,6 +109,7 @@ def test_catalog_uri_and_readonly(tmp_path):
     assert not missing.exists()
 
 
+@pytest.mark.requires_reference_db('venues.sqlite')
 def test_valid_venue_sqlite_does_not_require_legacy_text():
     from tlo_db_validation import validate_required_databases
     db = ROOT / "TLO_DBs"

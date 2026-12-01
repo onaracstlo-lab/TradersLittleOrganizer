@@ -20,12 +20,14 @@ def matcher():
     return load_artist_matcher(SimpleNamespace(artist_sqlite_db_file=str(ROOT / "TLO_DBs" / "artists.sqlite")))
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize("term,master", [("Björk", "Bjork"), ("Beyoncé", "Beyonce"),
     ("Motörhead", "Motorhead"), ("Sigur Rós", "Sigur Ros"), ("Mötley Crüe", "Motley Crue"), ("Maná", "Mana")])
 def test_real_catalog_accent_query(matcher, term, master):
     assert lookup_artist_masters(term, matcher) == [master]
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize("container", ["Dropbox", "Elements", "Work", "Public"])
 def test_unknown_artist_not_inferred_from_storage(tmp_path, matcher, container):
     root = tmp_path / container
@@ -35,6 +37,7 @@ def test_unknown_artist_not_inferred_from_storage(tmp_path, matcher, container):
     assert _resolve_artist_from_subdirs(group, matcher, {}, []) == ""
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_artist_folder_with_date_only_child_remains_usable(tmp_path, matcher):
     root = tmp_path / "Music"
     show = root / "Phish" / "1997-11-29"
@@ -61,6 +64,7 @@ def test_cli_media_mutation_refuses_held_lock(tmp_path, script):
     assert "Another inventory-mutating TLO run" in result.stderr + result.stdout
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_real_inventory_ancestor_and_accent(tmp_path):
     """Use public CLI with real DBs and actual FLAC tags, not just helpers."""
     import shutil
@@ -94,6 +98,7 @@ def test_real_inventory_ancestor_and_accent(tmp_path):
     assert FLAC(audio)["ARTIST"] == ["Björk"]
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_preview_uses_actual_rename_guard(tmp_path):
     import shutil
     home = tmp_path / "home"

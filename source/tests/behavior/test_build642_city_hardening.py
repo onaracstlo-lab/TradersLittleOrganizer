@@ -30,6 +30,7 @@ def test_ambiguous_alias_cannot_assign_geography(tmp_path):
     assert cat.lookup_exact('New Berlin').country=='Germany'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_concert_city_recognition_does_not_impute_geography():
     cat=catalog_for_tlo(str(Path(__file__).resolve().parents[2] / "TLO_DBs"))
     for name in ('Bristol','Brighton','Aberdeen','York','Coventry','Perth'):
@@ -38,10 +39,12 @@ def test_concert_city_recognition_does_not_impute_geography():
         result=cat.suggest_for_known_artist(f'Phish, {name} 1997-07-01',artist='Phish',date='1997-07-01')
         assert result and result.city==name
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_hyphen_within_word_not_explicit_separator():
     cat=catalog_for_tlo(str(Path(__file__).resolve().parents[2] / "TLO_DBs"))
     assert cat.suggest_for_known_artist('Phish Soundboard-London 1997-07-01',artist='Phish',date='1997-07-01') is None
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_aliases_not_rewritten():
     cat=catalog_for_tlo(str(Path(__file__).resolve().parents[2] / "TLO_DBs"))
     cand=cat.suggest_for_known_artist('The Who, Cologne 1970-04-01',artist='The Who',date='1970-04-01')

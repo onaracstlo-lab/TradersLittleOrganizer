@@ -1,0 +1,488 @@
+F.FFFFF.F.....F...FF..F.FFF                                              [100%]
+=================================== FAILURES ===================================
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /Users/runneradmin/home/dups/Old-[Archive] /Users/runneradmin/home/dups/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea48784d0>
+host_path = <module 'ntpath' (frozen)>
+old = '[Archive] /Users/runneradmin/home/dups/Old'
+expected = '[Archive] /Users/runneradmin/home/dups/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] /U...ome/dups\\New' == '[Archive] /U...home/dups/New'
+E         
+E         - [Archive] /Users/runneradmin/home/dups/New
+E         ?                                       ^
+E         + [Archive] /Users/runneradmin/home/dups\New
+E         ?                                       ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /Users/runneradmin/home/staged\\Old-[Archive] /Users/runneradmin/home/staged/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486dcd0>
+host_path = <module 'ntpath' (frozen)>
+old = '[Archive] /Users/runneradmin/home/staged\\Old'
+expected = '[Archive] /Users/runneradmin/home/staged/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] /U...e/staged\\New' == '[Archive] /U...me/staged/New'
+E         
+E         - [Archive] /Users/runneradmin/home/staged/New
+E         ?                                         ^
+E         + [Archive] /Users/runneradmin/home/staged\New
+E         ?                                         ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /Users/runneradmin/home/staged\\Old-[Archive] /Users/runneradmin/home/staged/New-posix] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486dca0>
+host_path = <module 'posixpath' (frozen)>
+old = '[Archive] /Users/runneradmin/home/staged\\Old'
+expected = '[Archive] /Users/runneradmin/home/staged/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] /U...e/staged\\New' == '[Archive] /U...me/staged/New'
+E         
+E         - [Archive] /Users/runneradmin/home/staged/New
+E         ?                                         ^
+E         + [Archive] /Users/runneradmin/home/staged\New
+E         ?                                         ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] \\Users\\runneradmin\\home\\readyForXfer\\Old-[Archive] /Users/runneradmin/home/readyForXfer/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486c230>
+host_path = <module 'ntpath' (frozen)>
+old = '[Archive] \\Users\\runneradmin\\home\\readyForXfer\\Old'
+expected = '[Archive] /Users/runneradmin/home/readyForXfer/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] \\...yForXfer\\New' == '[Archive] /U...dyForXfer/New'
+E         
+E         - [Archive] /Users/runneradmin/home/readyForXfer/New
+E         ?           ^     ^           ^    ^            ^
+E         + [Archive] \Users\runneradmin\home\readyForXfer\New
+E         ?           ^     ^           ^    ^            ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] \\Users\\runneradmin\\home\\readyForXfer\\Old-[Archive] /Users/runneradmin/home/readyForXfer/New-posix] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486cbf0>
+host_path = <module 'posixpath' (frozen)>
+old = '[Archive] \\Users\\runneradmin\\home\\readyForXfer\\Old'
+expected = '[Archive] /Users/runneradmin/home/readyForXfer/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] \\...yForXfer\\New' == '[Archive] /U...dyForXfer/New'
+E         
+E         - [Archive] /Users/runneradmin/home/readyForXfer/New
+E         ?           ^     ^           ^    ^            ^
+E         + [Archive] \Users\runneradmin\home\readyForXfer\New
+E         ?           ^     ^           ^    ^            ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Registered Library] /mnt/e/Music/Old-[Registered Library] /mnt/e/Music/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486db80>
+host_path = <module 'ntpath' (frozen)>
+old = '[Registered Library] /mnt/e/Music/Old'
+expected = '[Registered Library] /mnt/e/Music/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Registered .../e/Music\\New' == '[Registered ...t/e/Music/New'
+E         
+E         - [Registered Library] /mnt/e/Music/New
+E         ?                                  ^
+E         + [Registered Library] /mnt/e/Music\New
+E         ?                                  ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[UNC:server/share] /Music/Old-[UNC:server/share] /Music/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea4873380>
+host_path = <module 'ntpath' (frozen)>, old = '[UNC:server/share] /Music/Old'
+expected = '[UNC:server/share] /Music/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[UNC:server/...] /Music\\New' == '[UNC:server/...e] /Music/New'
+E         
+E         - [UNC:server/share] /Music/New
+E         ?                          ^
+E         + [UNC:server/share] /Music\New
+E         ?                          ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[/Music/Old-/Music/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea4872f60>
+host_path = <module 'ntpath' (frozen)>, old = '/Music/Old'
+expected = '/Music/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '/Music\\New' == '/Music/New'
+E         
+E         - /Music/New
+E         ?       ^
+E         + /Music\New
+E         ?       ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] D:/Backup/Old-[Archive] D:/Backup/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea4873a40>
+host_path = <module 'ntpath' (frozen)>, old = '[Archive] D:/Backup/Old'
+expected = '[Archive] D:/Backup/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] D:/Backup\\New' == '[Archive] D:/Backup/New'
+E         
+E         - [Archive] D:/Backup/New
+E         ?                    ^
+E         + [Archive] D:/Backup\New
+E         ?                    ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] D:/Backup/Old-[Archive] D:/Backup/New-posix] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea4b30920>
+host_path = <module 'posixpath' (frozen)>, old = '[Archive] D:/Backup/Old'
+expected = '[Archive] D:/Backup/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] D:/Backup\\New' == '[Archive] D:/Backup/New'
+E         
+E         - [Archive] D:/Backup/New
+E         ?                    ^
+E         + [Archive] D:/Backup\New
+E         ?                    ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_ test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /mnt/d/Backup/Old-[Archive] /mnt/d/Backup/New-windows] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486eb40>
+host_path = <module 'ntpath' (frozen)>, old = '[Archive] /mnt/d/Backup/Old'
+expected = '[Archive] /mnt/d/Backup/New'
+
+    @pytest.mark.parametrize("host_path", [ntpath, posixpath], ids=["windows", "posix"])
+    @pytest.mark.parametrize("old,expected", [
+        ("[Archive] /Users/runneradmin/home/dups/Old", "[Archive] /Users/runneradmin/home/dups/New"),
+        (r"[Archive] /Users/runneradmin/home/staged\Old", "[Archive] /Users/runneradmin/home/staged/New"),
+        (r"[Archive] \Users\runneradmin\home\readyForXfer\Old", "[Archive] /Users/runneradmin/home/readyForXfer/New"),
+        ("[Registered Library] /mnt/e/Music/Old", "[Registered Library] /mnt/e/Music/New"),
+        ("[UNC:server/share] /Music/Old", "[UNC:server/share] /Music/New"),
+        ("[] /Old", "[] /New"),
+        ("[Archive] Old", "[Archive] New"),
+        ("/Music/Old", "/Music/New"),
+        (r"[Archive] D:\Backup\Old", r"[Archive] D:\Backup\New"),
+        ("[Archive] D:/Backup/Old", "[Archive] D:/Backup/New"),
+        (r"[UNC:server/share] \\server\share\Old", r"[UNC:server/share] \\server\share\New"),
+        ("[Archive] /mnt/d/Backup/Old", "[Archive] /mnt/d/Backup/New"),
+    ])
+    def test_manual_catalog_leaf_uses_storage_paths_not_native_join(monkeypatch, host_path, old, expected):
+        # Patch only this module's view of os; other modules and pytest remain
+        # native. This catches Windows's ntpath.join behavior on Linux or macOS.
+        monkeypatch.setattr(MU, "os", SimpleNamespace(path=host_path))
+>       assert MU._replace_volume_path_leaf(old, "Old", "New") == expected
+E       AssertionError: assert '[Archive] /mnt/d/Backup\\New' == '[Archive] /mnt/d/Backup/New'
+E         
+E         - [Archive] /mnt/d/Backup/New
+E         ?                        ^
+E         + [Archive] /mnt/d/Backup\New
+E         ?                        ^
+
+tests/behavior/test_build770_manual_catalog_paths.py:34: AssertionError
+_______ test_legacy_mixed_separator_row_repaired_and_undo_is_exact[dups] _______
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea486f8c0>
+area = 'dups'
+
+    @pytest.mark.parametrize("area", ["dups", "staged", "readyForXfer"])
+    def test_legacy_mixed_separator_row_repaired_and_undo_is_exact(tmp_path, monkeypatch, area):
+        home = tmp_path / "home"
+        (home / "setlists").mkdir(parents=True)
+        old = show(home / area / "Old")
+        new = old.with_name("New")
+        original_row = row(old)
+        # Reproduce the old Windows bug without requiring a Windows filesystem.
+        parent, leaf = original_row["VolumePath"].rsplit("/", 1)
+        malformed = {"Show": "Old", "VolumePath": parent + "\\" + leaf}
+        MU.write_bootlist(str(home), [malformed])
+        before = (home / "bootlist.csv").read_bytes()
+        monkeypatch.setattr(MU, "os_volume_label_for_path", lambda _p: "Archive")
+        monkeypatch.setattr(MU, "identify_folder_dict",
+                            lambda _cfg, path: {"show_name": "Parser Guess", "main_dir_path": path})
+        MU.apply_folder_manual_update(SimpleNamespace(TLOHome=str(home)), str(old), new.name)
+        assert not old.exists() and (new / "01.flac").read_bytes() == b"unchanged media"
+>       assert MU.read_bootlist(str(home)) == [row(new)]
+E       AssertionError: assert [{'Show': 'Ne...e/dups\\New'}] == [{'Show': 'Ne...me/dups/New'}]
+E         
+E         At index 0 diff: {'Show': 'New', 'VolumePath': '[Archive] /tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro0/home/dups\\New'} != {'Show': 'New', 'VolumePath': '[Archive] /tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro0/home/dups/New'}
+E         Use -v to get more diff
+
+tests/behavior/test_build770_manual_catalog_paths.py:54: AssertionError
+______ test_legacy_mixed_separator_row_repaired_and_undo_is_exact[staged] ______
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea48b1e20>
+area = 'staged'
+
+    @pytest.mark.parametrize("area", ["dups", "staged", "readyForXfer"])
+    def test_legacy_mixed_separator_row_repaired_and_undo_is_exact(tmp_path, monkeypatch, area):
+        home = tmp_path / "home"
+        (home / "setlists").mkdir(parents=True)
+        old = show(home / area / "Old")
+        new = old.with_name("New")
+        original_row = row(old)
+        # Reproduce the old Windows bug without requiring a Windows filesystem.
+        parent, leaf = original_row["VolumePath"].rsplit("/", 1)
+        malformed = {"Show": "Old", "VolumePath": parent + "\\" + leaf}
+        MU.write_bootlist(str(home), [malformed])
+        before = (home / "bootlist.csv").read_bytes()
+        monkeypatch.setattr(MU, "os_volume_label_for_path", lambda _p: "Archive")
+        monkeypatch.setattr(MU, "identify_folder_dict",
+                            lambda _cfg, path: {"show_name": "Parser Guess", "main_dir_path": path})
+        MU.apply_folder_manual_update(SimpleNamespace(TLOHome=str(home)), str(old), new.name)
+        assert not old.exists() and (new / "01.flac").read_bytes() == b"unchanged media"
+>       assert MU.read_bootlist(str(home)) == [row(new)]
+E       AssertionError: assert [{'Show': 'Ne...staged\\New'}] == [{'Show': 'Ne.../staged/New'}]
+E         
+E         At index 0 diff: {'Show': 'New', 'VolumePath': '[Archive] /tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro1/home/staged\\New'} != {'Show': 'New', 'VolumePath': '[Archive] /tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro1/home/staged/New'}
+E         Use -v to get more diff
+
+tests/behavior/test_build770_manual_catalog_paths.py:54: AssertionError
+___ test_legacy_mixed_separator_row_repaired_and_undo_is_exact[readyForXfer] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ea4036ed0>
+area = 'readyForXfer'
+
+    @pytest.mark.parametrize("area", ["dups", "staged", "readyForXfer"])
+    def test_legacy_mixed_separator_row_repaired_and_undo_is_exact(tmp_path, monkeypatch, area):
+        home = tmp_path / "home"
+        (home / "setlists").mkdir(parents=True)
+        old = show(home / area / "Old")
+        new = old.with_name("New")
+        original_row = row(old)
+        # Reproduce the old Windows bug without requiring a Windows filesystem.
+        parent, leaf = original_row["VolumePath"].rsplit("/", 1)
+        malformed = {"Show": "Old", "VolumePath": parent + "\\" + leaf}
+        MU.write_bootlist(str(home), [malformed])
+        before = (home / "bootlist.csv").read_bytes()
+        monkeypatch.setattr(MU, "os_volume_label_for_path", lambda _p: "Archive")
+        monkeypatch.setattr(MU, "identify_folder_dict",
+                            lambda _cfg, path: {"show_name": "Parser Guess", "main_dir_path": path})
+        MU.apply_folder_manual_update(SimpleNamespace(TLOHome=str(home)), str(old), new.name)
+        assert not old.exists() and (new / "01.flac").read_bytes() == b"unchanged media"
+>       assert MU.read_bootlist(str(home)) == [row(new)]
+E       AssertionError: assert [{'Show': 'Ne...orXfer\\New'}] == [{'Show': 'Ne...ForXfer/New'}]
+E         
+E         At index 0 diff: {'Show': 'New', 'VolumePath': '[Archive] /tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro2/home/readyForXfer\\New'} != {'Show': 'New', 'VolumePath': '[Archive] /tmp/pytest-of-agent/pytest-0/test_legacy_mixed_separator_ro2/home/readyForXfer/New'}
+E         Use -v to get more diff
+
+tests/behavior/test_build770_manual_catalog_paths.py:54: AssertionError
+=========================== short test summary info ============================
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /Users/runneradmin/home/dups/Old-[Archive] /Users/runneradmin/home/dups/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /Users/runneradmin/home/staged\\Old-[Archive] /Users/runneradmin/home/staged/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /Users/runneradmin/home/staged\\Old-[Archive] /Users/runneradmin/home/staged/New-posix]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] \\Users\\runneradmin\\home\\readyForXfer\\Old-[Archive] /Users/runneradmin/home/readyForXfer/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] \\Users\\runneradmin\\home\\readyForXfer\\Old-[Archive] /Users/runneradmin/home/readyForXfer/New-posix]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Registered Library] /mnt/e/Music/Old-[Registered Library] /mnt/e/Music/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[UNC:server/share] /Music/Old-[UNC:server/share] /Music/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[/Music/Old-/Music/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] D:/Backup/Old-[Archive] D:/Backup/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] D:/Backup/Old-[Archive] D:/Backup/New-posix]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_manual_catalog_leaf_uses_storage_paths_not_native_join[[Archive] /mnt/d/Backup/Old-[Archive] /mnt/d/Backup/New-windows]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_legacy_mixed_separator_row_repaired_and_undo_is_exact[dups]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_legacy_mixed_separator_row_repaired_and_undo_is_exact[staged]
+FAILED tests/behavior/test_build770_manual_catalog_paths.py::test_legacy_mixed_separator_row_repaired_and_undo_is_exact[readyForXfer]
+14 failed, 13 passed in 0.59s

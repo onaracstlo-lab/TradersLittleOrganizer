@@ -1,6 +1,7 @@
 """Phase 2/3 metadata extraction, compliant/non-compliant path parsing, online lookup merging, grouping, and inventory-time tagging orchestration."""
 
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
+from tlo_relationships import classify_recordings, strip_classification_markers, read_record_titles, RELATIONSHIP_FIELDS, split_classification_markers
 __version__ = _TLO_CANONICAL_VERSION
 
 from tlo_diagnostics import debug_suppressed_exception
@@ -13,6 +14,7 @@ import json
 import os
 import re
 import unicodedata
+from dataclasses import replace
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -40,7 +42,7 @@ from tlo_artist_db import (
 )
 from tlo_audio_tags import collect_group_flac_tag_info
 from tlo_cities import catalog_for_tlo, normalized as normalized_city_key, refine_parsed_fields
-from tlo_city_sqlite import corrected_city, split_city_suffix, isolated_city_suffix
+from tlo_city_sqlite import corrected_city, split_city_suffix, isolated_city_suffix, resolve_city
 from tlo_venue_sqlite import get_matcher, match_full_venue, safe_venue_display
 from tlo_constants import (
     BIT24_PATTERNS,
@@ -64,14 +66,14 @@ from tlo_show_descriptor import extract_fallback_descriptor
 from tlo_text_utils import (balanced_parenthetical_groups, compact_ws, normalized_compare_value,
                             split_trailing_parenthetical_groups, standard_ascii_text)
 from tlo_place_display import display_place_case, replace_place_in_show_tail
-from tlo_rename_safety import shorthand_artist_prefix
+from tlo_rename_safety import shorthand_artist_prefix, compact_source_leaf, dotted_source_place_leaf, dotted_place_city
 from tlo_security import escape_structured_log_text
-from tlo_etree_lookup import lookup_venue_and_location
+from tlo_etree_lookup import lookup_venue_and_location, lookup_artists_by_date_venue as lookup_etree_artists_by_date_venue
 from tlo_setlistfm_lookup import collect_setlists_by_performance as collect_setlistfm_setlists_by_performance, is_us_country, lookup_venue_and_location as lookup_setlistfm_venue_and_location
+from tlo_setlistfm_lookup import lookup_artists_by_date_venue as lookup_setlistfm_artists_by_date_venue
 from tlo_setlist_metadata_lookup import extract_setlist_venue_location, is_setlist_metadata_scan_boundary, explicit_metadata_match, looks_like_sentence_prose_line
 from tlo_runtime_control import throttle_point
 from tlo_options import defensive_corruption_policy_values
-from tlo_tree_compare import has_exact_tree_match_in_family, split_collision_suffix
 
 FOUR_DIGIT_WRAPPER_RE = re.compile(r"^\d{4}$")
 INTEGER_RE = re.compile(r"^\d+$")
@@ -253,27 +255,8 @@ def _merge_parenthetical_items(*values: str) -> str:
 
 
 def _validated_copy_parenthetical_for_group(group: dict, parentheticals: str) -> str:
-    """Keep a `(copyN)` show qualifier only after exact tree verification.
-
-    Existing folders can arrive at inventory time already carrying a copy suffix.
-    A suffix alone is not evidence of a copy. Compare the complete source tree
-    against the same-base sibling family. If no other tree is byte-for-byte and
-    structurally identical, expose the qualifier as `(altN)` instead.
-    """
-    source_root = os.path.normpath(str(group.get("main_dir_path") or ""))
-    source_name = os.path.basename(source_root) if source_root else str(group.get("main_dir_name") or "")
-    split = split_collision_suffix(source_name)
-    if not split or split[1] != "copy":
-        return parentheticals
-
-    base, _kind, number = split
-    parent_dir = os.path.dirname(source_root) if source_root else ""
-    exact_copy = bool(parent_dir) and has_exact_tree_match_in_family(
-        source_root, parent_dir, base, exclude_source=True
-    )
-    old_marker = f"(copy{number})"
-    new_marker = old_marker if exact_copy else f"(alt{number})"
-    return re.sub(re.escape(old_marker), new_marker, parentheticals, flags=re.IGNORECASE)
+    """Legacy classification is discarded; cross-record preflight establishes new labels."""
+    return strip_classification_markers(parentheticals)
 
 
 def _group_trailing_parentheticals(group: dict) -> str:
@@ -285,7 +268,7 @@ def _group_trailing_parentheticals(group: dict) -> str:
     ]
     merged = ""
     for candidate in candidates:
-        _base, parentheticals = _strip_trailing_parenthetical_items_with_cache(candidate)
+        _base, parentheticals = _strip_trailing_parenthetical_items_with_cache(strip_classification_markers(candidate))
         merged = _merge_parenthetical_items(merged, parentheticals)
     return _validated_copy_parenthetical_for_group(group, merged)
 
@@ -420,9 +403,9 @@ def _compliant_pattern_text_for_group(record: ShowMetadata, group: dict, observa
     video_candidates = _video_path_pattern_candidates(group)
     if video_candidates:
         for candidate_text, candidate_path in video_candidates:
-            if _compliant_text_has_folder_pattern(candidate_text):
+            if _compliant_text_has_folder_pattern(strip_classification_markers(candidate_text)):
                 observations.append("compliant video folder matched: path subdirectory checked for compliant folder pattern")
-                return candidate_text, candidate_path
+                return strip_classification_markers(candidate_text), candidate_path
         # Backward-compatible fallback for VIDEO_TS/BDMV-style wrappers: even if
         # no pattern is found, use the immediate parent rather than the wrapper
         # folder as the final compliant fallback text.
@@ -434,7 +417,7 @@ def _compliant_pattern_text_for_group(record: ShowMetadata, group: dict, observa
             if parent_text:
                 observations.append("compliant video wrapper folder matched; parent directory checked for compliant folder pattern")
                 return parent_text, parent_dir
-    return _clean_piece(record.main_dir_name), record.main_dir_path
+    return _clean_piece(strip_classification_markers(record.main_dir_name)), record.main_dir_path
 
 
 def _phase23_should_prune_dir(dirname: str) -> bool:
@@ -1110,8 +1093,7 @@ def _dated_supplemental_descendant_info(music_dir_entries: Sequence[dict], start
 # intentionally excluded from all grouping decisions.
 _DATED_NAMED_CHILD_SUFFIX_RE = re.compile(
     r"(?i)^(?P<base>.+?)\s*\(\s*(?:"
-    r"(?:copy|alt)\s*[0-9]{1,3}"
-    r"|one|two|three|four|five|six|seven|eight|nine|ten"
+    r"one|two|three|four|five|six|seven|eight|nine|ten"
     r"|(?:cd|disc|disk|set|part|pt\.?|side|tape)\s*(?:[0-9]{1,3}|one|two|three|four|a|b|i|ii|iii|iv)"
     r")\s*\)\s*$"
 )
@@ -1517,6 +1499,20 @@ def _compliant_wrapper_sibling_info(music_dir_entries: Sequence[dict], start_pat
     return promoted
 
 
+def _independent_relationship_root(music_dir: str, start_path: str) -> str:
+    current = os.path.abspath(music_dir)
+    root = os.path.abspath(start_path)
+    while current and _physical_path_is_same_or_under(current, root):
+        leaf = os.path.basename(current)
+        base, markers = split_classification_markers(leaf, include_parts=True)
+        if markers and _complete_date_match(base):
+            return current
+        if current == root:
+            break
+        current = os.path.dirname(current)
+    return ""
+
+
 def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
     logged_paths = load_complete_path_lines(config)
     music_dir_entries = _discover_music_dirs_from_logged_paths(config, logged_paths, start_path)
@@ -1542,7 +1538,11 @@ def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
         sibling_info = _compliant_wrapper_sibling_info(music_dir_entries, start_path)
         for entry in music_dir_entries:
             music_dir = _entry_music_dir(entry)
-            info = sibling_info.get(os.path.normcase(os.path.normpath(music_dir)))
+            relationship_root = _independent_relationship_root(music_dir, start_path)
+            info = ({"aggregation_key": f"recording::{os.path.normcase(relationship_root)}",
+                     "main_dir_path": relationship_root, "main_dir_name": os.path.basename(relationship_root),
+                     "aggregation_reason": "independent_recording"} if relationship_root else
+                    sibling_info.get(os.path.normcase(os.path.normpath(music_dir))))
             if info:
                 key = info["aggregation_key"]
                 bucket = buckets.setdefault(key, _new_group_bucket(
@@ -1560,7 +1560,11 @@ def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
             throttle_point(config)
             music_dir = _entry_music_dir(entry)
             music_key = os.path.normcase(os.path.normpath(music_dir))
-            info = dated_named_info.get(music_key)
+            relationship_root = _independent_relationship_root(music_dir, start_path)
+            info = ({"aggregation_key": f"recording::{os.path.normcase(relationship_root)}",
+                     "main_dir_path": relationship_root, "main_dir_name": os.path.basename(relationship_root),
+                     "aggregation_reason": "independent_recording"} if relationship_root else
+                    dated_named_info.get(music_key))
             if info is None:
                 info = dated_described_part_info.get(music_key)
             if info is None:
@@ -1685,7 +1689,7 @@ def _physical_metadata_path_parts(music_dir: str) -> Iterable[Tuple[str, str]]:
 def _candidate_path_parts(music_dir: str) -> List[Tuple[str, str]]:
     candidates: List[Tuple[str, str]] = []
     for raw, part_path in _physical_metadata_path_parts(music_dir):
-        cleaned = _clean_piece(_strip_trailing_parenthetical_items(raw))
+        cleaned = _clean_piece(_strip_trailing_parenthetical_items(strip_classification_markers(raw)))
         if not cleaned or _is_wrapper(cleaned):
             continue
         candidates.append((cleaned, part_path))
@@ -1696,7 +1700,7 @@ def _candidate_path_parts(music_dir: str) -> List[Tuple[str, str]]:
 def _all_clean_path_parts(music_dir: str) -> List[Tuple[str, str]]:
     results: List[Tuple[str, str]] = []
     for raw, part_path in _physical_metadata_path_parts(music_dir):
-        cleaned = _clean_piece(_strip_trailing_parenthetical_items(raw))
+        cleaned = _clean_piece(_strip_trailing_parenthetical_items(strip_classification_markers(raw)))
         if not cleaned:
             continue
         results.append((cleaned, part_path))
@@ -3112,7 +3116,7 @@ def _resolve_ambiguous_dates_from_online(
             attempted.append((source, candidate_date))
             try:
                 if source == "etreedb":
-                    results = lookup_venue_and_location(record.artist, candidate_date, debug=bool(getattr(config, "debug", False)))
+                    results = _relationship_online_lookup(config, "etree", lookup_venue_and_location, record.artist, candidate_date, debug=bool(getattr(config, "debug", False)))
                 else:
                     kwargs = {
                         "debug": bool(getattr(config, "debug", False)),
@@ -3125,7 +3129,7 @@ def _resolve_ambiguous_dates_from_online(
                     }
                     if getattr(config, "thorough_setlist_matching", False):
                         kwargs["thorough"] = True
-                    results = lookup_setlistfm_venue_and_location(record.artist, candidate_date, **kwargs)
+                    results = _relationship_online_lookup(config, "setlistfm", lookup_setlistfm_venue_and_location, record.artist, candidate_date, **kwargs)
             except Exception as exc:
                 # An unavailable source cannot establish that other candidate
                 # dates are absent, so the decision must remain unresolved.
@@ -4842,7 +4846,7 @@ def _apply_etree_lookup_to_record(config, record: ShowMetadata, evidence: Dict[s
         return False
     try:
         results = (prefetched if prefetched is not None else
-                   lookup_venue_and_location(record.artist, record.date, debug=bool(getattr(config, "debug", False))))
+                   _relationship_online_lookup(config, "etree", lookup_venue_and_location, record.artist, record.date, debug=bool(getattr(config, "debug", False))))
     except Exception as exc:
         observations.append(f"etree lookup failed: {exc}")
         return False
@@ -4938,7 +4942,7 @@ def _apply_setlistfm_lookup_to_record(config, record: ShowMetadata, evidence: Di
     try:
         lookup_kwargs = _setlistfm_query_kwargs(config)
         results = (prefetched if prefetched is not None else
-                   lookup_setlistfm_venue_and_location(record.artist, record.date, **lookup_kwargs))
+                   _relationship_online_lookup(config, "setlistfm", lookup_setlistfm_venue_and_location, record.artist, record.date, **lookup_kwargs))
     except Exception as exc:
         observations.append(f"setlist.fm lookup failed: {exc}")
         return False
@@ -4977,6 +4981,242 @@ def _apply_setlistfm_lookup_to_record(config, record: ShowMetadata, evidence: Di
     observations.append(f"setlist.fm lookup matched {result.setlist_url or 'setlist.fm result'}")
     if record.parentheticals:
         observations.append("setlist.fm lookup retained trailing parentheticals for show name")
+    return True
+
+
+
+def _reverse_artist_aliases(config, record, venue_match):
+    """Original name first, then at most two same-display aliases, never historical anchors."""
+    names = [record.venue]
+    if venue_match is None:
+        return names
+    if venue_match.venue.casefold() != record.venue.casefold():
+        names.append(venue_match.venue)
+    catalog = get_matcher(getattr(config, "tlo_dbs_dir", ""))
+    if catalog is not None:
+        # Only called after the primary query misses. Match the complete
+        # display name, not the family anchor (which can span historic names).
+        for rows in catalog.index.values():
+            for spelling, _, display, _, strength, kind, _ in rows:
+                if (display == venue_match.venue and kind in {"master", "alias"}
+                        and strength in {"strong", "supported"}
+                        and spelling.casefold() not in {n.casefold() for n in names}):
+                    names.append(spelling)
+                    if len(names) >= 3:
+                        break
+            if len(names) >= 3:
+                break
+    return list(dict.fromkeys(name.strip() for name in names if name.strip()))[:3]
+
+
+def _reverse_artist_location_matches(record, result, source):
+    """Unknown remote geography cannot prove a locally known place."""
+    if source == "etreeDB":
+        city, region, country, _ = _normalize_etree_location_parts(result)
+        if not country and (region in US_STATE_ALIASES.values() or is_us_country(result.state)):
+            country = "USA"
+    else:
+        city = result.city
+        if is_us_country(result.country, result.country_code):
+            region = result.state_code or result.state
+            country = "USA"
+        else:
+            region = result.state_code if result.state_code in CANADIAN_REGION_CODES and result.country_code == "CA" else ""
+            country = result.country or result.country_code
+    if record.city and _conflict_place_key(city) != _conflict_place_key(record.city):
+        return False
+    if record.region and _conflict_place_key(region, "region") != _conflict_place_key(record.region, "region"):
+        return False
+    if record.country and _conflict_place_key(country, "country") != _conflict_place_key(record.country, "country"):
+        return False
+    # The US uses an empty country field; reject a same-named foreign city.
+    if record.region and not record.country:
+        expected_country = _region_code_country(record.region) or (
+            "USA" if record.region in US_STATE_ALIASES.values() else "")
+        if expected_country and _conflict_place_key(country, "country") != _conflict_place_key(expected_country, "country"):
+            return False
+    return True
+
+
+def _relationship_online_lookup(config, provider, function, *args, **kwargs):
+    """Replay exact preflight results (including failures), scoped to this run."""
+    from copy import deepcopy
+    cache = getattr(config, "relationship_lookup_cache", None)
+    if cache is None:
+        return function(*args, **kwargs)
+    key = (provider, args, tuple(sorted(kwargs.items())))
+    if key not in cache:
+        try:
+            cache[key] = (True, deepcopy(function(*args, **kwargs)))
+        except Exception as exc:  # provider boundary, replay failure instead of querying twice
+            cache[key] = (False, str(exc))
+    ok, result = cache[key]
+    if not ok:
+        raise RuntimeError(result)
+    return deepcopy(result)
+
+
+def _reverse_artist_query(config, source, day, venue, city):
+    """Cache completed queries only, scoped to this inventory config/run."""
+    cache = getattr(config, "_reverse_artist_query_cache", None)
+    if cache is None:
+        cache = {}
+        config._reverse_artist_query_cache = cache
+    key = (getattr(config, "setlistfm_run_id", ""), source, day, venue, city)
+    if key not in cache:
+        if source == "etreeDB":
+            result = _relationship_online_lookup(config, "etree-reverse", lookup_etree_artists_by_date_venue, day, venue, city)
+        else:
+            kwargs = _setlistfm_query_kwargs(config)
+            kwargs.pop("debug", None)
+            kwargs.pop("thorough", None)
+            result = _relationship_online_lookup(config, "setlistfm-reverse", lookup_setlistfm_artists_by_date_venue, day, venue, city, **kwargs)
+        if len(cache) >= 128:
+            cache.pop(next(iter(cache)))
+        cache[key] = tuple(result)
+    return cache[key]
+
+
+def _apply_reverse_artist_lookup(config, record, artist_matcher, evidence, conflicts, observations):
+    """Last resort: resolve missing artist or a local Artist DB alias collision.
+
+    Do not touch a populated artist, non-artist conflicts, date/place fields,
+    or collection metadata. A remote singleton is not proof of a recording.
+    """
+    if (getattr(config, "compliant", False) or not getattr(config, "thorough_setlist_matching", False)
+            or record.artist or record.album_name or record.descriptor
+            or not _is_exact_yyyy_mm_dd_date(record.date)):
+        return False
+    try:
+        datetime.strptime(record.date, "%Y-%m-%d")
+    except ValueError:
+        return False
+    sources = [source for source, option in (("etreeDB", "etree_lookup"), ("setlist.fm", "setlistfm_lookup"))
+               if getattr(config, option, False)]
+    if not sources:
+        return False
+    # Only a precise, unresolved alias collision is eligible. Never clear
+    # disagreements between distinct local artist sources or date conflicts.
+    local_candidates = None
+    for conflict in conflicts:
+        if not conflict.startswith("artist query collision") or ": " not in conflict:
+            return False
+        names = {name.strip() for name in conflict.rsplit(": ", 1)[1].split(" | ") if name.strip()}
+        if len(names) < 2:
+            return False
+        local_candidates = names if local_candidates is None else local_candidates & names
+    if local_candidates is not None and not local_candidates:
+        return False
+    db_dir = getattr(config, "tlo_dbs_dir", "")
+    target_record = record
+    if not record.venue and not any((record.city, record.region, record.country, record.location)):
+        # Date-first folders and venue-only tails can lack a normal String2
+        # match. Read the exact ISO date tail only; do not change metadata
+        # unless the same full venue passes the catalog guard and is accepted.
+        leaf = _strip_trailing_parenthetical_items(record.main_dir_name)
+        if leaf.count(record.date) != 1:
+            return False
+        tail = leaf.split(record.date, 1)[1].strip(" ,.-")
+        venue, city, region, country, extra = _parse_string2(tail, tlo_dbs_dir=db_dir)
+        if extra:
+            return False
+        record = replace(record, venue=venue or tail, city=city, region=region,
+                         country=country, location=_join_location(city, region, country))
+    if not record.venue:
+        return False
+    venue_match = match_full_venue(record.venue, db_dir, city=record.city,
+                                   state=record.region or record.country)
+    if venue_match is None:
+        # A strictly labelled local venue is usable even if not in the venue
+        # DB. An opaque String2 or a guessed venue is not credible.
+        if not record.setlist_file or not any(c.source.startswith("setlist_metadata") and c.value == record.venue
+                                               for c in evidence.get("venue", [])):
+            return False
+        labels = set()
+        for line in _setlist_content_lines_for_date(_read_text_for_date_fallback(record.setlist_file)):
+            match = explicit_metadata_match(line)
+            if match and match[0] == "venue":
+                labels.add(_conflict_place_key(match[1]))
+        if labels != {_conflict_place_key(record.venue)}:
+            return False
+    if (len(record.venue) > 240 or not any(ch.isalpha() for ch in record.venue)
+            or re.search(r"[\r\n]", record.venue) or is_recording_position(record.venue)
+            or record.venue.casefold() in {"unknown", "unidentified", "venue unknown", "unknown venue"}):
+        return False
+    venue_key = _conflict_place_key(venue_match.venue if venue_match else record.venue)
+    by_source = {}
+    raw_names = {}
+    incomplete = False
+    for source in sources:
+        hits = set()
+        aliases = [record.venue]
+        try:
+            for attempt in range(3):
+                if attempt >= len(aliases):
+                    break
+                query_venue = aliases[attempt]
+                results = _reverse_artist_query(config, source, record.date, query_venue, record.city)
+                for result in results:
+                    observed_date = (result.normalized_date if source == "etreeDB"
+                                     else datetime.strptime(result.event_date, "%d-%m-%Y").strftime("%Y-%m-%d"))
+                    if not result.venue or not result.artist or observed_date != record.date:
+                        raise ValueError("missing artist/venue or wrong date")
+                    remote = match_full_venue(result.venue, db_dir, city=record.city,
+                                              state=record.region or record.country, explicit=True)
+                    remote_key = _conflict_place_key(remote.venue if remote else result.venue)
+                    if remote_key != venue_key or not _reverse_artist_location_matches(record, result, source):
+                        continue
+                    status, masters = lookup_artist_master_with_status(result.artist, artist_matcher)
+                    if status == "collision":
+                        raise ValueError("returned artist is ambiguous in Artist DB")
+                    canonical = masters[0] if status == "matched" else compact_ws(result.artist)
+                    if not canonical or canonical.casefold() in {"unknown", "various", "various artists", "unidentified"}:
+                        raise ValueError("unidentifiable returned artist")
+                    hits.add(canonical)
+                    raw_names.setdefault(canonical, result.artist)
+                if hits:
+                    break
+                if attempt == 0:
+                    aliases = _reverse_artist_aliases(config, record, venue_match)
+            by_source[source] = hits
+            observations.append(f"reverse artist lookup {source}: {len(hits)} candidate(s): "
+                                + " | ".join(sorted(hits)))
+        except Exception as exc:  # noqa: BLE001 - online lookup failure is not negative evidence
+            observations.append(f"reverse artist lookup {source} unavailable or incomplete: {type(exc).__name__}")
+            incomplete = True
+    if incomplete:
+        observations.append("reverse artist lookup left artist unresolved: incomplete service evidence")
+        return False
+    union = set().union(*by_source.values())
+    eligible = union if local_candidates is None else union & local_candidates
+    if len(eligible) != 1:
+        observations.append("reverse artist lookup left artist unresolved: no unique eligible candidate")
+        return False
+    artist = next(iter(eligible))
+    complete_place = bool(record.city and (record.region or record.country))
+    local_agreement = bool(local_candidates is not None or _artist_agrees_with_leading_show_folder(
+        raw_names[artist], record.main_dir_name))
+    both_agree = len(by_source) == 2 and all(hits == {artist} for hits in by_source.values())
+    # For a collision, other performers at the same place are not eligible;
+    # for an unknown artist, every competing returned artist prevents adoption.
+    if not complete_place or not (local_agreement or both_agree):
+        observations.append("reverse artist lookup left artist unresolved: insufficient independent corroboration")
+        return False
+    if record is not target_record:
+        for field in ("venue", "city", "region", "country", "location"):
+            value = getattr(record, field)
+            setattr(target_record, field, value)
+            if value:
+                evidence.setdefault(field, []).append(Candidate(value, "reverse_lookup_catalog_date_tail", 70))
+        record = target_record
+    record.artist = _artist_output_name(config, raw_names[artist], artist)
+    if artist_matcher is not None and lookup_artist_master_with_status(artist, artist_matcher)[0] == "no_match":
+        record.artist_not_in_database = record.artist
+    evidence.setdefault("artist", []).append(Candidate(record.artist, "reverse_date_venue_lookup", 80))
+    if local_candidates is not None:
+        conflicts.clear()  # All entries were validated as local alias collisions above.
+    observations.append(f"reverse artist lookup accepted: {record.artist}; "
+                        + ("local artist corroboration" if local_agreement else "both enabled sources agree"))
     return True
 
 
@@ -5173,10 +5413,10 @@ def _resolve_tag_date_conflict(config, record, group, dates, date_matches, evide
                 throttle_point(config)
                 try:
                     if source == "etreedb":
-                        results = lookup_venue_and_location(record.artist, candidate_date,
+                        results = _relationship_online_lookup(config, "etree", lookup_venue_and_location, record.artist, candidate_date,
                                                            debug=bool(getattr(config, "debug", False)))
                     else:
-                        results = lookup_setlistfm_venue_and_location(record.artist, candidate_date,
+                        results = _relationship_online_lookup(config, "setlistfm", lookup_setlistfm_venue_and_location, record.artist, candidate_date,
                                                                      **_setlistfm_query_kwargs(config, conflict=True))
                 except Exception as exc:
                     outcomes[(source, candidate_date)] = False
@@ -6009,6 +6249,9 @@ def _format_show_metadata_log_lines(record: ShowMetadata, date_matches: List[Dic
         lines.append(f"CONFLICT: {conflict}")
     for observation in getattr(record, "observations", []):
         lines.append(f"OBSERVATION: {observation}")
+    for field_name in RELATIONSHIP_FIELDS:
+        if getattr(record, field_name, ""):
+            lines.append(f"{field_name.upper()}: {getattr(record, field_name)}")
     lines.append("END_SHOW_METADATA")
     return [escape_structured_log_text(line) for line in lines]
 
@@ -8223,6 +8466,8 @@ def _extract_metadata_for_group_compliant(config, group: dict, artist_matcher: O
     # In compliant mode, observations are written into the metadata record but are not unresolved reasons.
     # An artist DB miss for String1 is only an observation when String1 is used as the artist.
     # Do not return observations as unresolved reasons.
+    record.show_name = strip_classification_markers(record.show_name)
+    record.parentheticals = strip_classification_markers(record.parentheticals)
     return record, date_matches, _unique_preserve(unresolved_reasons + record.conflicts)
 
 
@@ -8309,6 +8554,122 @@ def _record_verified_rename_prefix(record: ShowMetadata, matcher: Optional[Artis
         return
     record.verified_rename_prefix = prefix
     record.observations.append(f"rename identity: exact Artist DB prefix {prefix} -> {record.artist}")
+
+
+def _normalize_dotted_place_trading_leaf(config, record: ShowMetadata) -> None:
+    """Normalize an explicit trading leaf, dropping the non-parenthesized technical tail.
+
+    The literal full artist/date must already be resolved. Require a known
+    venue and city or an agreeing independently extracted place; never repair
+    conflicting metadata or invent a venue from an arbitrary dotted string.
+    """
+    if record.show_in_conflict or record.album_name or record.descriptor:
+        return
+    match = dotted_source_place_leaf(strip_classification_markers(record.main_dir_name),
+                                     record.artist, record.date)
+    if not match:
+        return
+    raw_venue, raw_city, region, note = (match[key].strip() for key in ("venue", "city", "region", "note"))
+    city = dotted_place_city(raw_city, region)
+    db_dir = getattr(config, "tlo_dbs_dir", "")
+    city_match = resolve_city(city, region, db_dir)
+    city_known = city != raw_city or bool(city_match and city_match.get("status") in {"EXACT", "ALIAS"})
+    venue_match = match_full_venue(raw_venue, db_dir, city=city, state=region)
+    venue = safe_venue_display(raw_venue, venue_match) if venue_match else raw_venue
+    key = normalized_compare_value
+    same_city = not record.city or key(record.city) in {key(raw_city), key(city)}
+    same_venue = not record.venue or key(record.venue) in {key(raw_venue), key(venue)}
+    if not (same_city and same_venue and (not record.region or record.region == region)
+            and (not record.country or record.country in {"USA", "United States"})):
+        return
+    # An already structured, matching place is sufficient even when databases
+    # are unavailable; otherwise require positive catalog evidence for both.
+    if not (city_known and venue_match) and not (record.venue and record.city and record.region == region):
+        return
+    record.venue = record.venue or venue
+    # Keep valid raw aliases except the established, explicitly qualified SF
+    # shorthand; normalize the comma/spacing from the components.
+    record.city = city if not record.city or key(record.city) == key(raw_city) else record.city
+    record.region = region
+    record.country = ""
+    record.location = _join_location(record.city, region, "")
+    record.show_name = _build_show_name(record)
+    for field in ("venue", "city", "region"):
+        record.evidence.setdefault(field, []).append(Candidate(getattr(record, field), "dotted_trading_leaf", 70))
+    record.observations.append(f"explicit dotted trading place recognized; excluded non-parenthesized technical tail: {note}")
+
+
+def _preserve_corroborated_trading_notes(config, record: ShowMetadata) -> None:
+    """Move proven technical codes into notes, not venue or artist fields.
+
+    Selected setlist must independently confirm the exact date and location.
+    The legacy compact artist alias is never invented. If the DB does not
+    authorize expanding it, retain the entire original compact code.
+    """
+    if record.show_in_conflict or not (record.artist and _is_exact_yyyy_mm_dd_date(record.date) and record.venue and record.city and record.setlist_file):
+        return
+    leaf = strip_classification_markers(record.main_dir_name)
+    compact = compact_source_leaf(leaf)
+    analog = re.search(r"(?i)(?<!\w)aau[-_ .](?P<gen>\d{1,2})\.?(?=\s)", leaf)
+    if not (compact or analog):
+        return
+    dates = _collect_setlist_date_matches({"setlist_file": record.setlist_file})
+    if len(dates) != 1 or dates[0]["normalized"] != record.date:
+        return
+    header = extract_setlist_venue_location(record.setlist_file, getattr(config, "tlo_dbs_dir", ""))
+    if not (header.artist and header.venue and header.city
+            and _metadata_values_equivalent(record.venue, header.venue)
+            and _metadata_values_equivalent(record.city, header.city)):
+        return
+    if record.region and header.region and record.region.casefold() != header.region.casefold():
+        return
+    resolved_artist = _corroborated_artist_tokens(record.artist)
+    header_artist = _corroborated_artist_tokens(header.artist)
+    if resolved_artist != header_artist and not (analog and len(resolved_artist) >= 2
+            and header_artist[:len(resolved_artist)] == resolved_artist
+            and header_artist[len(resolved_artist):len(resolved_artist)+1] == ["and"]):
+        return
+    text = _read_text_for_date_fallback(record.setlist_file)
+    header_text = "\n".join(_setlist_content_lines_for_date(text, limit=80))
+    # Source/mastering notes may follow the date; bound raw evidence to the
+    # initial 40 nonempty lines, stopping before a real song-list boundary.
+    early = []
+    for line in text.splitlines()[:80]:
+        if is_setlist_metadata_scan_boundary(line):
+            break
+        if line.strip():
+            early.append(line)
+        if len(early) >= 40:
+            break
+    raw_source = "\n".join(early) or header_text
+    note = ""
+    if analog:
+        if record.date not in leaf or not _artist_agrees_with_leading_show_folder(record.artist, leaf):
+            return
+        generation = re.search(r"(?im)^\s*gen(?:eration)?\s*:\s*(\d{1,2})(?:st|nd|rd|dr|th)?\b", raw_source)
+        if not generation or int(generation[1]) != int(analog["gen"]):
+            return
+        if not re.search(r"(?im)^\s*source\s*:\s*analog(?:ue)?\s+audience\b", raw_source):
+            return
+        note = analog.group(0).rstrip(".")
+        # Do not mistake the literal recording designation for a venue.
+        if normalized_compare_value(record.venue) == normalized_compare_value(note):
+            return
+    elif compact:
+        if compact["date"] != date.fromisoformat(record.date).strftime("%y%m%d"):
+            return
+        if not re.search(r"(?im)^\s*source\s*:\s*" + re.escape(compact["source"]) + r"\b", raw_source):
+            return
+        if record.verified_rename_prefix and record.verified_rename_prefix.casefold() == compact["prefix"].casefold():
+            note = compact_ws(" ".join([compact["source"], compact["mic"] or "",
+                                        compact["format"] if compact["format"].casefold() == "flac24" else ""]))
+        else:
+            note = compact.group(0)
+    if note:
+        record.parentheticals = _merge_parenthetical_items(record.parentheticals, f"({note})")
+        record.show_name = _append_parentheticals_to_show_name(
+            _build_show_name(record), record.parentheticals)
+        record.observations.append(f"selected setlist confirmed source code; preserved as recording note: {note}")
 
 
 def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[ArtistMatcher]) -> Tuple[ShowMetadata, List[Dict[str, str]], List[str]]:
@@ -8881,6 +9242,8 @@ def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[Ar
             evidence.setdefault("qualifier", []).append(Candidate(record.qualifier, "path", 15))
     record.is_24_bit = _detect_24_bit([record.main_dir_name, record.main_dir_path] + list(_iter_group_media_files(group)))
 
+    if not dash_album_mode and not aggregate_album_name:
+        _apply_reverse_artist_lookup(config, record, artist_matcher, evidence, conflicts, observations)
     if not record.artist:
         unresolved_reasons.append("unable to identify artist")
     _apply_city_catalog_last_resort(config, record, artist_matcher, evidence, observations)
@@ -8922,9 +9285,14 @@ def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[Ar
         _protect_embedded_recording_duration(record)
     _protect_numbered_show_identity(record)
     _record_verified_rename_prefix(record, artist_matcher)
+    if not dash_album_mode:
+        _preserve_corroborated_trading_notes(config, record)
+        _normalize_dotted_place_trading_leaf(config, record)
     _normalize_record_ascii_for_output(record)
     if not dash_album_mode:
         _apply_resolved_event(record, config, group)
+    record.show_name = strip_classification_markers(record.show_name)
+    record.parentheticals = strip_classification_markers(record.parentheticals)
     return record, date_matches, _unique_preserve(unresolved_reasons + record.conflicts)
 
 
@@ -9132,7 +9500,27 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
         throttle_point(config)
         group["group_number"] = group_number
         prepared.append(_extract_metadata_for_group(config, group, artist_matcher))
-    conflicts = _show_identity_collisions(prepared)
+    from tlo_relationships import apply_relationship_plan, relationship_conflicts
+    if getattr(config, "relationship_preflight_plan", None):
+        apply_relationship_plan(config.relationship_preflight_plan, config.current_search_path,
+                                prepared, groups, title_reader=read_record_titles)
+    else:
+        classify_recordings([entry[0] for entry in prepared], groups, title_reader=read_record_titles)
+    conflicts = relationship_conflicts(prepared)
+
+    if (bool(getattr(config, "rename_compliantly", False))
+            and not tag_copy_during_inventory and not tag_copy_and_delete_enabled
+            and not bool(getattr(config, "dry_run", False))):
+        from tlo_relationship_aggregation import apply_relationship_aggregations, preflight_aggregation_corruption
+        blocked = conflicts | {i for i, (r, _d, issues) in enumerate(prepared)
+                               if issues or _record_is_unidentified_for_mutation(r, issues)
+                               or not standard_ascii_text(r.artist)}
+        check_write = _corruption_tag_write_check_enabled(config, tag_during_inventory)
+        deep = bool(getattr(config, "deep_audio_check", False))
+        blocked = preflight_aggregation_corruption(config, prepared, groups, blocked,
+            enabled=check_write or deep, check_tag_write=check_write, deep_audio_check=deep)
+        throttle_point(config)
+        apply_relationship_aggregations(config, prepared, groups, blocked)
 
     for group_number, (group, extracted) in enumerate(zip(groups, prepared), start=1):
         throttle_point(config)
@@ -9153,7 +9541,11 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
             _log_group(config, group, group_number)
             unresolved_paths.append((record.main_dir_path, "; ".join(unresolved_reasons)))
             config.logs.conflicts("UNRESOLVED_MAIN_DIR_PATH: %s | %s", record.main_dir_path, "; ".join(unresolved_reasons))
-            records.append(record)
+            if tag_copy_and_delete_enabled:
+                config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | show identity collision; source retained", record.main_dir_path)
+            else:
+                _log_show_metadata(config, record, date_matches, switches_line=_format_switches_log_line(config, action="Full Inventory"))
+                records.append(record)
             if bool(getattr(config, "rename_compliantly", False)):
                 rename_totals["skipped"] += 1
             if tag_during_inventory:
@@ -9172,7 +9564,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
 
         from tlo_corruption import handle_group_corruption
         safe_corrupt_files, safe_corrupt_folders, safe_corrupt_threshold = defensive_corruption_policy_values(config)
-        corruption_outcome = handle_group_corruption(
+        corruption_outcome = group.pop("_relationship_corruption_outcome", None) or handle_group_corruption(
             config, group, record,
             corrupt_files=safe_corrupt_files,
             corrupt_folders=safe_corrupt_folders,
@@ -9224,7 +9616,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 def _tag_prepare_emit(text: str) -> None:
                     line = str(text or "").rstrip("\r\n")
                     if line:
-                        if line.startswith("RENAME_COMPLIANTLY: "):
+                        if line.startswith(("RENAME_COMPLIANTLY: ", "RENAME_COMPLIANTLY_TRANSFERRED: ")):
                             rename_totals["renamed"] += 1
                         elif line.startswith("RENAME_COMPLIANTLY_SKIP: "):
                             rename_totals["skipped"] += 1
@@ -9247,6 +9639,15 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 if tag_copy_and_delete_enabled:
                     config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | %s", record.main_dir_path, exc)
                     continue
+
+        if tag_copy_and_delete_enabled and not tag_group_ready:
+            # A pre-transfer safety refusal is not a successful destination
+            # inventory. Keep the original and report the exact skip; do not
+            # add a new bootlist/setlist entry for an unmoved source.
+            reason = "audio verification inconclusive" if corruption_unverifiable else "show identity unsafe for transfer"
+            config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | %s; source retained", record.main_dir_path, reason)
+            unresolved_paths.append((record.main_dir_path, reason))
+            continue
 
         if convert_shn_without_tagging and tag_group_ready and group_number - 1 not in conflicts:
             try:

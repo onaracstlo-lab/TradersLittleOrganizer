@@ -1,0 +1,24 @@
+TLO v2.0 Build 764 — SOURCE CANDIDATE / NOT RELEASE-ATTESTED
+Companion build process v185 unchanged.
+
+Reported folder examples: preserve aau-3 as a source note after the
+corroborated Rockefellers venue; recognize Boulder, CO [USA] in a
+structured header; treat recording microphone placement as non-geographic.
+Resolve the Robinson artist(s) through the ordinary Artist DB rules.
+Retain compact source code if its alias is not proven; a verified alias
+permits a shorter source qualifier. No master DB changes.
+
+Older INIs missing add_identified_events show the false default in Edit
+Preferences; Save & Close persistently adds it. Existing user text remains
+unchanged on startup and the setting stays opt-in. Auto Update is shared
+by both GUIs and when enabled each startup checks GitHub without a 24-hour
+suppression; status is visible in both interfaces. Discovery and download
+consent, signed release approval and MSI safety remain mandatory.
+
+Windows MSI package name and update-progress branding now use the
+trademark. Preserve stable upgrade/manufacturer/path/registry identity.
+
+Retains Build 763 relationship changes and their limitations; cross-root
+mutating classification, committed-master Reverse and standalone Tag/Add
+Shows integration remain follow-up. Local isolated tests only; no native
+MSI build, actual network update check, live GUI or full regression run.

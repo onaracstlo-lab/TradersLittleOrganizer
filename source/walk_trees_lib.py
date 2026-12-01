@@ -1,6 +1,5 @@
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
-from tlo_diagnostics import debug_suppressed_exception
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -18,9 +17,10 @@ from tlo_runtime_control import (
     register_active_executor,
     unregister_active_executor,
     register_active_pause_proxy,
+    register_active_cancel_proxy,
     unregister_active_pause_proxy,
     normalize_performance_mode,
-    apply_worker_process_priority,
+    initialize_inventory_worker,
 )
 
 
@@ -76,8 +76,12 @@ def _config_snapshot(config, force_silent=False):
         "cancel_requested": False,
         "performance_mode": config.performance_mode,
         "max_workers": config.max_workers,
-        "runtime_pause_proxy": getattr(config, "runtime_pause_proxy", None),
+        "runtime_pause_proxy": None,
         "prepared_inventory_items": [],
+        "relationship_preflight_plan": getattr(config, "relationship_preflight_plan", {}),
+        "relationship_lookup_cache": getattr(config, "relationship_lookup_cache", None),
+        "runtime_cancel_proxy": None,
+        "add_identified_events": getattr(config, "add_identified_events", False),
         "inventory_volume_actions": dict(getattr(config, "inventory_volume_actions", {}) or {}),
         "volume_action_callback": None,
         "capacity_alert_callback": None,
@@ -279,20 +283,22 @@ def _run_parallel_paths(config, volume_groups, worker_count):
     )
 
     completed = {}
-    manager = None
     pause_proxy = None
 
     try:
-        manager = multiprocessing.Manager()
-        pause_proxy = manager.Event()
+        context = multiprocessing.get_context()
+        pause_proxy = context.Event()
+        config.runtime_cancel_proxy = context.Event()
+        register_active_cancel_proxy(config.runtime_cancel_proxy)
         config.runtime_pause_proxy = pause_proxy
         register_active_pause_proxy(pause_proxy)
         snapshot = _config_snapshot(config, force_silent=True)
 
         with ProcessPoolExecutor(
             max_workers=worker_count,
-            initializer=apply_worker_process_priority,
-            initargs=(getattr(config, "performance_mode", "balanced"),),
+            mp_context=context,
+            initializer=initialize_inventory_worker,
+            initargs=(getattr(config, "performance_mode", "balanced"), pause_proxy, config.runtime_cancel_proxy),
         ) as executor:
             register_active_executor(executor)
             try:
@@ -354,13 +360,10 @@ def _run_parallel_paths(config, volume_groups, worker_count):
             finally:
                 unregister_active_executor(executor)
     finally:
+        register_active_cancel_proxy(None)
+        config.runtime_cancel_proxy = None
         unregister_active_pause_proxy(pause_proxy)
         config.runtime_pause_proxy = None
-        if manager is not None:
-            try:
-                manager.shutdown()
-            except Exception as exc:  # noqa: BLE001 - best-effort boundary
-                debug_suppressed_exception(__name__, exc)
 
     return _aggregate_completed_parallel_results(config, completed)
 
@@ -394,6 +397,8 @@ def walk_trees(config):
     # Registration errors are already reported per input; the mutation
     # preflight must inspect every remaining root, not the rejected ones.
     from tlo_main_lib import _preflight_cross_root_show_identities
+    config.relationship_preflight_plan = {}
+    config.relationship_lookup_cache = None
     if len(inventory_items) > 1:
         _preflight_cross_root_show_identities(config)
     normalized_items = []
@@ -538,6 +543,14 @@ def walk_trees(config):
     # Postprocess should use the records from this run directly.  Reading the
     # reused log token can include unrelated historical records when a child path
     # is re-inventoried under a broader prior group log.
+    # Inventory-only cross-root reconciliation sees all accessible candidates.
+    # Do not reclassify after tagging/conversion changed FLAC sizes.
+    if not any(bool(getattr(config, name, False)) for name in (
+        "rename_compliantly", "tag_during_inventory", "tag_copy_during_inventory",
+        "tag_copy_and_delete_path", "convert_shn", "deep_audio_check",
+    )) and not any(item[6] for item in normalized_items):
+        from tlo_relationships import classify_recordings, read_record_titles
+        classify_recordings(all_metadata_records, title_reader=read_record_titles)
     config.current_metadata_records = list(all_metadata_records)
     # An empty list is still authoritative once scanning has completed.  This
     # prevents postprocess from rereading a reused historical meta log token

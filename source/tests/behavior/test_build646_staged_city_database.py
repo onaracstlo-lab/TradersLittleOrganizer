@@ -12,6 +12,7 @@ pytestmark = pytest.mark.behavior
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_source_bundle_contains_matching_staged_city_catalog():
     assert not (ROOT / 'tlo_cities_embedded.py').exists()
     assert (ROOT / 'TLO_DBs/cities.sqlite').is_file()
@@ -19,6 +20,7 @@ def test_source_bundle_contains_matching_staged_city_catalog():
     assert not (ROOT / 'TLO_DBs/cities.csv').exists()
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_build_distribution_stage_puts_sqlite_beside_masters_and_preserves_them(tmp_path):
     source, dist = tmp_path/'source',tmp_path/'release'
     source.mkdir();dist.mkdir()
@@ -42,6 +44,7 @@ def test_bad_city_source_refused_without_overwriting_stage(tmp_path):
     assert (source/'TLO_DBs/cities.sqlite').read_bytes() == b'untouched'
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_shipped_city_catalog_does_not_mark_every_match_as_user_corroborated(tmp_path):
     (tmp_path/'cities.sqlite').write_bytes((ROOT / 'TLO_DBs/cities.sqlite').read_bytes())
     cat = catalog_for_tlo(str(tmp_path))
@@ -65,6 +68,7 @@ def _make_zip(path,build=725,with_cities=True):
             z.writestr('TLO_DBs/'+f, (ROOT / 'TLO_DBs/cities.sqlite').read_bytes() if f=='cities.sqlite' else b'master')
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_post_646_complete_zip_must_include_city_master(tmp_path):
     bad=tmp_path/'bad.zip'; good=tmp_path/'good.zip'
     _make_zip(bad,with_cities=False);_make_zip(good,with_cities=True)
@@ -80,6 +84,7 @@ def test_post_646_complete_zip_must_include_city_master(tmp_path):
     assert result['databases_included'] is True
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_no_internal_fallback_and_external_executable_directory(tmp_path, monkeypatch):
     import sys
     from tlo_cities import _cached_catalog
@@ -101,6 +106,7 @@ def test_no_internal_fallback_and_external_executable_directory(tmp_path, monkey
     _cached_catalog.cache_clear()
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_build_process_zip_verifier_rejects_missing_city(tmp_path):
     from tools.verify_city_database_release import verify
     bad,good=tmp_path/'bad.zip',tmp_path/'good.zip'

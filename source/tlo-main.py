@@ -1881,8 +1881,12 @@ class App:
     def _resolve_update_tlo_home(self, *, require_existing=True):
         if require_existing:
             return self._resolve_gui_tlo_home(error_type=RuntimeError)
-        resolved = self._cli_my_tlo_value() or self._cli_tlo_home_value() or os.environ.get("TLOHome", "")
-        return os.path.normpath(resolved) if resolved else ""
+        # Use exactly the home used for preferences and normal inventory.
+        try:
+            return self._resolve_gui_tlo_home(error_type=RuntimeError)
+        except (OSError, ValueError, RuntimeError):
+            resolved = self._cli_my_tlo_value() or self._cli_tlo_home_value() or os.environ.get("TLOHome", "")
+            return os.path.normpath(resolved) if resolved else ""
 
     def _initialize_update_menu_state(self):
         try:
@@ -1892,7 +1896,8 @@ class App:
             if tlo_home and enabled != bool(is_auto_update_enabled(tlo_home)):
                 set_auto_update_enabled(tlo_home, enabled)
             self.auto_update_var.set(enabled)
-            if enabled:
+            if enabled and not getattr(self, "_startup_update_scheduled", False):
+                self._startup_update_scheduled = True
                 self.root.after(800, self._startup_auto_update_check)
         except Exception:
             self.auto_update_var.set(False)
@@ -1913,22 +1918,25 @@ class App:
             set_auto_update_enabled(tlo_home, enabled)
         except Exception as exc:
             self.auto_update_var.set(False)
-            messagebox.showerror(_dialog_title("TLO Auto update"), str(exc), parent=self.root)
+            messagebox.showerror(_dialog_title("Traders Little Organizer™ Auto Update"), str(exc), parent=self.root)
             return
         if enabled:
             messagebox.showinfo(
-                _dialog_title("TLO Auto update"),
+                _dialog_title("Traders Little Organizer™ Auto Update"),
                 "Auto update is enabled. TLO will check GitHub at startup and ask before downloading the preferred signed update to Downloads. On Windows, update_downloads = msi is the default; set update_downloads = zip to download a portable ZIP instead.",
                 parent=self.root,
             )
             self._start_update_check(manual=False)
 
     def _startup_auto_update_check(self):
+        if getattr(self, "_startup_update_checked", False):
+            return
+        self._startup_update_checked = True
         try:
             tlo_home = self._resolve_update_tlo_home(require_existing=True)
             if is_auto_update_enabled(tlo_home):
                 self.auto_update_var.set(True)
-                if should_auto_check(tlo_home):
+                if should_auto_check(tlo_home, minimum_hours=0):
                     self._start_update_check(manual=False)
         except Exception:
             self.auto_update_var.set(False)
@@ -1949,8 +1957,7 @@ class App:
             result = check_for_updates(tlo_home, manual=manual, download=False)
             schedule_tk_after(self.root, 0, lambda: self._finish_update_check(result, manual))
 
-        if manual:
-            self.queue.put("Checking GitHub for TLO updates...\n")
+        self.queue.put("Checking GitHub for Traders Little Organizer™ updates...\n" if manual else "Startup: checking GitHub for Traders Little Organizer™ updates...\n")
         self._update_check_thread = threading.Thread(target=worker, daemon=True)
         self._update_check_thread.start()
 
@@ -2043,17 +2050,17 @@ class App:
         if self._main_operation_is_running() or self._worker_is_alive() or bool(
             getattr(getattr(self, "active_copy_requests_window", None), "busy", False)
         ):
-            messagebox.showwarning(_dialog_title("TLO MSI update"),
+            messagebox.showwarning(_dialog_title("Traders Little Organizer™ MSI update"),
                 "An operation is still running. Finish it before installing the downloaded MSI.", parent=self.root)
             return True
-        if not messagebox.askyesno(_dialog_title("TLO MSI update"),
+        if not messagebox.askyesno(_dialog_title("Traders Little Organizer™ MSI update"),
             result.message + "\n\nInstall now? TLO will close. Please close any other TLO windows.\nFor an MSI-installed copy, an update progress window normally remains visible while TLO installs and restarts.",
             default=messagebox.NO, parent=self.root):
             return True
         try:
             install_downloaded_msi(result)
         except Exception as exc:
-            messagebox.showerror(_dialog_title("TLO MSI update"), str(exc), parent=self.root)
+            messagebox.showerror(_dialog_title("Traders Little Organizer™ MSI update"), str(exc), parent=self.root)
             return True
         self.root.destroy()
         return True
@@ -2969,16 +2976,36 @@ class App:
         flush_standard_streams()
         os._exit(code)
 
-    def _handle_sigint(self, _signum, _frame):
-        if getattr(self, "reverse_active", False):
-            self.queue.put("Reverse is still running; wait for folder restoration to finish before exiting.\n")
+    def _await_safe_quit(self, worker):
+        if worker is not None and worker.is_alive():
+            self.root.after(150, lambda: self._await_safe_quit(worker))
             return
-        self._cancel_active_inventory_and_clean_logs()
         try:
             self.root.quit()
             self.root.destroy()
         except tk.TclError:
             pass
+        self._force_exit_after_child_cleanup(130)
+
+    def _begin_safe_quit(self):
+        if getattr(self, "_safe_quit_pending", False):
+            return
+        self._safe_quit_pending = True
+        worker = self.worker
+        if self.current_config is not None:
+            self.current_config.cancel_requested = True
+        request_cancel()
+        clear_pause()
+        self.queue.put("Stopping at a safe work boundary. Please wait for active writes to finish.\n")
+        self._await_safe_quit(worker)
+
+    def _handle_sigint(self, _signum, _frame):
+        if getattr(self, "reverse_active", False):
+            self.queue.put("Reverse is still running; wait for folder restoration to finish before exiting.\n")
+            return
+        if self._worker_is_alive():
+            self._begin_safe_quit()
+            return
         self._force_exit_after_child_cleanup(130)
 
     def _on_quit(self):
@@ -2993,67 +3020,14 @@ class App:
                 parent=self.root,
             )
             return
-        if self._tag_is_running():
-            messagebox.showinfo(
-                _dialog_title("tlo-main"),
-                "Tag is stopping. TLO will cancel the active tagging work before exiting.",
-                parent=self.root,
-            )
-            request_cancel()
-            clear_pause()
-            try:
-                self.root.quit()
-                self.root.destroy()
-            except tk.TclError:
-                pass
-            self._force_exit_after_child_cleanup(130)
-
-        inventory_complete = bool(getattr(self.current_config, "inventory_complete", False))
-        scanning_complete = bool(getattr(self.current_config, "inventory_scanning_complete", False))
-        worker_alive = bool(self.worker and self.worker.is_alive())
-
-        if worker_alive and not inventory_complete and scanning_complete:
-            force_exit = messagebox.askyesno(
-                _dialog_title("tlo-main"),
-                "Cleanup, collection aggregation, or output generation is still running. "
-                "Forcing exit can interrupt a collection move. TLO records recovery information "
-                "and will attempt an automatic rollback on the next normal Inventory run. "
-                "Force exit now?",
-                default=messagebox.NO,
-            )
-            if not force_exit:
-                return
-
-        if worker_alive and not inventory_complete and not scanning_complete:
-            messagebox.showinfo(
-                _dialog_title("tlo-main"),
-                "Inventory is stopping. It will take a moment to clean up before exiting.",
-                parent=self.root,
-            )
-            self._cancel_active_inventory_and_clean_logs()
-            try:
-                self.root.quit()
-                self.root.destroy()
-            except tk.TclError:
-                pass
-            self._force_exit_after_child_cleanup(130)
-
-        if worker_alive and not inventory_complete and scanning_complete:
-            if self.current_config is not None:
-                self.current_config.cancel_requested = True
-            try:
-                self.root.quit()
-                self.root.destroy()
-            except tk.TclError:
-                pass
-            self._force_exit_after_child_cleanup(130)
-
+        if self._worker_is_alive() or self._tag_is_running() or self._inventory_is_running():
+            self._begin_safe_quit()
+            return
         try:
             self.root.quit()
             self.root.destroy()
         except tk.TclError:
             pass
-
 
     def _is_valid_copy_destination(self, value: str) -> bool:
         try:
@@ -3330,6 +3304,8 @@ class App:
         return changed
 
     def _finish_inventory_thread(self, exit_code=None):
+        if getattr(self, "_safe_quit_pending", False):
+            return
         self.full_inventory_active = False
         self.active_main_operation = ""
         self.worker = None
@@ -3362,6 +3338,8 @@ class App:
 
 
     def _finish_main_tagging(self, error, totals):
+        if getattr(self, "_safe_quit_pending", False):
+            return
         self.tag_active = False
         self.active_main_operation = ""
         self.worker = None

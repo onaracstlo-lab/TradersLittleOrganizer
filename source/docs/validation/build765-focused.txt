@@ -1,0 +1,50 @@
+test_ambiguous_historical_suffix_not_promoted (tests.behavior.test_build763_relationships.RelationshipTest.test_ambiguous_historical_suffix_not_promoted) ... ok
+test_catalog_and_search_share_master_and_exact_setlists (tests.behavior.test_build763_relationships.RelationshipTest.test_catalog_and_search_share_master_and_exact_setlists) ... ok
+test_different_names_and_sizes_are_parts_not_copies (tests.behavior.test_build763_relationships.RelationshipTest.test_different_names_and_sizes_are_parts_not_copies) ... ok
+test_duplicate_manifest_ignores_ancillary_but_not_transfer_integrity (tests.behavior.test_build763_relationships.RelationshipTest.test_duplicate_manifest_ignores_ancillary_but_not_transfer_integrity) ... ok
+test_early_late_and_explicit_set_parts (tests.behavior.test_build763_relationships.RelationshipTest.test_early_late_and_explicit_set_parts) ... ok
+test_existing_unrelated_master_refuses_aggregation (tests.behavior.test_build763_relationships.RelationshipTest.test_existing_unrelated_master_refuses_aggregation) ... ok
+test_no_self_copy (tests.behavior.test_build763_relationships.RelationshipTest.test_no_self_copy) ... ok
+test_physical_aggregation_retains_each_recording (tests.behavior.test_build763_relationships.RelationshipTest.test_physical_aggregation_retains_each_recording) ... ok
+test_rename_guard_only_reclassifies_authorized_markers (tests.behavior.test_build763_relationships.RelationshipTest.test_rename_guard_only_reclassifies_authorized_markers) ... ok
+test_same_artist_date_similar_venue_alternate (tests.behavior.test_build763_relationships.RelationshipTest.test_same_artist_date_similar_venue_alternate) ... ok
+test_strip_only_complete_top_level_old_classification (tests.behavior.test_build763_relationships.RelationshipTest.test_strip_only_complete_top_level_old_classification) ... ok
+test_transaction_rolls_back_if_master_publication_fails (tests.behavior.test_build763_relationships.RelationshipTest.test_transaction_rolls_back_if_master_publication_fails) ... ok
+test_unrelated_venue_not_alt (tests.behavior.test_build763_relationships.RelationshipTest.test_unrelated_venue_not_alt) ... ok
+test_bonnie_venue_and_source_qualifier_rename (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_bonnie_venue_and_source_qualifier_rename) ... SQLite city reference unavailable; original parsing retained: [Errno 2] No such file or directory: '/tmp/tmp_afzaha5/cities.sqlite'
+SQLite city matcher unavailable; existing location parsing retained: /tmp/tmp_afzaha5/cities.sqlite: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmp_afzaha5/cities.sqlite'
+ok
+test_both_gui_startup_callbacks_request_fresh_check_once (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_both_gui_startup_callbacks_request_fresh_check_once) ... ok
+test_bracket_country_and_recording_position (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_bracket_country_and_recording_position) ... SQLite city reference unavailable; original parsing retained: [Errno 2] No such file or directory: '/tmp/tmpdt3dql3e/cities.sqlite'
+SQLite city matcher unavailable; existing location parsing retained: /tmp/tmpdt3dql3e/cities.sqlite: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmpdt3dql3e/cities.sqlite'
+ok
+test_compact_alias_date_disagreement_not_authorized (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_compact_alias_date_disagreement_not_authorized) ... ok
+test_msi_branding_does_not_change_stable_install_identity (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_msi_branding_does_not_change_stable_install_identity) ... ok
+test_old_preferences_show_event_setting_without_rewriting (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_old_preferences_show_event_setting_without_rewriting) ... ok
+test_robinson_header_and_unknown_alias_preserved (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_robinson_header_and_unknown_alias_preserved) ... SQLite city reference unavailable; original parsing retained: [Errno 2] No such file or directory: '/tmp/tmp5038d8rg/cities.sqlite'
+SQLite city matcher unavailable; existing location parsing retained: /tmp/tmp5038d8rg/cities.sqlite: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmp5038d8rg/cities.sqlite'
+ok
+test_robinson_verified_alias_can_expand_without_losing_source (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_robinson_verified_alias_can_expand_without_losing_source) ... SQLite city reference unavailable; original parsing retained: [Errno 2] No such file or directory: '/tmp/tmptrycxjhf/cities.sqlite'
+SQLite city matcher unavailable; existing location parsing retained: /tmp/tmptrycxjhf/cities.sqlite: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmptrycxjhf/cities.sqlite'
+ok
+test_search_toggle_persists_shared_ini (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_search_toggle_persists_shared_ini) ... ok
+test_startup_checks_opt_in_even_after_recent_check (tests.behavior.test_build764_trading_startup_branding.ReportedProblems.test_startup_checks_opt_in_even_after_recent_check) ... ok
+test_actual_preview_two_roots_classifies_before_rename (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_actual_preview_two_roots_classifies_before_rename) ... ok
+test_add_shows_accepts_both_parts_and_exact_setlist_sidecars (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_add_shows_accepts_both_parts_and_exact_setlist_sidecars) ... ok
+test_attached_marker_keeps_artist_date_separator (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_attached_marker_keeps_artist_date_separator) ... ok
+test_flat_explicit_parts_within_part_alternates_and_copies (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_flat_explicit_parts_within_part_alternates_and_copies) ... ok
+test_global_plan_applies_even_if_first_root_no_longer_exists (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_global_plan_applies_even_if_first_root_no_longer_exists) ... ok
+test_global_plan_fails_closed_on_changed_manifest_or_group_set (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_global_plan_fails_closed_on_changed_manifest_or_group_set) ... ok
+test_global_plan_overlapping_roots_refused (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_global_plan_overlapping_roots_refused) ... ok
+test_mixed_conflicting_slot_not_inferred (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_mixed_conflicting_slot_not_inferred) ... ok
+test_mixed_inferred_track_ranges_without_explicit_labels (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_mixed_inferred_track_ranges_without_explicit_labels) ... ok
+test_reverse_conflict_replaced_master_child (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_reverse_conflict_replaced_master_child) ... ok
+test_reverse_conflict_unexpected_entry_or_occupied_original (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_reverse_conflict_unexpected_entry_or_occupied_original) ... ok
+test_reverse_master_restores_all_children_and_original_spelling (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_reverse_master_restores_all_children_and_original_spelling) ... ok
+test_reverse_restores_unsuffixed_original_occupying_master_name (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_reverse_restores_unsuffixed_original_occupying_master_name) ... ok
+test_standalone_preflight_caches_classified_record_and_blocks_conflict (tests.behavior.test_build765_relationship_completion.CompleteRelationships.test_standalone_preflight_caches_classified_record_and_blocks_conflict) ... ok
+
+----------------------------------------------------------------------
+Ran 37 tests in 0.508s
+
+OK

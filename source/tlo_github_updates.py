@@ -158,6 +158,8 @@ def should_auto_check(tlo_home: str | os.PathLike[str] | None, *, minimum_hours:
     settings = load_update_settings(tlo_home)
     if not settings.get("auto_update"):
         return False
+    if minimum_hours <= 0:
+        return True  # explicit startup check; no prior-session suppression
     last_check = _parse_utc(settings.get("last_check_utc"))
     if last_check is None:
         return True
@@ -204,7 +206,7 @@ def _extract_build_number(*values: Any) -> int | None:
             if match:
                 try:
                     return int(match.group(1))
-                except Exception:
+                except ValueError:
                     continue
     return None
 
@@ -1037,11 +1039,11 @@ def _download_and_report_verified_asset(
         kind_text, extra = _package_message(package_kind, databases_included, latest_build)
     target_version = _release_display_version(latest_build, asset_name)
     if downloaded:
-        title = "TLO update downloaded"
+        title = "Traders Little Organizer™ update downloaded"
         lead = f"TLO {target_version} {kind_text} was downloaded to:"
         status = "downloaded"
     else:
-        title = "TLO update already downloaded"
+        title = "Traders Little Organizer™ update already downloaded"
         lead = f"TLO {target_version} {kind_text} is already available at:"
         status = "already_downloaded"
     return UpdateCheckResult(
@@ -1063,7 +1065,7 @@ def download_update(
     if available.status != "available" or available.latest_build is None:
         return UpdateCheckResult(
             status="error",
-            title="TLO update download failed",
+            title="Traders Little Organizer™ update download failed",
             message="No pending TLO update is available to download.",
         )
     try:
@@ -1084,19 +1086,19 @@ def download_update(
         )
     except urllib.error.HTTPError as exc:
         return UpdateCheckResult(
-            status="error", title="TLO update download failed",
+            status="error", title="Traders Little Organizer™ update download failed",
             message=f"GitHub returned HTTP {exc.code} while downloading the update.",
             latest_build=available.latest_build,
         )
     except urllib.error.URLError as exc:
         return UpdateCheckResult(
-            status="error", title="TLO update download failed",
+            status="error", title="Traders Little Organizer™ update download failed",
             message=f"Could not contact GitHub while downloading the update: {exc.reason}",
             latest_build=available.latest_build,
         )
     except Exception as exc:  # noqa: BLE001 - GUI-safe boundary
         return UpdateCheckResult(
-            status="error", title="TLO update download failed", message=str(exc),
+            status="error", title="Traders Little Organizer™ update download failed", message=str(exc),
             latest_build=available.latest_build,
         )
 
@@ -1146,7 +1148,7 @@ def check_for_updates(
             message = "The latest GitHub Release did not contain a recognizable TLO build number."
             if settings_warning:
                 message += f"\n\n{settings_warning}"
-            return UpdateCheckResult(status="error", title="TLO update check failed", message=message)
+            return UpdateCheckResult(status="error", title="Traders Little Organizer™ update check failed", message=message)
 
         # GitHub release metadata is sufficient to determine that a release is
         # not newer than the installed build.  Independent signature
@@ -1172,7 +1174,7 @@ def check_for_updates(
             if settings_warning:
                 message += f"\n\n{settings_warning}"
             return UpdateCheckResult(
-                status="up_to_date", title="TLO is up to date", message=message, latest_build=latest_build,
+                status="up_to_date", title="Traders Little Organizer™ is up to date", message=message, latest_build=latest_build,
             )
 
         signed_metadata = _load_verified_release_metadata(release)
@@ -1201,7 +1203,7 @@ def check_for_updates(
             if settings_warning:
                 message += f"\n\n{settings_warning}"
             return UpdateCheckResult(
-                status="no_asset", title="TLO update found, but no matching installer was published",
+                status="no_asset", title="Traders Little Organizer™ update found, but no matching installer was published",
                 message=message, latest_build=latest_build,
             )
 
@@ -1222,7 +1224,7 @@ def check_for_updates(
                 message += f"\n\n{settings_warning}"
             return UpdateCheckResult(
                 status="available",
-                title="TLO update available",
+                title="Traders Little Organizer™ update available",
                 message=message,
                 latest_build=latest_build,
                 asset_name=asset_name,
@@ -1241,18 +1243,18 @@ def check_for_updates(
     except urllib.error.HTTPError as exc:
         return UpdateCheckResult(
             status="error",
-            title="TLO update check failed",
+            title="Traders Little Organizer™ update check failed",
             message=f"GitHub returned HTTP {exc.code} while checking for updates in {owner}/{repo}.",
         )
     except urllib.error.URLError as exc:
         return UpdateCheckResult(
             status="error",
-            title="TLO update check failed",
+            title="Traders Little Organizer™ update check failed",
             message=f"Could not contact GitHub while checking for updates: {exc.reason}",
         )
     except Exception as exc:  # noqa: BLE001 - GUI-safe boundary
         return UpdateCheckResult(
             status="error",
-            title="TLO update check failed",
+            title="Traders Little Organizer™ update check failed",
             message=str(exc),
         )

@@ -1,0 +1,22 @@
+TLO v2.0 Build 763 — SOURCE CANDIDATE / NOT RELEASE-ATTESTED
+Companion build process v185 unchanged.
+
+Inventory resolves recording relationships by artist/full date. Copy is a
+complete FLAC basename/size multiset match, excluding self. Alt requires
+positive recording or title evidence; part uses complementary numbered or
+ordered content or early/late clues. Old copy/alt/dup labels are removed
+before parsing. An unresolved destination collision uses (collisionN).
+
+Rename Compliantly enables same-parent confirmed pNN master-folder
+aggregation with existing registered transactional recovery and no-overwrite
+publication. No physical consolidation with rename disabled. Each part has
+a distinct path and setlist; Search uses a separate master relationship index.
+The two-column bootlist and exact setlist-index are preserved.
+
+Limitations: cross-parent/partition parts are logical only; multi-root
+mutating runs retain the prior cross-root collision refusal and classify
+within each root, whereas read-only inventory reconciles current roots.
+Completed master moves are not yet supported by ordinary Reverse.
+Uncertain recordings retain physical names. Older undated collection
+grouping and standalone Tag/Add Shows paths have not been fully migrated.
+No native full application/GUI regression or signed release claimed.

@@ -50,6 +50,7 @@ def test_catalog_cache_refreshes_after_master_replacement(tmp_path):
     assert after.lookup_exact('Lowell')
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_staging_ignores_old_csv_and_preserves_master_bytes(tmp_path):
     source = tmp_path / 'src'; dist = tmp_path / 'dist'
     (source / 'TLO_DBs').mkdir(parents=True); dist.mkdir()
@@ -61,6 +62,7 @@ def test_staging_ignores_old_csv_and_preserves_master_bytes(tmp_path):
     assert (dist / 'TLO_DBs' / 'cities.sqlite').read_bytes() == MASTER.read_bytes()
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_release_db_gate_rejects_legacy_extra_and_wrong_sqlite_bytes(tmp_path):
     files = ['artists.sqlite', 'venues.txt', 'cities.sqlite']
     for extra, bad, expected in [(True, False, 'database files mismatch'), (False, True, 'contents do not match')]:
@@ -75,6 +77,7 @@ def test_release_db_gate_rejects_legacy_extra_and_wrong_sqlite_bytes(tmp_path):
             verify(path, ROOT, 725)
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 @pytest.mark.parametrize('included', [True, False])
 def test_real_update_manifest_layout(tmp_path, included):
     path = tmp_path / 'update.zip'

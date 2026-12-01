@@ -169,7 +169,8 @@ def _validate_tag_write_round_trip(path):
     restore_error = None
     try:
         _write_probe_value(tags, style, marker)
-        audio.save()
+        from tlo_atomic_audio import save_audio_tags
+        save_audio_tags(audio, path)
         verify = MutagenFile(path)
         if verify is None or not _probe_value_matches(getattr(verify, "tags", None), style, marker):
             raise ValueError("temporary tag test value did not persist")
@@ -190,7 +191,7 @@ def _validate_tag_write_round_trip(path):
                 if getattr(restored, "tags", None) is None:
                     restored.add_tags()
                 _restore_probe_value(restored.tags, style, original)
-                restored.save()
+                save_audio_tags(restored, path)
                 verify_restored = MutagenFile(path)
                 if verify_restored is None or not _probe_value_restored(
                     getattr(verify_restored, "tags", None), style, original
@@ -1138,6 +1139,8 @@ def apply_corruption_assessment(config, group, record, assessment):
             else f"logical-show corruption {percent:.2f}% is at or above folder threshold {threshold}%"
         )
         try:
+            from tlo_relationship_reverse import guard_master_directory_move
+            guard_master_directory_move(getattr(config, "TLOHome", ""), record.main_dir_path)
             move_to_trash(record.main_dir_path)
         except Exception as exc:
             outcome.whole_folder_trash_failed = True
@@ -1182,6 +1185,8 @@ def apply_corruption_assessment(config, group, record, assessment):
             )
             continue
         try:
+            from tlo_relationship_reverse import guard_master_directory_move
+            guard_master_directory_move(getattr(config, "TLOHome", ""), bad_dir)
             move_to_trash(bad_dir)
         except Exception as exc:
             config.logs.conflicts(

@@ -724,6 +724,48 @@ def search_setlists(
     return exact_artist_results
 
 
+
+def lookup_artists_by_date_venue(
+    date_yyyy_mm_dd: str, venue: str, city: str = "", api_key: Optional[str] = None, **rate_kwargs
+) -> List[SetlistFMResult]:
+    """Isolated, bounded search without an artist; never interpret a partial page as unique."""
+    if not venue.strip():
+        return []
+    api_key = api_key or get_api_key()
+    params = {"date": convert_date_for_api(date_yyyy_mm_dd), "venueName": venue}
+    if city:
+        params["cityName"] = city
+    results: List[SetlistFMResult] = []
+    expected_total = None
+    seen_ids = set()
+    for page in range(1, 3):
+        payload = api_get("/search/setlists", {**params, "p": str(page)}, api_key,
+                          timeout_seconds=15, **rate_kwargs)
+        if not isinstance(payload, dict):
+            raise SetlistFMError("Reverse lookup invalid response.")
+        total = payload.get("total")
+        raw = payload.get("setlist", [])
+        if (not isinstance(total, int) or total < 0 or not isinstance(raw, list)
+                or (expected_total is not None and total != expected_total)):
+            raise SetlistFMError("Reverse lookup invalid result count.")
+        expected_total = total
+        if raw and payload.get("page") != page:
+            raise SetlistFMError("Reverse lookup invalid page.")
+        for item in raw:
+            if not isinstance(item, dict) or not item.get("id") or item["id"] in seen_ids:
+                raise SetlistFMError("Reverse lookup duplicate or invalid performance.")
+            seen_ids.add(item["id"])
+            result = parse_result(item)
+            if not result.artist or result.event_date != params["date"]:
+                raise SetlistFMError("Reverse lookup invalid artist or date.")
+            results.append(result)
+        if len(results) == total:
+            return results
+        if not raw or len(results) > total:
+            break
+    raise SetlistFMError("Reverse lookup incomplete or exceeds two pages.")
+
+
 def lookup_venue_and_location(
     artist: str,
     date_yyyy_mm_dd: str,

@@ -18,6 +18,7 @@ def _gate():
     return m
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_gate_uses_current_requirements_and_absolutepath_interpreter(monkeypatch):
     m=_gate()
     seen=[]
@@ -28,6 +29,7 @@ def test_gate_uses_current_requirements_and_absolutepath_interpreter(monkeypatch
     assert all(kw["env"]["PYTHONDONTWRITEBYTECODE"]=="1" for _,kw in seen)
 
 
+@pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
 def test_gate_refuses_failed_tool_without_false_pass(monkeypatch):
     m=_gate()
     seen=[]

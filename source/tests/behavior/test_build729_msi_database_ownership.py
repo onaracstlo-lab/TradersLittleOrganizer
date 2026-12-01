@@ -89,6 +89,7 @@ class TestInstalledDatabaseOwnership(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected MSI data payload"):
             generate(self.program, self.root / "bad.wxs", f"1.7.{BUNDLE_BUILD}")
 
+    @pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
     def test_missing_runtime_data_never_uses_executable_or_writes_files(self):
         db = self.program / "TLO_DBs"
         db.mkdir()
@@ -106,6 +107,7 @@ class TestInstalledDatabaseOwnership(unittest.TestCase):
         self.assertEqual(len(messages), 2)
         self.assertTrue(all("WARNING" in msg and str(selected) in msg for msg in messages))
 
+    @pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
     def test_both_city_lookups_and_venue_use_installed_home_read_only(self):
         selected = self.home / "TLO_DBs"
         selected.mkdir()
@@ -128,6 +130,7 @@ class TestInstalledDatabaseOwnership(unittest.TestCase):
             _THREAD.matcher = None
             _THREAD.identity = None
 
+    @pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
     def test_diagnostic_cli_reads_active_home(self):
         selected = self.home / "TLO_DBs"
         selected.mkdir()

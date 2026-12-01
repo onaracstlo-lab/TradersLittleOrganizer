@@ -45,7 +45,7 @@ function Start-TloUpdateProgress {
             Add-Type -AssemblyName System.Drawing
             [System.Windows.Forms.Application]::EnableVisualStyles()
             $form = New-Object System.Windows.Forms.Form
-            $form.Text = 'Traders Little Organizer Update'
+            $form.Text = ('Traders Little Organizer' + [char]0x2122 + ' Update')
             $form.ClientSize = [System.Drawing.Size]::new(480, 184)
             $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
             $form.StartPosition = 'CenterScreen'
@@ -54,7 +54,7 @@ function Start-TloUpdateProgress {
             $form.ShowInTaskbar = $true
 
             $heading = New-Object System.Windows.Forms.Label
-            $heading.Text = 'Updating Traders Little Organizer'
+            $heading.Text = ('Updating Traders Little Organizer' + [char]0x2122)
             $heading.Font = [System.Drawing.Font]::new('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
             $heading.SetBounds(20, 18, 440, 28)
             $status = New-Object System.Windows.Forms.Label
@@ -297,7 +297,7 @@ trap {
     try {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(
-            "$message`n`nDetails: $failureLog", 'Traders Little Organizer Update',
+            "$message`n`nDetails: $failureLog", ('Traders Little Organizer' + [char]0x2122 + ' Update'),
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
     } catch { [Console]::Error.WriteLine($message) }
@@ -428,7 +428,7 @@ if ($result.ExitCode -eq 3010) {
     Add-Type -AssemblyName System.Windows.Forms
     [void][System.Windows.Forms.MessageBox]::Show(
         'The TLO update was installed. Restart Windows before using the updated application.',
-        'Traders Little Organizer Update',
+        ('Traders Little Organizer' + [char]0x2122 + ' Update'),
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Information)
 } elseif ($RestartExe) {

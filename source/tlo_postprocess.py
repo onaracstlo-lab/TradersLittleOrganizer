@@ -2,6 +2,7 @@
 
 from tlo_event_detector import event_component
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
+from tlo_relationships import strip_classification_markers, RELATIONSHIP_FIELDS
 __version__ = _TLO_CANONICAL_VERSION
 import hashlib
 import json
@@ -150,6 +151,7 @@ def _metadata_record_to_postprocess_dict(record) -> Dict[str, str]:
         "setlist_files_json": str(data.get("setlist_files_json") or _json_list(data.get("setlist_files")) or ""),
         "music_dirs_json": str(data.get("music_dirs_json") or _json_list(data.get("music_dirs")) or ""),
     }
+    out.update({key: str(data.get(key) or "") for key in RELATIONSHIP_FIELDS})
     _adjust_show_name_for_output(out)
     return out
 
@@ -195,7 +197,7 @@ def _parse_show_metadata_logs(tlo_home: str, tokens: Sequence[str] | None = None
         "LOCATION", "PARENTHETICALS", "ALBUM_NAME", "DESCRIPTOR",
         "DESCRIPTOR_SOURCE", "EVENT", "SHOW_IN_CONFLICT", "MAIN_DIR_PATH",
         "ORIGINAL_MAIN_DIR_PATH",
-    }
+    } | {key.upper() for key in RELATIONSHIP_FIELDS}
 
     def empty_record():
         return {
@@ -254,6 +256,7 @@ def _parse_show_metadata_logs(tlo_home: str, tokens: Sequence[str] | None = None
                 elif key == "CONFLICT": current["show_in_conflict"] = "yes"
                 elif key == "MAIN_DIR_PATH": current["main_dir_path"] = value.strip()
                 elif key == "ORIGINAL_MAIN_DIR_PATH": current["original_main_dir_path"] = value.strip()
+                elif key.lower() in RELATIONSHIP_FIELDS: current[key.lower()] = value.strip()
     return records
 
 
@@ -464,6 +467,7 @@ def _append_main_dir_parenthetical_suffix(base: str, record: Dict[str, str]) -> 
     current = base or ""
     main_dir_path = str(record.get("main_dir_path") or "")
     leaf = os.path.basename(os.path.normpath(main_dir_path)) if main_dir_path else ""
+    leaf = strip_classification_markers(leaf)
     stripped_leaf, suffix = _split_trailing_parenthetical_suffixes(leaf)
     if not suffix:
         return current
@@ -1176,6 +1180,7 @@ def _build_bootlist_row_piece_for_base(
             "Volume": volume_label,
             "Path": canonical_path,
             "VolumePath": _format_bootlist_volume_path(volume_label, canonical_path),
+            **{key: record.get(key, "") for key in RELATIONSHIP_FIELDS},
         })
 
     return rows, unidentified_paths
@@ -1316,9 +1321,10 @@ def _write_setlist_identity_index(tlo_home: str, rows: List[Dict[str, str]]) -> 
         filename = row.get("Setlist") or previous.get((show, volume_path), "")
         if filename and os.path.basename(filename) == filename and filename.lower().endswith(".txt"):
             identities.append({"show": show, "volume_path": volume_path, "setlist": filename})
-    temp = index_path + ".tmp"
+    import tempfile
+    fd, temp = tempfile.mkstemp(prefix=".setlist-index-", suffix=".tmp", dir=tlo_home)
     try:
-        with open(temp, "w", encoding="utf-8", newline="\n") as outfile:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as outfile:
             json.dump(identities, outfile, ensure_ascii=False, indent=2)
             outfile.write("\n")
             outfile.flush()
@@ -1330,13 +1336,45 @@ def _write_setlist_identity_index(tlo_home: str, rows: List[Dict[str, str]]) -> 
     return index_path
 
 
+def _write_relationship_index(tlo_home, rows):
+    path = os.path.join(tlo_home, "recording-relationships.json")
+    prior = {}
+    try:
+        with open(path, encoding="utf-8") as infile:
+            prior = {(entry["show"], entry["volume_path"]): entry for entry in json.load(infile)}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    entries = []
+    for row in rows:
+        volume_path = row.get("VolumePath") or _format_bootlist_volume_path(row.get("Volume", ""), row.get("Path", ""))
+        if row.get("relationship_family"):
+            entries.append({"volume_path": volume_path, "show": row["Show"],
+                            **{key: row.get(key, "") for key in RELATIONSHIP_FIELDS}})
+        elif "relationship_family" not in row and (row["Show"], volume_path) in prior:
+            # Only historical rows without a new classification can inherit
+            # old evidence. A newly unresolved record must clear stale labels.
+            entries.append(prior[row["Show"], volume_path])
+    import tempfile
+    fd, temporary = tempfile.mkstemp(prefix=".recording-relationships-", suffix=".tmp", dir=tlo_home)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as outfile:
+            json.dump(entries, outfile, ensure_ascii=False, indent=2)
+            outfile.write("\n")
+            outfile.flush()
+            os.fsync(outfile.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+
+
 def _write_bootlist_csv(tlo_home: str, rows: List[Dict[str, str]]) -> str:
     """Keep the two-column format, plus a stable setlist identity sidecar."""
     # One shared, formula-safe, fsync + atomic-replace implementation across
     # inventory, Add Shows and volume-reconciliation paths.
-    csv_path = write_bootlist_rows(tlo_home, rows)
     _write_setlist_identity_index(tlo_home, rows)
-    return csv_path
+    _write_relationship_index(tlo_home, rows)
+    return write_bootlist_rows(tlo_home, rows)
 
 
 

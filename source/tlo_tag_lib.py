@@ -59,7 +59,6 @@ from tlo_setlistfm_lookup import MAX_REQUESTS_PER_RUN, MIN_REQUEST_INTERVAL_SECO
 from initial_dir_walk_lib import initial_dir_walk
 from tlo_setlist_file_selection import find_setlist_files_for_music_dir
 from tlo_text_utils import compact_ws, normalized_compare_value, read_text_file_full, setlist_text_requests_generated_from_music_files, standard_ascii_text
-from tlo_security import windows_reserved_folder_name
 from tlo_postprocess import _adjust_show_name_for_output, _candidate_setlist_name, _setlist_base_from_record
 from tlo_wrapper_rules import (
     split_parenthesized_numeric_part_suffix,
@@ -67,7 +66,7 @@ from tlo_wrapper_rules import (
 )
 from tlo_tree_compare import has_exact_tree_match_in_family
 from tlo_folder_rename import folder_name_write_needed, rename_folder_exact_case, same_existing_entry
-from tlo_rename_safety import safe_rename_target, spaced_album_separator
+from tlo_rename_safety import safe_rename_target, spaced_album_separator, safe_compliant_folder_name
 from tlo_ffmpeg import bundled_ffmpeg_executable as _bundled_ffmpeg_executable
 
 
@@ -727,10 +726,6 @@ def _group_music_dirs(config: Config, all_logged_paths: List[str], media_by_dir:
 def _groups_from_inventory_discovery(config: Config, tagging_path: str) -> List[dict]:
     """Discover taggable groups with the same Stage 1/2 logic as inventory."""
     config.current_search_path = os.path.normpath(tagging_path)
-    config.current_search_index = 1
-    config.current_slam = ""
-    config.current_volume_label = ""
-    config.current_volume_key = ""
     config.current_log_token = "T"
     if getattr(getattr(config, "logs", None), "current_log_token", "") != "T":
         config.logs.start_search_path(config.current_search_path, config.current_search_index,
@@ -1112,6 +1107,9 @@ def _parent_wrapper_disc_index(path_name: str) -> int:
                 number = _wrapper_suffix_number(part_suffix)
                 if number > 0:
                     return number - 1
+        explicit_part = re.search(r"(?i)\(p(\d+)\)$", parent)
+        if explicit_part:
+            return max(0, int(explicit_part[1]) - 1)
         base, _suffix, numeric_part = split_parenthesized_numeric_part_suffix(parent)
         if numeric_part > 0 and (
             depth == 0 or normalized_compare_value(base) == normalized_compare_value(containing_name)
@@ -2801,7 +2799,8 @@ def _write_easy_tags(path_name: str, artist: str, album: str, track_number: obje
     audio["album"] = [album]
     audio["title"] = [title]
     audio["tracknumber"] = [str(track_number)]
-    audio.save()
+    from tlo_atomic_audio import save_audio_tags
+    save_audio_tags(audio, path_name)
 
 
 def _write_id3_tags(path_name: str, artist: str, album: str, track_number: object, title: str) -> None:
@@ -2832,7 +2831,8 @@ def _write_flac_tags(path_name: str, artist: str, album: str, track_number: obje
     audio["album"] = album
     audio["title"] = title
     audio["tracknumber"] = str(track_number)
-    audio.save()
+    from tlo_atomic_audio import save_audio_tags
+    save_audio_tags(audio, path_name)
 
 
 def _write_mp4_tags(path_name: str, artist: str, album: str, track_number: object, title: str, total_tracks: int) -> None:
@@ -2844,7 +2844,8 @@ def _write_mp4_tags(path_name: str, artist: str, album: str, track_number: objec
     audio["\xa9alb"] = [album]
     audio["\xa9nam"] = [title]
     audio["trkn"] = [(int(str(track_number).lstrip("0") or "0"), 0)]
-    audio.save()
+    from tlo_atomic_audio import save_audio_tags
+    save_audio_tags(audio, path_name)
 
 
 def _write_clean_id3_tags(path_name: str, artist: str, album: str, track_number: object, title: str) -> None:
@@ -2874,7 +2875,8 @@ def _write_clean_flac_tags(path_name: str, artist: str, album: str, track_number
     audio["album"] = album
     audio["title"] = title
     audio["tracknumber"] = str(track_number)
-    audio.save()
+    from tlo_atomic_audio import save_audio_tags
+    save_audio_tags(audio, path_name)
 
 
 def _write_clean_mp4_tags(path_name: str, artist: str, album: str, track_number: object, title: str) -> None:
@@ -2888,7 +2890,8 @@ def _write_clean_mp4_tags(path_name: str, artist: str, album: str, track_number:
     audio["\xa9alb"] = [album]
     audio["\xa9nam"] = [title]
     audio["trkn"] = [(int(str(track_number).lstrip("0") or "0"), 0)]
-    audio.save()
+    from tlo_atomic_audio import save_audio_tags
+    save_audio_tags(audio, path_name)
 
 
 def _write_clean_easy_tags(path_name: str, artist: str, album: str, track_number: object, title: str) -> None:
@@ -2908,7 +2911,8 @@ def _write_clean_easy_tags(path_name: str, artist: str, album: str, track_number
     audio["album"] = [album]
     audio["title"] = [title]
     audio["tracknumber"] = [str(track_number)]
-    audio.save()
+    from tlo_atomic_audio import save_audio_tags
+    save_audio_tags(audio, path_name)
 
 
 def _write_cleanup_tags(path_name: str, artist: str, album: str, track_number: object, title: str) -> None:
@@ -3020,19 +3024,6 @@ def _is_shn_audio_file(path_name: str) -> bool:
     return os.path.splitext(str(path_name or ""))[1].lower() in SHN_AUDIO_EXTENSIONS
 
 
-INVALID_FOLDER_CHARS_RE = re.compile(r'[<>:"/\\|?*]+')
-
-
-def safe_compliant_folder_name(show_name: str, fallback: str = "TLO Show") -> str:
-    fallback_ascii = standard_ascii_text(fallback, fallback="TLO Show") or "TLO Show"
-    value = standard_ascii_text(show_name, fallback=fallback_ascii)
-    value = INVALID_FOLDER_CHARS_RE.sub(" ", value)
-    value = re.sub(r"\s+", " ", value).strip(" .")
-    if windows_reserved_folder_name(value):
-        value = f"{value} - TLO"
-    return value or fallback_ascii or "TLO Show"
-
-
 def _show_name_with_parentheticals(show_name: str, parentheticals: str) -> str:
     value = compact_ws(str(show_name or ""))
     suffix = compact_ws(str(parentheticals or ""))
@@ -3058,17 +3049,17 @@ def _unique_destination_path(parent_dir: str, folder_name: str, source_root: str
     A plain target name is used when available. If the target name already
     exists, `(copyN)` is permitted only when the incoming source tree exactly
     matches an existing directory in that target-name family. Otherwise the
-    collision is named `(altN)`. Exact means identical recursive folder
-    structure, relative filenames and exact sizes (no byte hashing).
+    collision receives a neutral `(collisionN)` marker, not an unproved alternate.
+    Copy means matching FLAC filenames and exact sizes (no byte hashing).
     """
     base = safe_compliant_folder_name(folder_name)
     candidate = os.path.normpath(os.path.join(parent_dir, base))
     if not os.path.exists(candidate):
         return candidate
 
-    source_root = os.path.normpath(str(source_root or ""))
+    source_root = os.path.normpath(str(source_root)) if source_root else ""
     is_exact_copy = bool(source_root) and has_exact_tree_match_in_family(source_root, parent_dir, base)
-    suffix = "copy" if is_exact_copy else "alt"
+    suffix = "copy" if is_exact_copy else "collision"
     for idx in range(1, 10000):
         candidate = os.path.normpath(os.path.join(parent_dir, f"{base} ({suffix}{idx})"))
         if not os.path.exists(candidate):
@@ -3127,7 +3118,18 @@ def _rewrite_record_paths(record, old_root: str, new_root: str, *, mutate: bool 
     if setlist_files:
         setattr(target, "setlist_files", [_rewrite_path_under_root(value, old_root, new_root) for value in setlist_files])
     if getattr(target, "main_dir_path", ""):
-        setattr(target, "main_dir_name", os.path.basename(os.path.normpath(getattr(target, "main_dir_path"))))
+        leaf = os.path.basename(os.path.normpath(getattr(target, "main_dir_path")))
+        setattr(target, "main_dir_name", leaf)
+        planned = safe_compliant_folder_name(_compliant_rename_show_name_from_record(target))
+        allocated = re.fullmatch(re.escape(planned) + r" (\((?:copy|collision)\d+\))", leaf)
+        if allocated:
+            marker = allocated[1]
+            target.show_name = compact_ws(f"{target.show_name} {marker}")
+            target.parentheticals = compact_ws(f"{getattr(target, 'parentheticals', '')} {marker}")
+            if hasattr(target, "relationship_kind"):
+                target.relationship_kind = "copy" if marker.startswith("(copy") else "uncertain"
+                target.relationship_suffix = compact_ws(f"{target.relationship_suffix} {marker}")
+                target.relationship_reason = "destination allocation: matching FLAC manifest" if marker.startswith("(copy") else "unresolved destination collision"
     return target
 
 
@@ -3398,10 +3400,13 @@ def prepare_inventory_copy_delete_target(
     show_name = _compliant_rename_show_name_from_record(record)
     use_compliant_name = bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
     proposed_leaf = safe_compliant_folder_name(show_name, fallback=source_leaf)
-    accepted_leaf, reason = safe_rename_target(source_leaf, proposed_leaf, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", "")) if use_compliant_name else ("", "")
+    accepted_leaf, reason = safe_rename_target(source_leaf, proposed_leaf, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain")) if use_compliant_name else ("", "")
     if use_compliant_name and not accepted_leaf:
         _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | {reason}")
     destination_leaf = accepted_leaf or source_leaf
+    from tlo_relationship_reverse import guard_master_directory_move
+    guard_master_directory_move(getattr(config, "TLOHome", ""), source_root,
+                                os.path.join(destination_parent, destination_leaf))
     if _paths_on_same_filesystem(source_root, destination_parent):
         try:
             destination_root = _move_via_owned_stage(source_root, destination_parent, destination_leaf)
@@ -3433,6 +3438,9 @@ def prepare_inventory_copy_delete_target(
             ) from exc
         _emit(emit, f"TAG_COPY_DELETE_COPY: {source_root} -> {destination_root}")
 
+    if accepted_leaf and accepted_leaf != source_leaf:
+        _emit(emit, f"RENAME_COMPLIANTLY_TRANSFERRED: {destination_root}")
+
     return (
         _rewrite_group_paths(group, source_root, destination_root, mutate=False),
         _rewrite_record_paths(record, source_root, destination_root, mutate=False),
@@ -3455,7 +3463,7 @@ def prepare_inventory_tagging_target(
     use_compliant_name = bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
     target_name = safe_compliant_folder_name(show_name if use_compliant_name else original_name, fallback=original_name)
     if use_compliant_name:
-        accepted, reason = safe_rename_target(original_name, target_name, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""))
+        accepted, reason = safe_rename_target(original_name, target_name, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"))
         if not accepted:
             _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | {reason}")
             # When the only rejected change is punctuation, the original
@@ -3474,6 +3482,9 @@ def prepare_inventory_tagging_target(
         if _path_is_under(destination_parent, source_root):
             raise TaggerError("Tag Copy destination must not be the source folder or a child of it")
         try:
+            from tlo_relationship_reverse import guard_master_directory_move
+            guard_master_directory_move(getattr(config, "TLOHome", ""), "",
+                                        os.path.join(destination_parent, target_name))
             destination_root = _copy_verify_and_publish(
                 source_root, destination_parent, target_name, exact=False,
             )
@@ -3497,7 +3508,9 @@ def prepare_inventory_tagging_target(
         else:
             destination_root = direct_target
         try:
-            rename_folder_exact_case(source_root, destination_root)
+            from tlo_relationship_reverse import guard_master_directory_move
+            guard_master_directory_move(getattr(config, "TLOHome", ""), source_root, destination_root)
+            rename_folder_exact_case(source_root, destination_root, no_replace=True)
             _emit(emit, f"RENAME_COMPLIANTLY: {source_root} -> {destination_root}")
             _rewrite_group_paths(group, source_root, destination_root, mutate=True)
             _rewrite_record_paths(record, source_root, destination_root, mutate=True)
@@ -5568,7 +5581,12 @@ def process_tagging_group(
         return stats
 
     try:
-        record, _date_matches, unresolved_reasons = _extract_metadata_for_group(config, group, artist_matcher)
+        prepared = group.pop("_relationship_prepared", None)
+        record, _date_matches, unresolved_reasons = prepared if prepared is not None else _extract_metadata_for_group(config, group, artist_matcher)
+        if group.pop("_relationship_blocked", False):
+            stats["skipped"] += 1
+            _problem(folder, "relationship unresolved or Show/ALBUM collision; no mutation performed", emit)
+            return stats
     except Exception as exc:
         stats["errors"] += 1
         _problem(folder, f"metadata extraction failed: {exc}", emit)
@@ -5577,7 +5595,7 @@ def process_tagging_group(
     if bool(getattr(config, "standalone_tagger_corruption_enabled", False)):
         from tlo_corruption import handle_group_corruption
         safe_corrupt_files, safe_corrupt_folders, safe_corrupt_threshold = defensive_corruption_policy_values(config)
-        corruption_outcome = handle_group_corruption(
+        corruption_outcome = group.pop("_relationship_corruption_outcome", None) or handle_group_corruption(
             config, group, record,
             corrupt_files=safe_corrupt_files,
             corrupt_folders=safe_corrupt_folders,
@@ -5656,6 +5674,7 @@ def build_dry_run_group_plan(
     *,
     include_tags: bool,
     standalone_tagger: bool = False,
+    extracted=None,
 ) -> Dict[str, object]:
     """Resolve one group exactly as a real run would, without changing content.
 
@@ -5679,7 +5698,7 @@ def build_dry_run_group_plan(
     }
 
     try:
-        record, _date_matches, unresolved_reasons = _extract_metadata_for_group(config, group, artist_matcher)
+        record, _date_matches, unresolved_reasons = extracted if extracted is not None else _extract_metadata_for_group(config, group, artist_matcher)
     except Exception as exc:
         plan["issues"].append(f"metadata extraction failed: {exc}")
         return plan
@@ -5929,6 +5948,44 @@ def _build_tag_log_emit(config: Config, emit: Optional[Callable[[str], None]]) -
     return tag_emit
 
 
+def _standalone_relationship_preflight(config, groups, artist_matcher):
+    """Classify before any standalone mutations and share the inventory guard."""
+    from tlo_relationships import (apply_relationship_plan, classify_recordings,
+                                   read_record_titles, relationship_conflicts)
+    valid_groups, prepared = [], []
+    for index, group in enumerate(groups, 1):
+        group["group_number"] = index
+        try:
+            extracted = _extract_metadata_for_group(config, group, artist_matcher)
+        except Exception as exc:
+            # A malformed individual input must not abort unrelated folders.
+            # The existing per-folder boundary will report the extraction error.
+            if getattr(config, "relationship_preflight_plan", None):
+                raise TaggerError("Relationship preflight metadata changed: " + str(exc)) from exc
+            continue
+        valid_groups.append(group)
+        prepared.append(extracted)
+    if getattr(config, "relationship_preflight_plan", None):
+        apply_relationship_plan(config.relationship_preflight_plan, config.current_search_path,
+                                prepared, valid_groups, title_reader=read_record_titles)
+    else:
+        classify_recordings([item[0] for item in prepared], valid_groups, title_reader=read_record_titles)
+    blocked = relationship_conflicts(prepared)
+    if (getattr(config, "rename_compliantly", False) and not getattr(config, "tag_copy_during_inventory", False)
+            and not getattr(config, "tag_copy_and_delete_path", "")):
+        from tlo_relationship_aggregation import apply_relationship_aggregations, preflight_aggregation_corruption
+        blocked_for_move = blocked | {i for i, (r, _d, issues) in enumerate(prepared)
+                                      if issues or not r.artist or not r.show_name or not standard_ascii_text(r.artist)}
+        enabled = bool(getattr(config, "standalone_tagger_corruption_enabled", False))
+        blocked_for_move = preflight_aggregation_corruption(config, prepared, valid_groups, blocked_for_move,
+            enabled=enabled, check_tag_write=True, deep_audio_check=bool(getattr(config, "deep_audio_check", False)))
+        throttle_point(config)
+        apply_relationship_aggregations(config, prepared, valid_groups, blocked_for_move)
+    for index, (group, extracted) in enumerate(zip(valid_groups, prepared)):
+        group["_relationship_prepared"] = extracted
+        group["_relationship_blocked"] = index in blocked
+
+
 def _process_standalone_tagging_group(
     config: Config,
     group: dict,
@@ -5995,6 +6052,24 @@ def run_tagger_jobs(config: Config, jobs, emit: Optional[Callable[[str], None]] 
     )
     _emit(tag_emit, f"TLOHome: {config.TLOHome}")
 
+    config.relationship_preflight_plan = {}
+    config.relationship_lookup_cache = None
+    if len(job_list) > 1:
+        config.relationship_lookup_cache = {}
+        from tlo_ux import preview_operation
+        preview = preview_operation(config, operation="Tag", tag_jobs=job_list, sample_limit=None)
+        if preview.truncated or any(issue.severity == "error" for issue in preview.issues):
+            raise TaggerError("Multi-root Tag relationship preflight incomplete; no mutation performed")
+        by_show = {}
+        for item in preview.samples:
+            if not item.show_name:
+                continue
+            key = " ".join(item.show_name.split()).casefold()
+            prior = by_show.setdefault(key, item.path)
+            if prior != item.path:
+                raise TaggerError("SHOW_IDENTITY_COLLISION across Tag roots: " + item.show_name)
+        config.relationship_preflight_plan = preview.relationship_plan
+
     totals = empty_tag_stats()
     group_number = 0
     for job_index, job in enumerate(job_list, start=1):
@@ -6039,6 +6114,7 @@ def run_tagger_jobs(config: Config, jobs, emit: Optional[Callable[[str], None]] 
         if not groups:
             _emit(tag_emit, f"INFO: {tagging_path} | no folders with audio files were found")
             continue
+        _standalone_relationship_preflight(config, groups, None if config.current_slam else artist_matcher)
         for group in groups:
             wait_if_paused(config)
             if is_cancel_requested():
@@ -6137,6 +6213,7 @@ def run_tagger(
         _emit(tag_emit, "No folders with audio files were found.")
         return empty_tag_stats()
 
+    _standalone_relationship_preflight(config, groups, artist_matcher)
     totals = empty_tag_stats()
     for idx, group in enumerate(groups, start=1):
         wait_if_paused(config)

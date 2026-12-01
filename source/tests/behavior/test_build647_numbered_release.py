@@ -22,6 +22,7 @@ def test_ruff_f401_unused_import_not_reintroduced():
     assert 'from tlo_cities import catalog_for_tlo' in text
     assert text.count('from tlo_cities import _cached_catalog') == 1
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_city_database_is_external_and_not_embedded():
     assert (ROOT/'TLO_DBs/cities.sqlite').is_file()
     assert not (ROOT/'cities.csv').exists()

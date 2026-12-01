@@ -1,0 +1,10 @@
+Build 764: local focused source tests, not full regression.
+tests/behavior/test_build763_relationships.py: 13 passed.
+tests/behavior/test_build764_trading_startup_branding.py: 10 passed using
+synthetic setlists, small in-memory ArtistMatcher fixture and no real audio
+tag decoding (Mutagen unavailable; isolated no-op tag-reader import).
+Cases: Bonnie venue and safe source preservation, Robinson header with
+unverified and verified prefix, compact date guard, bracket country and
+recording position, legacy INI, once-per-launch callbacks, shared Search
+toggle, recent timestamp handling, generated WiX XML/branding identity.
+No actual GitHub download, signature validation, installer or GUI run.

@@ -1,0 +1,9 @@
+TLO v2.0 Build 768 — Deep review remediation
+
+* Remediate Build 765 deep review: gate dated masters on all members before move, validate physical parent identity, retire spent master operations, protect journaled members, prevent size-only copy-to-alternate churn, wait for safe GUI cancellation, protect FLAC tag growth, replay multi-root online evidence, separate database-dependent tests, and publish catalog sidecars using exclusive temporary files.
+* Strict exact-name/size copy and no-overwrite rules retained. Unsupported rename filesystems fail closed; native storage verification pending. No external reference DB or Process v185 change.
+
+TLO v2.0 Build 767 — Dotted trading folder rename and transfer
+
+* Normalize explicit dotted trading folders containing a resolved full artist/date and verified venue.city,STATE followed by a recognizable source/FLAC tail. Drop the extraneous tail only when outside parentheses. Existing trailing parentheticals remain protected. Normalize SF,CA to San Francisco, CA. Never discard an unrecognized tail or conflicting place identity. Copy/Delete Original shall inventory only folders successfully transferred; safety skips or conflicts leave source folders and existing destination inventory untouched and are logged as not inventoried.
+* Add New Shows uses the actual staged folder; ordinary in-place inventory behavior and existing transfer safety gates remain. No reference DB or Process v185 changes.

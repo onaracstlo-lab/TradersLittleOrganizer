@@ -35,7 +35,8 @@ def run_search_path(config, path_name, slam_value, search_index, volume_label=""
     config.logs.start_search_path(config.current_inventory_path, search_index, log_token=config.current_log_token, volume_label=config.current_volume_label, log_mode=config.current_log_mode, refresh_storage=False)
 
     dry_run = bool(getattr(config, "dry_run", False))
-    if dry_run:
+    allow_consolidation = bool(getattr(config, "rename_compliantly", False)) and not dry_run
+    if not allow_consolidation:
         assert_no_interrupted_sibling_consolidations(path_name)
     else:
         def _report_collection_recovery(message):
@@ -55,7 +56,7 @@ def run_search_path(config, path_name, slam_value, search_index, volume_label=""
 
     directory_count = initial_dir_walk(config, path_name)
     compact_complete_path_log(config.logs.paths.complete_paths)
-    consolidated = [] if dry_run else consolidate_sibling_collections(
+    consolidated = [] if not allow_consolidation else consolidate_sibling_collections(
         path_name,
         config.logs.paths.complete_paths,
         lambda message: config.logs.conflicts("%s", message),

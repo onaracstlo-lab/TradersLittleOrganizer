@@ -57,6 +57,7 @@ CASES = [
 ]
 
 
+@pytest.mark.requires_reference_db('venues.sqlite', 'cities.sqlite')
 @pytest.mark.parametrize('label,name,compliant,text', CASES, ids=[c[0] for c in CASES])
 def test_paired_names(tmp_path, label, name, compliant, text):
     old_db = tmp_path / 'no_venue_catalog'
@@ -76,6 +77,7 @@ def test_paired_names(tmp_path, label, name, compliant, text):
         assert new.show_name == old.show_name
 
 
+@pytest.mark.requires_reference_db('venues.sqlite', 'cities.sqlite')
 def test_explicit_room_numeric_historical_and_noise_guards():
     for name in ['Boston Garden', 'Fleet Center', 'TD Garden', 'Studio 54', '812 Club', 'Billings Lounge', 'UCLA Harpies Lounge', 'Harpies Lounge UCLA']:
         assert normalized_venue(name, str(DB), explicit=True) == name
@@ -103,6 +105,7 @@ def test_missing_corrupt_catalog_without_text_fallback(tmp_path):
     assert extract_setlist_venue_location(str(p), str(tmp_path)).venue == 'A Quux Hall'
 
 
+@pytest.mark.requires_reference_db('venues.sqlite', 'cities.sqlite')
 def test_venue_master_staging_and_integrity(tmp_path):
     from tools.stage_venue_database import stage, validate
     src = tmp_path / 'source'
@@ -121,6 +124,7 @@ def test_venue_master_staging_and_integrity(tmp_path):
     assert staged.read_bytes() == (DB / 'venues.sqlite').read_bytes()
 
 
+@pytest.mark.requires_reference_db('venues.sqlite', 'cities.sqlite')
 def test_venue_database_zip_manifest_and_hash(tmp_path):
     import json
     import zipfile

@@ -19,6 +19,7 @@ from tlo_setlist_file_selection import _ordered_exception_files, _ordered_txt_fi
 from tlo_wrapper_rules import split_wrapper_part_suffix
 from tlo_text_utils import decode_text_bytes, read_text_file_full
 from tlo_path_policy import is_phase1_pruned_directory
+from tlo_folder_rename import _rename_noreplace
 
 JOURNAL_NAME = ".tlo-sibling-consolidation.json"
 TEMP_PREFIX = ".tlo-collection-"
@@ -95,6 +96,7 @@ class CollectionMember:
     music_dirs: List[str] = field(default_factory=list)
     titles: List[str] = field(default_factory=list)
     setlist_files: List[str] = field(default_factory=list)
+    target_name: str = ""
 
 
 @dataclass
@@ -585,6 +587,8 @@ def _staged_member_name(plan: CollectionPlan, member: CollectionMember) -> str:
     as ``(alt0)`` instead; numbered alternates keep their existing names and
     natural ordering.
     """
+    if plan.kind == "relationship_parts" and member.target_name:
+        return member.target_name
     original_name = os.path.basename(member.path)
     if plan.kind == "alt" and _same_path(member.path, plan.final_path):
         return f"{plan.base_name} (alt0)"
@@ -596,7 +600,8 @@ def _journal_payload(plan: CollectionPlan, temp_path: str) -> dict:
         "schema": 2,
         "temporary_path": os.path.normpath(temp_path),
         "final_path": os.path.normpath(plan.final_path),
-        "generated_info": "info.txt",
+        "generated_info": "" if plan.kind == "relationship_parts" else "info.txt",
+        "kind": plan.kind,
         "recovery_nonce": uuid.uuid4().hex,
         "members": [
             {
@@ -647,6 +652,16 @@ def _rollback_container(container: str, payload: dict) -> bool:
     if not _validate_journal(container, payload):
         return False
 
+    if payload.get("history_schema") == 2:
+        from tlo_relationship_reverse import _directory_identity
+        from tlo_relationships import physical_key
+        parent = physical_key(os.path.dirname(container))
+        try:
+            if parent != payload.get("parent_real") or _directory_identity(parent) != payload.get("parent_id"):
+                return False
+        except OSError:
+            return False
+
     # When the planned final path is itself one of the original collection
     # members, a crash after temp->final rename leaves the recovery container
     # occupying that member's original pathname.  Move the whole container
@@ -656,9 +671,21 @@ def _rollback_container(container: str, payload: dict) -> bool:
         for row in payload["members"]
     )
 
+    if payload.get("kind") == "relationship_parts":
+        expected = {str(row.get("staged_name") or row["child_name"]) for row in payload["members"]}
+        if os.path.islink(container) or set(os.listdir(container)) - expected - {JOURNAL_NAME}:
+            return False
     for row in payload["members"]:
         original = _runtime_recovery_path(row["original"])
         child = os.path.join(container, str(row.get("staged_name") or row["child_name"]))
+        if payload.get("history_schema") in (1, 2):
+            from tlo_relationship_reverse import _directory_identity
+            endpoint = child if os.path.lexists(child) else original
+            try:
+                if _directory_identity(endpoint) != row["directory_id"]:
+                    return False
+            except (OSError, KeyError):
+                return False
         original_exists = os.path.lexists(original)
         child_exists = os.path.lexists(child)
         if _same_path(original, container):
@@ -674,17 +701,22 @@ def _rollback_container(container: str, payload: dict) -> bool:
             parent, f"{TEMP_PREFIX}recovery-{uuid.uuid4().hex}"
         )
         try:
-            os.rename(container, recovery_container)
+            if payload.get("kind") == "relationship_parts":
+                recovery_container = _runtime_recovery_path(payload["temporary_path"])
+                _rename_noreplace(container, recovery_container)
+            else:
+                os.rename(container, recovery_container)
         except Exception as exc:
             raise _SiblingCollectionRollbackFailure(container, f"could not move the colliding recovery container aside: {exc}") from exc
         container = recovery_container
 
     try:
+        rename = _rename_noreplace if payload.get("kind") == "relationship_parts" else os.rename
         for row in payload["members"]:
             original = _runtime_recovery_path(row["original"])
             child = os.path.join(container, str(row.get("staged_name") or row["child_name"]))
             if os.path.lexists(child):
-                os.rename(child, original)
+                rename(child, original)
         for generated in (payload.get("generated_info"), JOURNAL_NAME):
             path_name = os.path.join(container, str(generated or ""))
             if generated and os.path.isfile(path_name):
@@ -773,6 +805,19 @@ def _rewrite_complete_path_log(complete_path_log: str, rewrites: Sequence[Tuple[
     for raw in text.splitlines():
         value = raw.strip()
         replacement = value
+        if value.startswith("__TLO_MUSIC_DIR__\t"):
+            prefix, _, encoded = value.partition("\t")
+            marker = json.loads(encoded)
+            for key in ("dir", "sample"):
+                candidate = marker.get(key, "")
+                if candidate:
+                    for old_root, new_root in rewrites:
+                        if _is_under(candidate, old_root):
+                            marker[key] = os.path.join(new_root, os.path.relpath(candidate, old_root))
+                            break
+            replacement = prefix + "\t" + json.dumps(marker, ensure_ascii=False, separators=(",", ":"))
+            output.append(replacement)
+            continue
         if value and not value.startswith("#") and not value.startswith("SEARCH_PATH:"):
             for old_root, new_root in rewrites:
                 if _is_under(value, old_root):
@@ -818,28 +863,43 @@ def _execute_plan(plan: CollectionPlan, complete_path_log: str, tlo_home: str = 
     payload = _journal_payload(plan, temp_path)
     _write_recovery_registry(tlo_home, payload)
     _write_json(os.path.join(temp_path, JOURNAL_NAME), payload)
-    combined = _concatenated_setlist_text(plan)
+    combined = "" if plan.kind == "relationship_parts" else _concatenated_setlist_text(plan)
     rewrites = []
     current_container = temp_path
     log_committed = False
+    committed_history = ""
     try:
         for member in plan.members:
             staged_name = _staged_member_name(plan, member)
-            os.rename(member.path, os.path.join(temp_path, staged_name))
+            if plan.kind == "relationship_parts":
+                _rename_noreplace(member.path, os.path.join(temp_path, staged_name))
+            else:
+                os.rename(member.path, os.path.join(temp_path, staged_name))
             rewrites.append((member.path, os.path.join(final_path, staged_name)))
         if combined:
             with open(os.path.join(temp_path, "info.txt"), "w", encoding="utf-8", newline="\n") as outfile:
                 outfile.write(combined)
                 outfile.flush()
                 os.fsync(outfile.fileno())
-        os.rename(temp_path, final_path)
+        if plan.kind == "relationship_parts":
+            _rename_noreplace(temp_path, final_path)
+        else:
+            os.rename(temp_path, final_path)
         current_container = final_path
         _rewrite_complete_path_log(complete_path_log, rewrites)
         log_committed = True
+        if plan.kind == "relationship_parts" and tlo_home:
+            from tlo_relationship_reverse import record_committed_master
+            committed_history = record_committed_master(tlo_home, payload)
         os.unlink(os.path.join(final_path, JOURNAL_NAME))
         _remove_recovery_registry(tlo_home, payload)
     except Exception as exc:
         rollback_failures: List[str] = []
+        if committed_history and os.path.isfile(committed_history):
+            try:
+                os.unlink(committed_history)
+            except OSError as history_exc:
+                rollback_failures.append(f"committed master history cleanup failed: {history_exc}")
         if log_committed:
             try:
                 _restore_complete_path_log(complete_path_log, original_log)

@@ -1042,7 +1042,18 @@ def _parse_location_from_text(raw: str, support: _SupportData) -> Tuple[str, str
     A positive geographic anchor comes from the old parser (not the SQLite
     row). An absent or rejected SQLite match leaves the old result unchanged.
     """
-    city, region, country, source_raw, pattern, confidence = _parse_location_from_text_legacy(raw, support)
+    # Traded recordings commonly write "Boulder, CO [USA]".
+    # Strip only a terminal explicitly matching country marker after a real
+    # US state code; "CO [Canada]" must not acquire a US location.
+    annotated = re.fullmatch(r"\s*(.+,\s*([A-Za-z]{2}))\s*\[(?:USA|US|United States(?: of America)?)\]\s*", str(raw or ""), re.I)
+    if annotated and annotated[2].upper() in US_STATE_CODES:
+        city, region, country, source_raw, pattern, confidence = _parse_comma_state_code_location(annotated[1], support)
+        if city:
+            source_raw, pattern = str(raw).strip(), pattern + "_COUNTRY_BRACKET"
+        else:
+            city, region, country, source_raw, pattern, confidence = _parse_location_from_text_legacy(raw, support)
+    else:
+        city, region, country, source_raw, pattern, confidence = _parse_location_from_text_legacy(raw, support)
     if city and (region or country):
         corrected = corrected_city(city, region, country, support.tlo_dbs_dir)
         if corrected != city:

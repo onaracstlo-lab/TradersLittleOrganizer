@@ -207,6 +207,7 @@ def test_bad_venue_display_rejected_and_staging_validation(tmp_path):
     validate(master)
 
 
+@pytest.mark.requires_reference_db('cities.sqlite')
 def test_external_city_master_quality_and_aliases():
     from match_city import CityMatcher
     db = Path(__file__).resolve().parents[2]/"TLO_DBs"/"cities.sqlite"
