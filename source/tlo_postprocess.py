@@ -1459,6 +1459,26 @@ def _write_artists_not_in_database(tlo_home: str, artists: List[str]) -> str:
     return target
 
 
+def _write_copy_delete_issues(tlo_home: str, outcomes: list) -> str:
+    """Run-scoped, independently published report; failed groups have no meta row."""
+    import tempfile
+    target = os.path.join(tlo_home, "copyDeleteSkipped.txt")
+    fd, temporary = tempfile.mkstemp(prefix=".copy-delete-issues-", suffix=".tmp", dir=tlo_home)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as outfile:
+            outfile.write("# Copy/Delete Original exceptions from the most recent completed inventory run.\n")
+            outfile.write("# skipped = source retained or transfer failed; moved_untagged / moved_tag_review = destination requires tagging review.\n")
+            for row in outcomes:
+                outfile.write(json.dumps(row, ensure_ascii=False) + "\n")
+            outfile.flush()
+            os.fsync(outfile.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+    return target
+
+
 def _collect_artists_not_in_database(records: List[Dict[str, str]]) -> List[str]:
     return [
         compact_ws(record.get("artist_not_in_database", ""))
@@ -2065,6 +2085,14 @@ def postprocess_metadata_outputs(config) -> Dict[str, int | str]:
     _postprocess_status(config, "collecting unresolved paths...")
     stage_started = time.monotonic()
     metadata_unidentified_paths = _collect_unidentified_paths_from_metadata(records)
+    # Full walk_trees merges all per-root worker outcomes. A direct
+    # run_search_path caller has just the single scope list.
+    copy_delete_outcomes = list(getattr(config, "current_copy_delete_outcomes", []) or
+                                getattr(config, "current_search_copy_delete_outcomes", []) or [])
+    metadata_unidentified_paths.extend(
+        row["source"] for row in copy_delete_outcomes
+        if row.get("status") == "skipped" and row.get("unidentified") and row.get("source")
+    )
     elapsed = _record_postprocess_timing(timing_entries, "collect unresolved paths", stage_started)
     _postprocess_status(config, f"collecting unresolved paths complete: {len(metadata_unidentified_paths)} path(s) ({_format_elapsed_seconds(elapsed)})")
 
@@ -2135,6 +2163,8 @@ def postprocess_metadata_outputs(config) -> Dict[str, int | str]:
     unidentified_path = _write_unidentified_shows(
         config.TLOHome, unidentified_paths, addressed_paths=addressed_paths
     )
+    copy_delete_path = _write_copy_delete_issues(config.TLOHome, copy_delete_outcomes)
+    _postprocess_status(config, f"Copy/Delete exceptions: {len(copy_delete_outcomes)} (see copyDeleteSkipped.txt)")
     elapsed = _record_postprocess_timing(timing_entries, "write unidentifiedShows.txt", stage_started)
     _postprocess_status(config, f"writing unidentifiedShows.txt complete: {len(unidentified_paths)} unresolved path(s) ({_format_elapsed_seconds(elapsed)})")
 
@@ -2170,6 +2200,7 @@ def postprocess_metadata_outputs(config) -> Dict[str, int | str]:
         "setlists_dir": setlists_dir,
         "bootlist_csv": csv_path,
         "unidentified_shows": unidentified_path,
+        "copy_delete_issues": copy_delete_path,
         "artists_not_in_database": artists_not_in_database_path,
         "summary_log": summary_log_path,
         "reinventory_delta_log": reinventory_delta_log,

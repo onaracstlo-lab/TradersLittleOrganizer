@@ -1,3 +1,5 @@
+Build 772 / Process v185: Guard weak raw artist identity before Copy/Delete, recover verified selected-header artists, expand exact spaced aliases.
+Build 771 / Process v185: Guard Artist-Album evidence, preserve distinct recording transfers, handle nested shows safely, report Copy/Delete exceptions, clarify Reverse source.
 Build 770 / Process v185: Correct legacy Manual Tweaks catalog path separators and strengthen Windows/POSIX exact storage tests.
 Build 769 / Process v185: Permit Manual Tweaks within the three working areas; correct portable bootlist and parent-path regression assertions.
 Build 768 / Process v185: Deep review remediation and release-test integrity.

@@ -3372,6 +3372,7 @@ def prepare_inventory_copy_delete_target(
     group: dict,
     record,
     emit: Optional[Callable[[str], None]] = None,
+    *, preserve_name: bool = False,
 ) -> Tuple[dict, object]:
     """Copy/move the original inventory folder away after metadata capture.
 
@@ -3398,7 +3399,7 @@ def prepare_inventory_copy_delete_target(
             raise TaggerError(f"Copy/Delete refused: TLO recovery/work directory under {current}; move it to a safe separate location first")
     source_leaf = os.path.basename(source_root) or compact_ws(getattr(record, "main_dir_name", "")) or "TLO Show"
     show_name = _compliant_rename_show_name_from_record(record)
-    use_compliant_name = bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
+    use_compliant_name = not preserve_name and bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
     proposed_leaf = safe_compliant_folder_name(show_name, fallback=source_leaf)
     accepted_leaf, reason = safe_rename_target(source_leaf, proposed_leaf, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain")) if use_compliant_name else ("", "")
     if use_compliant_name and not accepted_leaf:

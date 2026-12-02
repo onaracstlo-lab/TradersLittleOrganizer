@@ -83,6 +83,8 @@ class Config:
     current_run_log_tokens: list[str] = field(default_factory=list)
     current_metadata_records: list = field(default_factory=list)
     current_metadata_records_ready: bool = False
+    current_copy_delete_outcomes: list = field(default_factory=list)
+    current_search_copy_delete_outcomes: list = field(default_factory=list)
     current_show_groups_prepared: int = 0
     current_corruption_groups_removed: int = 0
     current_corruption_removed_paths: list[str] = field(default_factory=list)

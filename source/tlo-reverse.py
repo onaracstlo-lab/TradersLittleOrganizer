@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--manual-updates replays original metadata from the Manual Tweaks undo log."
         ),
     )
-    parser.add_argument("path", nargs="?", default="", help="Folder to reverse, or destination parent for --recover-staging; omitted with --manual-updates --list")
+    parser.add_argument("path", nargs="?", default="", help="Original source folder/path for Copy/Delete run reversal (or a specific folder); destination parent for --recover-staging; omitted with --manual-updates --list")
     parser.add_argument("--TLOHome", "--tlo-home", dest="tlo_home", default="", help="TLOHome override")
     parser.add_argument("--myTLO", dest="my_tlo", default="", help=argparse.SUPPRESS)
     parser.add_argument("--log", default="", help="Use one specific success tag log when a broad path is ambiguous")

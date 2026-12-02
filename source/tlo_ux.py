@@ -523,7 +523,9 @@ def _preview_roots(config, roots, tagger, tag_jobs, tag_job_map, result, include
                    sample_limit, cancel_check, batches, shared_temp):
     from initial_dir_walk_lib import initial_dir_walk
     from tlo_artist_db import load_artist_matcher
-    from tlo_phase23_v2 import _build_groups_from_search_path, _extract_metadata_for_group
+    from tlo_phase23_v2 import (_build_groups_from_search_path, _extract_metadata_for_group,
+                                _copy_delete_collision_preservation, _copy_delete_nested_children,
+                                _record_is_unidentified_for_mutation, _copy_delete_artist_problem)
     from tlo_tag_lib import build_dry_run_group_plan
     from tlo_relationships import build_relationship_plan, read_record_titles, relationship_conflicts
 
@@ -643,6 +645,22 @@ def _preview_roots(config, roots, tagger, tag_jobs, tag_job_map, result, include
                     for i, _record, _group in members:
                         planned_masters[i] = master_plan.final_path
             blocked = relationship_conflicts(prepared)
+            preserve_only = set()
+            nested = {}
+            nested_blocked = set()
+            artist_blocked = {}
+            inventory_copy_delete = not tagger and bool(getattr(preview_config, "tag_copy_and_delete_path", ""))
+            if inventory_copy_delete:
+                preserve_only = _copy_delete_collision_preservation(prepared, blocked, artist_matcher)
+                blocked -= preserve_only
+                nested = _copy_delete_nested_children(groups)
+                artist_blocked = {i: reason for i, (r, _d, issues) in enumerate(prepared)
+                                  if (reason := _copy_delete_artist_problem(r, issues, artist_matcher, preview_config))}
+                unidentified = {i for i, (r, _d, issues) in enumerate(prepared)
+                                if _record_is_unidentified_for_mutation(r, issues) or not r.artist or i in artist_blocked}
+                for parent, children in nested.items():
+                    if any(child - 1 in blocked or child - 1 in unidentified for child in children):
+                        nested_blocked.add(parent - 1)
             for group_number, group in enumerate(groups, start=1):
                 if cancel_check and cancel_check():
                     result.issues.append(RunIssue("Preview cancelled", "Preview was cancelled.", root, "warning", "preview"))
@@ -701,6 +719,17 @@ def _preview_roots(config, roots, tagger, tag_jobs, tag_job_map, result, include
                 if group_number - 1 in blocked:
                     actions = ("relationship unresolved or Show collision; mutation skipped",)
                     tags = []
+                elif group_number - 1 in artist_blocked:
+                    actions = ("transfer skipped: " + artist_blocked[group_number - 1],)
+                    tags = []
+                elif group_number - 1 in nested_blocked:
+                    actions = ("independent nested recording would remain; ancestor transfer skipped",)
+                    tags = []
+                elif group_number - 1 in preserve_only:
+                    actions = ("would move original folder without renaming, retagging, or converting; recording relationship unverified",)
+                    tags = []
+                if group_number in nested and group_number - 1 not in nested_blocked and group_number - 1 not in blocked and group_number - 1 not in artist_blocked:
+                    actions += ("ancestor transfer conditional on successful independent-child transfers",)
                 provisional = any(
                     len(collection.members) > 1 and any(os.path.commonpath([os.path.abspath(m.path), os.path.abspath(d)]) == os.path.abspath(d)
                         or os.path.commonpath([os.path.abspath(d), os.path.abspath(m.path)]) == os.path.abspath(m.path)

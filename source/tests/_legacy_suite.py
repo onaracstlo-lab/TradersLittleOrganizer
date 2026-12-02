@@ -4830,6 +4830,7 @@ def test_v265_inventory_leaves_unidentified_show_in_place_before_copy_delete_or_
     assert any("TAG_COPY_AND_DELETE_SKIP" in message for message in logs.tag_messages)
     assert any("TAG_SKIP" in message for message in logs.tag_messages)
     assert any("COPY_DELETE_FAILED_NOT_INVENTORIED" in message for message in logs.conflict_messages)
+    assert config.current_search_copy_delete_outcomes[0]["unidentified"] is True
 
 
 def test_v265_standalone_tagger_does_not_rename_unidentified_group(tmp_path, monkeypatch):

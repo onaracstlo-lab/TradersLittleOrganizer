@@ -1,4 +1,27 @@
-# TLO v2.0 Build 770 / Process v185
+# TLO v2.0 Build 772 / Process v185
+
+* In non-compliant Copy/Delete, reject a show whose artist relies solely on unmatched raw folder/FLAC tag text or an ambiguous artist query. Retain the source untouched and report as unidentified; preview applies the same gate. Genuine DB-absent performers supported by independent setlist/structure evidence remain eligible.
+* Allow a unique exact Artist DB alias followed by a complete spaced date to expand to its master in a compliant rename. Preserve all other identifier, date, recording and suffix guards; do not guess missing aliases.
+* When existing artist evidence is missing or unmatched, recognize a unique exact multiword artist prefix in a bounded selected setlist header, including clearly separated trailing title text and uppercase artist labels. Never use arbitrary prose, tracklist mentions or conflicting artists. DB-confirmed header and credible filename evidence can replace raw dash-folder fallback.
+* Allow a verified setlist artist to replace a format-only Artist - Album placeholder if the complete remaining album title and suffixes are identical.
+* The November 29 supplied Artist DB contains CRB, RS and RTF but not JRAD (Joe Russo's Almost Dead master exists). Add JRAD via the external master maintenance workflow. No built-in alias exception or reference DB delivered.
+* Process v185 remains unchanged; source candidate, native signing and installation acceptance pending.
+
+Local regression: staged suite 3,769 passed / 45 skipped, final focused 46 passed, final database-free full suite 3,625 passed / 191 skipped, zero failures. Native acceptance pending. See REGRESSION_RESULTS_v772.txt.
+
+## Previous source candidate: Build 771 / Process v185
+
+* Restrict Artist–Album dash parsing to the logical show folder. Storage/collection ancestors such as abc-x-y-z are not artist/album evidence.
+* Treat explicitly named same-show samples, end-of-set audio and supplemental versions as part of their audio-bearing parent, while retaining independently identified nested shows.
+* Preserve separate, fully identified same-name recordings with corroborated existing tags when their recording relationship is uncertain: transfer without renaming, retagging, conversion or destructive corruption handling; use distinct collision labels in the catalog. Unverified identities remain untouched and are explicitly reported.
+* Resolve independent nested shows deepest-first; do not transfer a parent that would swallow a retained independent child.
+* Write copyDeleteSkipped.txt with recorded exception reasons, source, destination and status; include unidentified retained sources in unidentifiedShows.txt without adding them to destination inventory. Report moved-but-unretagged and tag-review cases.
+* For reversal of a whole Copy/Delete run, enter the original source path, not the destination. Preview and inspect before confirming.
+* Process v185 and external reference masters unchanged; this is a source candidate, not a signed release.
+
+Local regression: clean full run 3,602 passed / 190 skipped before final guard refinement; latest full run 3,603 passed / 190 skipped with one literal source-contract failure, fixed and rechecked (34 passed, including 24 incident cases). Full pinned lint and release hygiene passed. Native acceptance pending. See REGRESSION_RESULTS_v771.txt.
+
+## Previous source candidate: Build 770 / Process v185
 
 * Correct the actual single-folder / legacy Manual Tweaks catalog writer, which appended a Windows backslash to rootless bootlist paths. Use host-independent stored-path operations, preserve stored parent/volume and explicit legacy backup roots, and correct previously mixed separators when a row is rewritten. Undo retains original bytes.
 * Reproduce the Build 769 hosted Windows failure using the Windows path implementation on POSIX; retain the exact failed assertion and strengthen the older integration test to compare raw canonical output. Add Windows/POSIX namespace cases, all three working-area mixed-row repairs, and exact undo tests. No release gate change.

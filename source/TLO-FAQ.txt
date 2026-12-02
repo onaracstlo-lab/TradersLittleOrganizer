@@ -370,3 +370,14 @@ A: Normalize explicit dotted trading folders containing a resolved full artist/d
 
 Q. What if a journaled master must be cleaned up or renamed?
 A. Reverse the whole master first. The master is a protected layout until its unit reversal. A completed history does not hide ordinary logged folder operations. If a broad Reverse selection matches both operation types, choose a narrower folder. Quit waits for active writes to reach a safe stopping point. Unsupported atomic no-overwrite directory moves are refused.
+
+Q: Why did Copy/Delete leave a folder behind, or move one without changing its name or tags?
+A: A collection parent is not Artist-Album evidence. Check TLOHome/copyDeleteSkipped.txt for exception status, source and destination paths and reasons; also check unidentifiedShows.txt for unresolved retained sources. Identified but uncertain same-name recordings with corroborated tags may transfer intact, with distinct collision labels in the catalog. Unsafe identities and a parent containing a blocked independent show remain in place. Do not assume a collision proves a duplicate or delete it.
+
+Q: What path should I enter to Reverse a whole Copy/Delete run?
+A: The original source path, for example D:\abc-x-y-z, not the Copy/Delete destination. Preview the matched operations, inspect the plan and confirm only the intended reversals. Reverse restores logged folder operations; it does not restore previously overwritten audio tags or removed audio.
+
+Q: Why was a folder retained when it contained an artist-looking folder or audio tag?
+A: In non-compliant Copy/Delete, an artist supported only by unmatched raw folder/tag text is not identified independently. Review unidentifiedShows.txt and copyDeleteSkipped.txt. Unique DB aliases can be expanded before spaced dates, with all remaining source identity protected. A bounded setlist header may establish a unique known artist even when title text follows. Unknown artists independently supported by setlist and folder evidence are still allowed.
+
+A format-only leading FLAC/SHN/WAV/MP3 name can be replaced by an independently verified setlist artist only when the complete remaining album title and parentheticals are unchanged.

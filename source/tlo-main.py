@@ -1764,9 +1764,9 @@ class App:
 
         dry_run = bool(self.dry_run_var.get())
         if dry_run:
-            action = "Preview matching logged folder reversals? No folders or audio tags will be changed."
+            action = "Preview matching logged folder reversals? For a whole Copy/Delete run, use the original source path. No folders or audio tags will be changed."
         else:
-            action = ("Reverse matching logged folder operations? This may move or rename folders back to their original paths "
+            action = ("Reverse matching logged folder operations? For a whole Copy/Delete run, use the original source path. This may move or rename folders back to their original paths "
                       "or remove a logged Tag Copy after safety checks. Audio tags and the inventory are not restored.")
         if messagebox.askyesno("Confirm Reverse", f"{action}\n\nPath: {path}\nTLOHome: {home}",
                                default=messagebox.NO, parent=self.root) is not True:

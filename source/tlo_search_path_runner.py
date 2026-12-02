@@ -102,6 +102,7 @@ def run_search_path(config, path_name, slam_value, search_index, volume_label=""
         "groups_prepared": int(getattr(config, "current_search_groups_prepared", len(metadata_records)) or 0),
         "corruption_groups_removed": int(getattr(config, "current_search_corruption_groups_removed", 0) or 0),
         "corruption_removed_paths": list(getattr(config, "current_search_corruption_removed_paths", []) or []),
+        "copy_delete_outcomes": list(getattr(config, "current_search_copy_delete_outcomes", []) or []),
         "log_token": config.current_log_token,
     }
 

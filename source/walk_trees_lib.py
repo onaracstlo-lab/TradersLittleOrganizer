@@ -164,6 +164,7 @@ def _run_serial(config, inventory_items):
         total_corruption_groups_removed += int(result.get("corruption_groups_removed", 0) or 0)
         corruption_removed_paths.extend(result.get("corruption_removed_paths", []) or [])
         all_metadata_records.extend(result["metadata_records"])
+        config.current_copy_delete_outcomes = list(getattr(config, "current_copy_delete_outcomes", []) or []) + list(result.get("copy_delete_outcomes", []) or [])
 
         console_print(
             config,
@@ -383,6 +384,7 @@ def _aggregate_completed_parallel_results(config, completed):
         total_corruption_groups_removed += int(result.get("corruption_groups_removed", 0) or 0)
         corruption_removed_paths.extend(result.get("corruption_removed_paths", []) or [])
         all_metadata_records.extend(result["metadata_records"])
+        config.current_copy_delete_outcomes = list(getattr(config, "current_copy_delete_outcomes", []) or []) + list(result.get("copy_delete_outcomes", []) or [])
 
     config.current_corruption_removed_paths = list(getattr(config, "current_corruption_removed_paths", []) or []) + corruption_removed_paths
     return all_metadata_records, total_directories_identified, total_show_groups_processed, total_show_groups_prepared, total_corruption_groups_removed
@@ -390,6 +392,7 @@ def _aggregate_completed_parallel_results(config, completed):
 
 def walk_trees(config):
     config.current_corruption_removed_paths = []
+    config.current_copy_delete_outcomes = []
     config.current_metadata_records_ready = False
     if is_cancel_requested() or getattr(config, "cancel_requested", False):
         raise KeyboardInterrupt

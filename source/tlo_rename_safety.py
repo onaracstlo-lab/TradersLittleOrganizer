@@ -193,9 +193,26 @@ def shorthand_artist_prefix(source: str) -> str:
     return match.group("prefix") if match else ""
 
 
+def spaced_artist_prefix(source: str) -> str:
+    """Return a literal leading artist before a complete, space-delimited date."""
+    core, _ = split_trailing_parenthetical_groups(source)
+    match = re.match(r"^(.+?)\s+(?:18|19|20)\d{2}-\d{2}-\d{2}(?=$|\s)", core.strip())
+    return match[1] if match else ""
+
+
 def _normalize_verified_trading_leaf(source: str, target: str, artist: str,
                                      date: str, verified_prefix: str) -> str:
     core, suffixes = split_trailing_parenthetical_groups(source)
+    # An exact catalog alias before a space-delimited performance date is
+    # equivalent to its master. Keep the remainder byte-for-byte in the
+    # comparison; ordinary venue, number and parenthetical guards still apply.
+    prefix = spaced_artist_prefix(source)
+    if (prefix and verified_prefix and prefix.casefold() == verified_prefix.casefold()
+            and artist and _FULL_DATE.fullmatch(date)
+            and date in _FULL_DATE.findall(target)):
+        tail = core[len(prefix):]
+        if re.match(r"^\s+" + re.escape(date) + r"(?=$|\s)", tail):
+            return compact_ws(" ".join([artist + tail, *suffixes]))
     compact = compact_source_leaf(core)
     if compact and verified_prefix:
         try:
@@ -262,6 +279,14 @@ def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "
     # Exact identity with capitalization-only correction never discards data.
     if source.casefold() == target.casefold():
         return target, ""
+    # A verified media-format placeholder may be replaced only when the
+    # independently resolved artist is the new prefix and the entire album
+    # tail (including dates, numbers and parentheticals) is unchanged.
+    if verified_prefix.casefold() in {"flac", "shn", "wav", "mp3"} and artist.strip():
+        old_album = re.fullmatch(re.escape(verified_prefix) + r"\s*[-–—]\s*(.+)", source, re.I)
+        new_album = re.fullmatch(re.escape(artist.strip()) + r" - (.+)", target, re.I)
+        if old_album and new_album and old_album[1].casefold() == new_album[1].casefold():
+            return target, ""
     # Undated Artist - Album folders may undergo a lossless separator repair.
     # Match the resolved artist literally; leave every interior album dash,
     # recording qualifier, year and other identifying character untouched.

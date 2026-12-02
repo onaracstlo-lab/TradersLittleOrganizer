@@ -81,6 +81,17 @@ def _read_text_file(path: str) -> Tuple[str, str]:
     return text.replace("\r\n", "\n").replace("\r", "\n"), "shared"
 
 
+def selected_artist_header_lines(path: str) -> list[str]:
+    """Bounded, pre-tracklist-only text for a guarded artist-prefix rescue."""
+    try:
+        text, encoding = _read_text_file(path)
+    except (OSError, UnicodeError):
+        return []
+    if encoding == "too-large":
+        return []
+    return _metadata_header_lines(_content_lines(text, 80), 80)[:6]
+
+
 def _content_lines(text: str, limit: Optional[int] = None) -> List[str]:
     lines: List[str] = []
     for raw in (text or "").splitlines():

@@ -66,12 +66,12 @@ from tlo_show_descriptor import extract_fallback_descriptor
 from tlo_text_utils import (balanced_parenthetical_groups, compact_ws, normalized_compare_value,
                             split_trailing_parenthetical_groups, standard_ascii_text)
 from tlo_place_display import display_place_case, replace_place_in_show_tail
-from tlo_rename_safety import shorthand_artist_prefix, compact_source_leaf, dotted_source_place_leaf, dotted_place_city
+from tlo_rename_safety import spaced_artist_prefix, shorthand_artist_prefix, compact_source_leaf, dotted_source_place_leaf, dotted_place_city
 from tlo_security import escape_structured_log_text
 from tlo_etree_lookup import lookup_venue_and_location, lookup_artists_by_date_venue as lookup_etree_artists_by_date_venue
 from tlo_setlistfm_lookup import collect_setlists_by_performance as collect_setlistfm_setlists_by_performance, is_us_country, lookup_venue_and_location as lookup_setlistfm_venue_and_location
 from tlo_setlistfm_lookup import lookup_artists_by_date_venue as lookup_setlistfm_artists_by_date_venue
-from tlo_setlist_metadata_lookup import extract_setlist_venue_location, is_setlist_metadata_scan_boundary, explicit_metadata_match, looks_like_sentence_prose_line
+from tlo_setlist_metadata_lookup import selected_artist_header_lines, extract_setlist_venue_location, is_setlist_metadata_scan_boundary, explicit_metadata_match, looks_like_sentence_prose_line
 from tlo_runtime_control import throttle_point
 from tlo_options import defensive_corruption_policy_values
 
@@ -1513,6 +1513,47 @@ def _independent_relationship_root(music_dir: str, start_path: str) -> str:
     return ""
 
 
+def _explicit_supplement_component(name: str, parent_name: str) -> bool:
+    """Narrow, named recording supplements, never a separately dated show."""
+    if is_supplemental_show_child_name(name) or re.fullmatch(
+            r"(?i)(?:work[ _.-]+samples|more[ _.-]+(?:mono|stereo)[ _.-]+version|"
+            r"\d+[ _.-]+songs?[ _.-]+bonus|bonus[ _.-]+(?:tracks?|recording|audience[ _.-]+recording))", name):
+        return not _complete_date_match(name)
+    if (re.match(r"(?i)^bonus\s*[-:]", name) and not _complete_date_match(name)
+            and re.search(r"(?i)\b(?:transfer|remaster(?:ed)?|recording|tape|source|audience|soundboard|matrix)\b", name)):
+        return True
+    end = re.fullmatch(r"(?i)[a-z0-9]+[_. -]+(\d{4}-\d{2}-\d{2})[_. -]+end[_. -]*of[_. -]*set", name)
+    return bool(end and end[1] in parent_name)
+
+
+def _absorb_explicit_supplemental_buckets(buckets: Dict[str, dict]) -> Dict[str, dict]:
+    """Attach expressly supplemental child audio to an existing audio root.
+
+    The owner must already be a logical music-bearing group. Do not infer an
+    owner merely from a convenient ancestor name. Unrelated opening acts and
+    separately dated performances remain independent.
+    """
+    roots = {os.path.normcase(os.path.normpath(b["main_dir_path"])): b for b in buckets.values()}
+    for key in sorted(roots, key=lambda v: len(v.split(os.sep)), reverse=True):
+        child = roots.get(key)
+        if child is None:
+            continue
+        current = os.path.dirname(key)
+        while current and current != os.path.dirname(current):
+            owner = roots.get(current)
+            if owner is not None:
+                parts = os.path.relpath(child["main_dir_path"], owner["main_dir_path"]).split(os.sep)
+                if all(_explicit_supplement_component(part, owner["main_dir_name"]) for part in parts):
+                    for field in ("music_dirs", "music_files", "music_sample_files", "music_media_extensions"):
+                        _extend_unique(owner.setdefault(field, []), child.get(field, []) or [])
+                    owner["music_file_count"] = int(owner.get("music_file_count") or 0) + int(child.get("music_file_count") or 0)
+                    owner["aggregation_reason"] = "explicit_recording_supplements"
+                    del roots[key]
+                break
+            current = os.path.dirname(current)
+    return {f"root::{key}": value for key, value in roots.items()}
+
+
 def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
     logged_paths = load_complete_path_lines(config)
     music_dir_entries = _discover_music_dirs_from_logged_paths(config, logged_paths, start_path)
@@ -1592,7 +1633,7 @@ def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
             _add_entry_to_bucket(bucket, entry)
 
     if not getattr(config, "compliant", False):
-        buckets = _collapse_buckets_by_show_root(buckets)
+        buckets = _absorb_explicit_supplemental_buckets(_collapse_buckets_by_show_root(buckets))
 
     groups: List[dict] = []
     for _key, bucket in sorted(buckets.items(), key=lambda item: (item[1]["main_dir_path"].lower(), item[0].lower())):
@@ -1695,6 +1736,24 @@ def _candidate_path_parts(music_dir: str) -> List[Tuple[str, str]]:
         candidates.append((cleaned, part_path))
     return candidates
 
+
+
+def _dash_album_candidate_parts(group: dict) -> List[Tuple[str, str]]:
+    """Artist–Album syntax describes the logical SHOW folder, never storage.
+
+    A collection ancestor can accidentally start with an exact Artist DB key
+    (e.g. abc-x-y-z), so even DB-gated unspaced dash parsing must not scan
+    ancestors. Genuine disc/part aggregation supplies its logical show root;
+    the separately verified video-wrapper path remains handled by the
+    compliant path selector. Date-only descendants continue to get artists
+    from the guarded artist-directory fallback, not ancestor album parsing.
+    """
+    path = group.get("main_dir_path", "")
+    if not path:
+        return []
+    key = os.path.normcase(os.path.normpath(path))
+    return [(text, source) for text, source in _candidate_path_parts(path)
+            if os.path.normcase(os.path.normpath(source)) == key]
 
 
 def _all_clean_path_parts(music_dir: str) -> List[Tuple[str, str]]:
@@ -3439,7 +3498,7 @@ def _resolve_artist_from_date_string3(group: dict, matcher: Optional[ArtistMatch
 def _find_string_dash_string_match(
     group: dict, matcher: Optional[ArtistMatcher] = None
 ) -> Optional[Dict[str, str]]:
-    for part, part_path in _candidate_path_parts(group["main_dir_path"]):
+    for part, part_path in _dash_album_candidate_parts(group):
         row = _match_string_dash_string(part)
         if not row:
             row = _artist_aware_unspaced_dash_row(part, matcher)
@@ -3460,7 +3519,7 @@ def _resolve_from_string_dash_string(
     assume_unmatched_artist: bool = False,
     config=None,
 ) -> Tuple[str, Optional[Dict[str, str]]]:
-    for part, part_path in _candidate_path_parts(group["main_dir_path"]):
+    for part, part_path in _dash_album_candidate_parts(group):
         row = _match_string_dash_string(part)
         if not row:
             row = _artist_aware_unspaced_dash_row(part, matcher)
@@ -3507,7 +3566,7 @@ def _resolve_noncompliant_from_string_dash_string(
     artist before using raw String1 as the artist. String2 remains the album
     name either way.
     """
-    for part, part_path in _candidate_path_parts(group["main_dir_path"]):
+    for part, part_path in _dash_album_candidate_parts(group):
         row = _match_string_dash_string(part)
         if not row:
             row = _artist_aware_unspaced_dash_row(part, matcher)
@@ -3807,7 +3866,7 @@ def _resolve_compliant_dash_from_group_as_is(
     evidence: Dict[str, List[Candidate]],
     observations: List[str],
 ) -> Tuple[str, Optional[Dict[str, str]]]:
-    for part, part_path in _candidate_path_parts(group["main_dir_path"]):
+    for part, part_path in _dash_album_candidate_parts(group):
         row = _match_string_dash_string(part)
         if not row:
             continue
@@ -4589,6 +4648,16 @@ def _clear_resolved_weak_path_artist_conflicts(
             observations.append(
                 f"{confirmation_source}-confirmed structured setlist artist resolved weaker path artist conflict: {confirmed_artist}"
             )
+
+
+def _raw_artist_fallback_only(record, evidence=None) -> bool:
+    supporters = _matching_evidence_for_value(
+        evidence if evidence is not None else getattr(record, "evidence", {}), "artist", record.artist)
+    return bool(supporters) and all(
+        "_unmatched:" in str(candidate.source) or
+        str(candidate.source).startswith("path_pattern_abbreviation_last_resort")
+        for candidate in supporters
+    )
 
 
 def _setlist_may_override_weak_path_artist(
@@ -7960,6 +8029,52 @@ def _record_unlisted_setlist_artist(
         )
 
 
+def _unique_setlist_artist_header_prefix(path, matcher):
+    """Find a unique exact multiword master/alias at a selected header's start.
+
+    Never scan tracks, arbitrary interior substrings or a short alias followed
+    by prose. Conflicting leading performers are deliberately non-resolvable.
+    """
+    if matcher is None or not path:
+        return ""
+    candidates = {}
+    for line in selected_artist_header_lines(path):
+        raw = compact_ws(line).strip(" *#~_=")
+        label = explicit_metadata_match(raw)
+        if label:
+            if label[0].casefold() not in {"artist", "band", "performer", "act"}:
+                continue
+            raw = label[1]
+        if looks_like_sentence_prose_line(raw):
+            continue
+        if re.match(r"(?i)^\s*(?:\d{1,3}[.):-]|(?:disc|cd|track|set)\s*\d+)", raw):
+            continue
+        # Do not discard collaborators just to obtain the first artist.
+        for end in sorted(set([len(raw)] + [m.start() for m in re.finditer(r"[\s:\-–—(\[\"]", raw)]), reverse=True):
+            prefix = raw[:end].strip(" :–—-")
+            if not prefix or len(re.findall(r"[A-Za-z]+", prefix)) < 2:
+                continue
+            key = standard_ascii_text(prefix).casefold()
+            masters = set(matcher.exact_map.get(key, set()))
+            if key.startswith("the "):
+                masters.update(matcher.exact_map.get(key[4:], set()))
+            if not masters:
+                continue
+            if len(masters) != 1:
+                return ""
+            remainder = raw[len(prefix):].strip()
+            if remainder and re.match(r"(?i)^(?:with\b|featuring\b|feat\.?\b|and\b|[&+/])", remainder):
+                return ""
+            strong_boundary = not remainder or bool(label) or remainder.startswith(("-", "–", "—", ":", "(", "[", '"'))
+            upper_label = prefix.isupper() and len(re.sub(r"[^A-Za-z]", "", prefix)) >= 6
+            if not strong_boundary and not upper_label:
+                continue
+            master = next(iter(masters))
+            candidates[master.casefold()] = prefix
+            break
+    return next(iter(candidates.values())) if len(candidates) == 1 else ""
+
+
 def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata, evidence: Dict[str, List[Candidate]], observations: List[str], artist_matcher: Optional[ArtistMatcher] = None, conflicts: Optional[List[str]] = None) -> bool:
     """Apply selected-setlist artist/venue/location metadata.
 
@@ -7977,6 +8092,16 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
         return False
 
     result = extract_setlist_venue_location(record.setlist_file, getattr(config, "tlo_dbs_dir", ""))
+    if artist_matcher is not None and (not record.artist or _raw_artist_fallback_only(record, evidence)):
+        raw_header = compact_ws(getattr(result, "artist", ""))
+        header_status, _ = lookup_artist_master_with_status(raw_header, artist_matcher)
+        if header_status == "no_match":
+            prefix = _unique_setlist_artist_header_prefix(record.setlist_file, artist_matcher)
+            if prefix:
+                result = replace(result, artist=prefix,
+                                 artist_source="setlist_metadata:DB_VERIFIED_HEADER_PREFIX",
+                                 artist_confidence=90)
+                observations.append(f"unique exact Artist DB prefix in selected setlist header: {prefix}")
     if not (getattr(result, "artist", "") or result.venue or result.city or result.region or result.country or result.location):
         if result.source and result.source not in {"setlist_metadata:missing_setlist_file"}:
             observations.append(f"setlist metadata lookup found no usable artist/venue/location: {result.source}")
@@ -7996,6 +8121,7 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
         structured_unlabeled = artist_source in {
             "setlist_metadata:STRUCTURED_UNLABELED_ARTIST_HEADER",
             "setlist_metadata:RECORDED_LIVE_YEAR_HEADER",
+            "setlist_metadata:DB_VERIFIED_HEADER_PREFIX",
         }
         folder_agrees = _artist_agrees_with_leading_show_folder(
             lookup_setlist_artist, record.main_dir_name
@@ -8088,9 +8214,9 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
                 )
                 if artist_confidence > current_best:
                     evidence.setdefault("artist", []).append(Candidate(record.artist, artist_source, artist_confidence))
-            elif structured_unlabeled and _setlist_may_override_weak_path_artist(
-                evidence, record.artist, artist_confidence
-            ):
+            elif ((structured_unlabeled and _setlist_may_override_weak_path_artist(
+                    evidence, record.artist, artist_confidence))
+                  or (detail["status"] == "matched" and _raw_artist_fallback_only(record, evidence))):
                 old_artist = record.artist
                 record.artist = candidate_artist
                 evidence.setdefault("artist", []).append(Candidate(record.artist, artist_source, artist_confidence))
@@ -8541,10 +8667,21 @@ def _resolve_dash_album_or_performance_before_date_resolution(
 
 def _record_verified_rename_prefix(record: ShowMetadata, matcher: Optional[ArtistMatcher]) -> None:
     """Authorize an alias expansion only with a unique exact DB entry for this artist."""
-    if matcher is None or record.show_in_conflict or not record.artist or not record.date:
+    if matcher is None or record.show_in_conflict or not record.artist:
         return
-    prefix = shorthand_artist_prefix(record.main_dir_name)
-    if not prefix:
+    media_prefix = re.match(r"(?i)^(FLAC|SHN|WAV|MP3)\s*[-–—]\s+", record.main_dir_name)
+    if media_prefix and record.album_name:
+        status, _ = lookup_artist_master_with_status(record.artist, matcher)
+        corroborated = any(c.source.startswith("setlist_metadata:") or c.source.startswith("setlist_filename:")
+                           for c in _matching_evidence_for_value(record.evidence, "artist", record.artist))
+        if status == "matched" and corroborated:
+            record.verified_rename_prefix = media_prefix[1]
+            record.observations.append(f"rename identity: verified format-only placeholder {media_prefix[1]} -> {record.artist}")
+            return
+    if not record.date:
+        return
+    prefix = shorthand_artist_prefix(record.main_dir_name) or spaced_artist_prefix(record.main_dir_name)
+    if not prefix or prefix.casefold() == record.artist.casefold():
         return
     masters = matcher.exact_map.get(prefix.casefold(), set())
     if len(masters) != 1:
@@ -9050,8 +9187,10 @@ def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[Ar
             etree_success = _apply_etree_lookup_to_record(config, record, evidence, observations)
 
         _apply_setlist_metadata_to_noncompliant_record(config, record, evidence, observations, artist_matcher, conflicts)
-        if not record.artist:
-            record.artist = _resolve_artist_from_setlist_filename(record, artist_matcher, evidence, observations, config=config)
+        if not record.artist or _raw_artist_fallback_only(record, evidence):
+            filename_artist = _resolve_artist_from_setlist_filename(record, artist_matcher, evidence, observations, config=config)
+            if filename_artist:
+                record.artist = filename_artist
 
         if not record.artist and deferred_tag_artist:
             resolved_tag_artist = _resolve_artist_from_tags(
@@ -9196,8 +9335,10 @@ def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[Ar
             etree_lookup_key = _online_lookup_key(record)
             etree_success = _apply_etree_lookup_to_record(config, record, evidence, observations)
         _apply_setlist_metadata_to_noncompliant_record(config, record, evidence, observations, artist_matcher, conflicts)
-        if not record.artist:
-            record.artist = _resolve_artist_from_setlist_filename(record, artist_matcher, evidence, observations, config=config)
+        if not record.artist or _raw_artist_fallback_only(record, evidence):
+            filename_artist = _resolve_artist_from_setlist_filename(record, artist_matcher, evidence, observations, config=config)
+            if filename_artist:
+                record.artist = filename_artist
         if not record.artist and deferred_tag_artist:
             record.artist = deferred_tag_artist
             evidence.setdefault("artist", []).append(
@@ -9404,6 +9545,23 @@ def _record_is_unidentified_for_mutation(record, unresolved_reasons: Sequence[st
     return any("unable to create show name" in reason for reason in lowered)
 
 
+def _copy_delete_artist_problem(record, issues, matcher, config) -> str:
+    if getattr(config, "compliant", False) or getattr(config, "current_slam", ""):
+        return ""
+    artist = compact_ws(getattr(record, "artist", ""))
+    if not artist:
+        return "unable to identify artist"
+    if any("artist conflict" in str(reason).casefold() or "artist query collision" in str(reason).casefold()
+           for reason in issues):
+        return "artist identity is in conflict"
+    status, _ = lookup_artist_master_with_status(artist, matcher)
+    if status == "collision":
+        return "artist alias is ambiguous in Artist DB"
+    if status != "matched" and _raw_artist_fallback_only(record):
+        return "artist not identified independently: only unmatched folder or audio-tag text"
+    return ""
+
+
 def _corruption_tag_write_check_enabled(config, tag_during_inventory: bool) -> bool:
     """Return whether pre-mutation corruption validation may write a probe tag."""
     return bool(tag_during_inventory and not getattr(config, "dry_run", False))
@@ -9424,11 +9582,94 @@ def _show_identity_collisions(extracted: Sequence[tuple]) -> set[int]:
             for index in positions}
 
 
+def _copy_delete_issue(config, path, reason, *, status="skipped", unidentified=False, destination=""):
+    """An independent outcome stream survives omission of a metadata record."""
+    entry = {"source": str(path), "destination": str(destination), "status": status,
+             "reason": str(reason), "unidentified": bool(unidentified)}
+    config.current_search_copy_delete_outcomes.append(entry)
+    config.logs.conflicts("COPY_DELETE_OUTCOME_JSON: %s", json.dumps(entry, ensure_ascii=False))
+    if status == "skipped":
+        config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | %s", path, reason)
+
+
+def _copy_delete_collision_preservation(prepared, conflicts, matcher):
+    """Do not mistake unknown recording relationships for unknown performers.
+
+    Permit only a fully identified collision cohort with locally corroborated
+    artists and existing sampled album tags. Unverified members are moved
+    without rename/tag/SHN/corruption mutations. A missing or contradictory
+    sample, unresolved metadata, overlapping source, or lone stale marker
+    keeps the entire cohort blocked. Neutral collision labels are not copies
+    or alternates, and never authorize a merge or deletion.
+    """
+    from tlo_relationships import physical_key
+    by_name = {}
+    used = {compact_ws(r.show_name).casefold() for r, _dates, _issues in prepared}
+    for index in sorted(conflicts):
+        record, _dates, _issues = prepared[index]
+        if record.show_name:
+            by_name.setdefault(compact_ws(record.show_name).casefold(), []).append(index)
+    allowed = set()
+    for indexes in by_name.values():
+        if len(indexes) < 2:
+            continue
+        paths = [physical_key(prepared[i][0].main_dir_path) for i in indexes]
+        if len(set(paths)) != len(paths) or any(_is_path_below(a, b) for a in paths for b in paths if a != b):
+            continue
+        def corroborated(i):
+            r, _dates, issues = prepared[i]
+            if issues or r.show_in_conflict or not r.artist or not standard_ascii_text(r.artist):
+                return False
+            samples = [v for v in r.flac_tag_artist_values if compact_ws(v)]
+            albums = [v for v in r.flac_tag_album_values if compact_ws(v) and compact_ws(v).casefold() != "unknown"]
+            if not samples or not albums:
+                return False
+            for sample in samples:
+                if _corroborated_artist_tokens(sample) == _corroborated_artist_tokens(r.artist):
+                    continue
+                status, masters = lookup_artist_master_with_status(sample, matcher)
+                if status != "matched" or len(masters) != 1 or not _same_artist_component(masters[0], r.artist):
+                    return False
+            return True
+        if not all(corroborated(i) for i in indexes):
+            continue
+        for i in indexes:
+            r = prepared[i][0]
+            base = compact_ws(r.show_name)
+            ordinal = 1
+            while f"{base} (collision{ordinal})".casefold() in used:
+                ordinal += 1
+            marker = f"(collision{ordinal})"
+            r.show_name = f"{base} {marker}"
+            used.add(r.show_name.casefold())
+            r.parentheticals = _merge_parenthetical_items(r.parentheticals, marker)
+            r.relationship_kind = "uncertain"
+            r.relationship_suffix = compact_ws(f"{r.relationship_suffix} {marker}")
+            r.relationship_reason = "identified show; recording relationship unverified; source tags preserved"
+            allowed.add(i)
+    return allowed
+
+
+def _copy_delete_nested_children(groups):
+    """Map one-based group index to all independently discovered descendants."""
+    from tlo_relationships import physical_key
+    indexes = {physical_key(g["main_dir_path"]): n for n, g in enumerate(groups, 1)}
+    nested = {}
+    for child, number in indexes.items():
+        parent = os.path.dirname(child)
+        while parent and parent != os.path.dirname(parent):
+            if parent in indexes:
+                nested.setdefault(indexes[parent], []).append(number)
+            parent = os.path.dirname(parent)
+    return nested
+
+
 def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMatcher]) -> List[ShowMetadata]:
     groups = _build_groups_from_search_path(config, config.current_search_path)
     config.current_search_groups_prepared = len(groups)
     config.current_search_corruption_groups_removed = 0
     config.current_search_corruption_removed_paths = []
+    config.current_search_copy_delete_outcomes = []
     console_print(config, f"Stage 2 complete: {config.current_search_path} | show groups prepared: {len(groups)}")
     console_print(config, f"Stage 3 starting: {config.current_search_path}")
 
@@ -9507,6 +9748,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
     else:
         classify_recordings([entry[0] for entry in prepared], groups, title_reader=read_record_titles)
     conflicts = relationship_conflicts(prepared)
+    preserve_only = _copy_delete_collision_preservation(prepared, conflicts, artist_matcher) if tag_copy_and_delete_enabled else set()
+    conflicts -= preserve_only
 
     if (bool(getattr(config, "rename_compliantly", False))
             and not tag_copy_during_inventory and not tag_copy_and_delete_enabled
@@ -9522,9 +9765,30 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
         throttle_point(config)
         apply_relationship_aggregations(config, prepared, groups, blocked)
 
-    for group_number, (group, extracted) in enumerate(zip(groups, prepared), start=1):
+    # A physical child must transfer before its ancestor. A retained child
+    # prevents moving its ancestor out from under it. Explicit supplements
+    # have already been folded into their single owning group.
+    work = list(enumerate(zip(groups, prepared), start=1))
+    nested_children = {}
+    if tag_copy_and_delete_enabled:
+        from tlo_relationships import physical_key
+        nested_children = _copy_delete_nested_children(groups)
+        # Only change order where necessary; depth then original order.
+        work.sort(key=lambda item: (-len(physical_key(item[1][0]["main_dir_path"]).split(os.sep)), item[0]))
+    completed_transfers = set()
+    for group_number, (group, extracted) in work:
         throttle_point(config)
         record, date_matches, unresolved_reasons = extracted
+        preserving = group_number - 1 in preserve_only
+        if tag_copy_and_delete_enabled and any(n not in completed_transfers for n in nested_children.get(group_number, ())):
+            _log_group(config, group, group_number)
+            reason = "independent nested recording remains at source; ancestor retained to avoid moving it implicitly"
+            _copy_delete_issue(config, record.main_dir_path, reason)
+            unresolved_paths.append((record.main_dir_path, reason))
+            rename_totals["skipped"] += int(bool(getattr(config, "rename_compliantly", False)))
+            tag_totals["groups"] += 1
+            tag_totals["skipped"] += 1
+            continue
         if group_number - 1 in conflicts:
             unresolved_reasons.append(
                 'unable to create show name uniquely: multiple folders resolved to the same Show/ALBUM; '
@@ -9542,7 +9806,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
             unresolved_paths.append((record.main_dir_path, "; ".join(unresolved_reasons)))
             config.logs.conflicts("UNRESOLVED_MAIN_DIR_PATH: %s | %s", record.main_dir_path, "; ".join(unresolved_reasons))
             if tag_copy_and_delete_enabled:
-                config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | show identity collision; source retained", record.main_dir_path)
+                _copy_delete_issue(config, record.main_dir_path, "show identity collision; source retained", unidentified=True)
             else:
                 _log_show_metadata(config, record, date_matches, switches_line=_format_switches_log_line(config, action="Full Inventory"))
                 records.append(record)
@@ -9556,25 +9820,55 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
             unresolved_reasons.append("unable to create show name")
         if not record.artist and "unable to identify artist" not in unresolved_reasons:
             unresolved_reasons.append("unable to identify artist")
+        artist_problem = _copy_delete_artist_problem(record, unresolved_reasons, artist_matcher, config) if tag_copy_and_delete_enabled else ""
+        if tag_copy_and_delete_enabled and (
+                _record_is_unidentified_for_mutation(record, unresolved_reasons)
+                or not record.artist or not standard_ascii_text(record.artist) or artist_problem):
+            reason = "; ".join(dict.fromkeys([*unresolved_reasons, *([artist_problem] if artist_problem else [])])) or "show identity unsafe for transfer"
+            _log_group(config, group, group_number)
+            _copy_delete_issue(config, record.main_dir_path, reason, unidentified=True)
+            config.logs.tag("TAG_COPY_AND_DELETE_SKIP: %s | show unidentified; leaving original folder untouched", record.main_dir_path)
+            config.logs.tag("TAG_SKIP: %s | show unidentified; no tags written", record.main_dir_path)
+            unresolved_paths.append((record.main_dir_path, reason))
+            rename_totals["skipped"] += int(bool(getattr(config, "rename_compliantly", False)))
+            tag_totals["groups"] += 1
+            tag_totals["skipped"] += 1
+            continue
         tag_group = group
         tag_record = record
         inventory_group = group
         inventory_record = record
         tag_group_ready = True
 
-        from tlo_corruption import handle_group_corruption
-        safe_corrupt_files, safe_corrupt_folders, safe_corrupt_threshold = defensive_corruption_policy_values(config)
-        corruption_outcome = group.pop("_relationship_corruption_outcome", None) or handle_group_corruption(
-            config, group, record,
-            corrupt_files=safe_corrupt_files,
-            corrupt_folders=safe_corrupt_folders,
-            folder_threshold=safe_corrupt_threshold,
-            check_tag_write=_corruption_tag_write_check_enabled(config, tag_during_inventory),
-            deep_audio_check=bool(getattr(config, "deep_audio_check", False)) and not bool(getattr(config, "dry_run", False)),
-        )
-        corruption_unverifiable = corruption_outcome.unverifiable
-        if corruption_outcome.show_removed:
-            continue
+        from tlo_corruption import assess_group_corruption, handle_group_corruption
+        deep_audio_check = bool(getattr(config, "deep_audio_check", False)) and not bool(getattr(config, "dry_run", False))
+        if preserving:
+            # An uncertain relationship must never authorize modifying or
+            # discarding audio, including the temporary tag-write probe.
+            # Honor an explicit Deep Audio Check solely as a read-only gate.
+            corruption_unverifiable = False
+            if deep_audio_check:
+                try:
+                    assessment = assess_group_corruption(group, check_tag_write=False, deep_audio_check=True)
+                    corruption_unverifiable = bool(assessment.unverifiable or assessment.corrupt_files)
+                except Exception as exc:
+                    corruption_unverifiable = True
+                    config.logs.conflicts("COPY_DELETE_PRESERVE_AUDIO_CHECK_FAILED: %s | %s", record.main_dir_path, exc)
+        else:
+            safe_corrupt_files, safe_corrupt_folders, safe_corrupt_threshold = defensive_corruption_policy_values(config)
+            corruption_outcome = group.pop("_relationship_corruption_outcome", None) or handle_group_corruption(
+                config, group, record,
+                corrupt_files=safe_corrupt_files,
+                corrupt_folders=safe_corrupt_folders,
+                folder_threshold=safe_corrupt_threshold,
+                check_tag_write=_corruption_tag_write_check_enabled(config, tag_during_inventory),
+                deep_audio_check=bool(getattr(config, "deep_audio_check", False)) and not bool(getattr(config, "dry_run", False)),
+            )
+            corruption_unverifiable = corruption_outcome.unverifiable
+            if corruption_outcome.show_removed:
+                if tag_copy_and_delete_enabled:
+                    _copy_delete_issue(config, record.main_dir_path, "source removed by configured corruption policy", status="corruption_removed")
+                continue
         unidentified_for_mutation = _record_is_unidentified_for_mutation(record, unresolved_reasons)
         # No destructive tag/rename operation when a Unicode artist cannot be
         # safely represented by the legacy ASCII tag and folder pipeline.
@@ -9623,10 +9917,14 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                         config.logs.tag("%s", line)
 
                 if tag_copy_and_delete_enabled:
-                    tag_group, tag_record = prepare_inventory_copy_delete_target(config, tag_group, tag_record, emit=_tag_prepare_emit)
+                    if preserving:
+                        tag_group, tag_record = prepare_inventory_copy_delete_target(config, tag_group, tag_record, emit=_tag_prepare_emit, preserve_name=True)
+                    else:
+                        tag_group, tag_record = prepare_inventory_copy_delete_target(config, tag_group, tag_record, emit=_tag_prepare_emit)
+                    completed_transfers.add(group_number)
                     inventory_group = tag_group
                     inventory_record = tag_record
-                if tag_during_inventory or rename_in_place_only:
+                if (tag_during_inventory or rename_in_place_only) and not preserving:
                     tag_group, tag_record = prepare_inventory_tagging_target(config, tag_group, tag_record, emit=_tag_prepare_emit)
                     if not tag_copy_and_delete_enabled:
                         inventory_group = tag_group
@@ -9637,15 +9935,17 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 config.logs.tag("ERROR_TAG_TARGET_PREP: %s | rename/tag/copy-delete target preparation failed: %s", record.main_dir_path, exc)
                 tag_group_ready = False
                 if tag_copy_and_delete_enabled:
-                    config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | %s", record.main_dir_path, exc)
-                    continue
+                    _copy_delete_issue(config, record.main_dir_path, str(exc), status="moved_tag_review" if group_number in completed_transfers else "skipped", destination=inventory_record.main_dir_path if group_number in completed_transfers else "")
+                    if group_number not in completed_transfers:
+                        continue
+                    tag_group_ready = False
 
-        if tag_copy_and_delete_enabled and not tag_group_ready:
+        if tag_copy_and_delete_enabled and not tag_group_ready and group_number not in completed_transfers:
             # A pre-transfer safety refusal is not a successful destination
             # inventory. Keep the original and report the exact skip; do not
             # add a new bootlist/setlist entry for an unmoved source.
-            reason = "audio verification inconclusive" if corruption_unverifiable else "show identity unsafe for transfer"
-            config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | %s; source retained", record.main_dir_path, reason)
+            reason = "audio verification failed or was inconclusive" if corruption_unverifiable else "show identity unsafe for transfer"
+            _copy_delete_issue(config, record.main_dir_path, reason + "; source retained", unidentified=unidentified_for_mutation)
             unresolved_paths.append((record.main_dir_path, reason))
             continue
 
@@ -9676,7 +9976,11 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
         _log_show_metadata(config, inventory_record, date_matches, switches_line=switches_line)
         if tag_copy_and_delete_enabled and tag_group_ready and not unidentified_for_mutation:
             copy_delete_inventory_groups.append(inventory_group)
-        if tag_during_inventory and tag_group_ready and not unidentified_for_mutation:
+        if preserving and tag_group_ready:
+            _copy_delete_issue(config, record.main_dir_path, "recording relationship unverified; moved with original folder name and tags preserved", status="moved_untagged", destination=inventory_record.main_dir_path)
+            tag_totals["groups"] += 1
+            tag_totals["skipped"] += 1
+        elif tag_during_inventory and tag_group_ready and not unidentified_for_mutation:
             try:
                 from tlo_tag_lib import tag_group_with_record, merge_tag_stats
 
@@ -9697,6 +10001,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                     meta_log_entry=meta_log_entry,
                 )
                 merge_tag_stats(tag_totals, subtotal)
+                if tag_copy_and_delete_enabled and (subtotal.get("errors") or subtotal.get("skipped")):
+                    _copy_delete_issue(config, record.main_dir_path, "transfer succeeded; tagging incomplete (see tag error log)", status="moved_tag_review", destination=inventory_record.main_dir_path)
                 if subtotal.get("show_removed"):
                     if inventory_group in copy_delete_inventory_groups:
                         copy_delete_inventory_groups.remove(inventory_group)
@@ -9705,6 +10011,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 tag_totals["groups"] += 1
                 tag_totals["errors"] += 1
                 config.logs.tag("ERROR_TAGGING: %s | inventory-time tagging failed: %s", record.main_dir_path, exc)
+                if tag_copy_and_delete_enabled:
+                    _copy_delete_issue(config, record.main_dir_path, str(exc), status="moved_tag_review", destination=inventory_record.main_dir_path)
         elif tag_during_inventory and not tag_group_ready and not unidentified_for_mutation and not corruption_unverifiable:
             tag_totals["groups"] += 1
             tag_totals["errors"] += 1

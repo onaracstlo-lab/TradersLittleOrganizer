@@ -1,5 +1,5 @@
-# Build 770 source-local regression
+# Build 772 source-local regression
 
-Full staged suite: 3,725 passed, 45 skipped. Full database-free suite: 3,580 passed, 190 skipped. Zero failures in both. Focused tests: 186 passed; documentation checks: 15 passed. Initial failed reproduction is separately labeled in docs/validation.
+Staged reference-master suite: 3,769 passed, 45 skipped, zero failures before final narrow placeholder rename refinement. Final focused incident suite after refinement: 46 passed, including 22 new Build 772 and 24 Build 771 cases. Final database-free full suite: 3,625 passed, 191 skipped, zero failures. All source lint and release hygiene checks passed.
 
-See REGRESSION_RESULTS_v770.txt and docs/validation/build770-*.txt for evidence. Native CI, installer and signed release acceptance remain mandatory.
+See REGRESSION_RESULTS_v772.txt and docs/validation/build772-*.txt. Native release acceptance remains mandatory.

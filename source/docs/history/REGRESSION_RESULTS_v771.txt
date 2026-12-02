@@ -1,0 +1,8 @@
+TLO v2.0 Build 771 — source-local regression (NOT RELEASE-ATTESTED)
+
+Clean full database-free suite before the preserve-only audio-guard refinement: 3602 passed, 190 skipped, 0 failed, 1 warning, 8 subtests passed (88.90s).
+Full database-free suite with the audio-guard refinement and two additional cases: 3603 passed, 190 skipped, 1 failed, 1 warning, 8 subtests passed (87.56s). The sole failure was the Build 557 textual assertion requiring the literal deep_audio_check=bool(getattr(config, "deep_audio_check", False)) argument in the ordinary pre-mutation path. Restored that equivalent literal argument, retaining the separate read-only guard for preserve-only transfers. The affected Build 557 test module and all incident tests then passed together: 34 passed, 0 failed.
+24 incident-specific cases cover collection ancestor rejection, legitimate artist-album names, actual Copy/Delete with FLAC files, identified recording collisions preserving bytes and names, read-only health checks, unidentified-source reporting and independent nested shows/supplements.
+Full pinned Ruff 0.16.10 and release hygiene passed; 500 Python source files compiled without bytecode. Requirements/catalog locator tests and release document checks passed.
+See docs/validation/build771-*.txt for full and focused test outputs. Earlier document-contract failures were corrected and rechecked (7 passed) before the clean full run.
+Test fixtures reproduce paths and behavior from the incident logs, not the original audio files. The three external reference masters, native Windows storage, graphical display, MSI and release signing were unavailable; the source is not a native signed release. Python 3.12 local; native locked toolchain acceptance pending. Process v185 unchanged.

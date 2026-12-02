@@ -1,0 +1,33 @@
+TLO v2.0 Build 771 — Copy/Delete identity and transfer safeguards
+
+* Restrict Artist–Album dash parsing to the logical show folder. Storage/collection ancestors such as abc-x-y-z are not artist/album evidence.
+* Treat explicitly named same-show samples, end-of-set audio and supplemental versions as part of their audio-bearing parent, while retaining independently identified nested shows.
+* Preserve separate, fully identified same-name recordings with corroborated existing tags when their recording relationship is uncertain: transfer without renaming, retagging, conversion or destructive corruption handling; use distinct collision labels in the catalog. Unverified identities remain untouched and are explicitly reported.
+* Resolve independent nested shows deepest-first; do not transfer a parent that would swallow a retained independent child.
+* Write copyDeleteSkipped.txt with recorded exception reasons, source, destination and status; include unidentified retained sources in unidentifiedShows.txt without adding them to destination inventory. Report moved-but-unretagged and tag-review cases.
+* For reversal of a whole Copy/Delete run, enter the original source path, not the destination. Preview and inspect before confirming.
+* Process v185 and external reference masters unchanged; this is a source candidate, not a signed release.
+
+Historical changes:
+
+TLO v2.0 Build 770 — Canonical Manual Tweaks catalog paths
+
+* Correct the actual single-folder / legacy Manual Tweaks catalog writer, which appended a Windows backslash to rootless bootlist paths. Use host-independent stored-path operations, preserve stored parent/volume and explicit legacy backup roots, and correct previously mixed separators when a row is rewritten. Undo retains original bytes.
+* Reproduce the Build 769 hosted Windows failure using the Windows path implementation on POSIX; retain the exact failed assertion and strengthen the older integration test to compare raw canonical output. Add Windows/POSIX namespace cases, all three working-area mixed-row repairs, and exact undo tests. No release gate change.
+* No database or companion Process v185 change.
+
+TLO v2.0 Build 769 — Manual Tweaks working areas and Windows test portability
+
+* Permit Manual Tweaks full-path pairs and legacy in-place corrections strictly within the same real dups, staged or readyForXfer working area under TLOHome, including nested show paths. Keep root, protected metadata, cross-area, redirection, overlap, overwrite and relationship-master protections. Normal inventory/tag handling and undo remain.
+* Correct the Build 767 Windows regression's native-path assertion and existing-row fixture to use the exact canonical bootlist volume/path format. Correct Build 768 physical-parent assertion to use its production comparison key. No change to drive-letter-free bootlist storage. Preserve historical hosted failure Run 46570681359; native rerun required.
+* No source master database or companion Process v185 change.
+
+TLO v2.0 Build 768 — Deep review remediation
+
+* Remediate Build 765 deep review: gate dated masters on all members before move, validate physical parent identity, retire spent master operations, protect journaled members, prevent size-only copy-to-alternate churn, wait for safe GUI cancellation, protect FLAC tag growth, replay multi-root online evidence, separate database-dependent tests, and publish catalog sidecars using exclusive temporary files.
+* Strict exact-name/size copy and no-overwrite rules retained. Unsupported rename filesystems fail closed; native storage verification pending. No external reference DB or Process v185 change.
+
+TLO v2.0 Build 767 — Dotted trading folder rename and transfer
+
+* Normalize explicit dotted trading folders containing a resolved full artist/date and verified venue.city,STATE followed by a recognizable source/FLAC tail. Drop the extraneous tail only when outside parentheses. Existing trailing parentheticals remain protected. Normalize SF,CA to San Francisco, CA. Never discard an unrecognized tail or conflicting place identity. Copy/Delete Original shall inventory only folders successfully transferred; safety skips or conflicts leave source folders and existing destination inventory untouched and are logged as not inventoried.
+* Add New Shows uses the actual staged folder; ordinary in-place inventory behavior and existing transfer safety gates remain. No reference DB or Process v185 changes.
