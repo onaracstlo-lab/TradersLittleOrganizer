@@ -66,7 +66,7 @@ from tlo_wrapper_rules import (
 )
 from tlo_tree_compare import has_exact_tree_match_in_family
 from tlo_folder_rename import folder_name_write_needed, rename_folder_exact_case, same_existing_entry
-from tlo_rename_safety import safe_rename_target, spaced_album_separator, safe_compliant_folder_name
+from tlo_rename_safety import safe_rename_target, spaced_album_separator, safe_compliant_folder_name, verified_setlist_artist_for_rename, verified_setlist_place_replacements
 from tlo_ffmpeg import bundled_ffmpeg_executable as _bundled_ffmpeg_executable
 
 
@@ -437,6 +437,14 @@ TRACK_PATTERNS = [
 
 class TaggerError(RuntimeError):
     pass
+
+
+class CopyDeleteCleanupError(TaggerError):
+    """A verified destination exists, but removing the source failed."""
+
+    def __init__(self, message: str, destination: str):
+        super().__init__(message)
+        self.destination = destination
 
 
 def _emit(emit: Optional[Callable[[str], None]], text: str) -> None:
@@ -3401,7 +3409,7 @@ def prepare_inventory_copy_delete_target(
     show_name = _compliant_rename_show_name_from_record(record)
     use_compliant_name = not preserve_name and bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
     proposed_leaf = safe_compliant_folder_name(show_name, fallback=source_leaf)
-    accepted_leaf, reason = safe_rename_target(source_leaf, proposed_leaf, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain")) if use_compliant_name else ("", "")
+    accepted_leaf, reason = safe_rename_target(source_leaf, proposed_leaf, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"), verified_setlist_artist=verified_setlist_artist_for_rename(record), verified_place_replacements=verified_setlist_place_replacements(record)) if use_compliant_name else ("", "")
     if use_compliant_name and not accepted_leaf:
         _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | {reason}")
     destination_leaf = accepted_leaf or source_leaf
@@ -3433,9 +3441,10 @@ def prepare_inventory_copy_delete_target(
         except Exception as exc:
             # Do not remove the published verified destination; the original
             # may be partially removed and requires explicit reconciliation.
-            raise TaggerError(
+            raise CopyDeleteCleanupError(
                 f"Tag Copy and Delete source cleanup failed after destination verification: {exc}. "
-                f"Destination verified; source may be partially removed at {source_root}; destination={destination_root}"
+                f"Destination verified; source may be partially removed at {source_root}; destination={destination_root}",
+                destination_root,
             ) from exc
         _emit(emit, f"TAG_COPY_DELETE_COPY: {source_root} -> {destination_root}")
 
@@ -3464,7 +3473,7 @@ def prepare_inventory_tagging_target(
     use_compliant_name = bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
     target_name = safe_compliant_folder_name(show_name if use_compliant_name else original_name, fallback=original_name)
     if use_compliant_name:
-        accepted, reason = safe_rename_target(original_name, target_name, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"))
+        accepted, reason = safe_rename_target(original_name, target_name, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"), verified_setlist_artist=verified_setlist_artist_for_rename(record), verified_place_replacements=verified_setlist_place_replacements(record))
         if not accepted:
             _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | {reason}")
             # When the only rejected change is punctuation, the original

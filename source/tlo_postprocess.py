@@ -1469,6 +1469,40 @@ def _write_copy_delete_issues(tlo_home: str, outcomes: list) -> str:
             outfile.write("# Copy/Delete Original exceptions from the most recent completed inventory run.\n")
             outfile.write("# skipped = source retained or transfer failed; moved_untagged / moved_tag_review = destination requires tagging review.\n")
             for row in outcomes:
+                if row.get("status") != "transferred":
+                    outfile.write(json.dumps(row, ensure_ascii=False) + "\n")
+            outfile.flush()
+            os.fsync(outfile.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+    return target
+
+
+def _write_copy_delete_reconciliation(tlo_home: str, outcomes: list) -> str:
+    """One final outcome per source, with earlier issues retained as history."""
+    import tempfile
+    by_source = {}
+    for row in outcomes:
+        key = os.path.normcase(os.path.normpath(row["source"]))
+        previous = by_source.get(key)
+        result = dict(row)
+        if previous:
+            result["history"] = [*previous.get("history", []),
+                                 {k: v for k, v in previous.items() if k != "history"}]
+        by_source[key] = result
+    counts = {}
+    for row in by_source.values():
+        status = row["status"]
+        counts[status] = counts.get(status, 0) + 1
+    target = os.path.join(tlo_home, "copyDeleteReconciliation.txt")
+    fd, temporary = tempfile.mkstemp(prefix=".copy-delete-reconciliation-", suffix=".tmp", dir=tlo_home)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as outfile:
+            outfile.write("# Copy/Delete Original: final outcome per source in the completed inventory run.\n")
+            outfile.write("# " + json.dumps({"total_sources": len(by_source), "status_counts": counts}) + "\n")
+            for row in by_source.values():
                 outfile.write(json.dumps(row, ensure_ascii=False) + "\n")
             outfile.flush()
             os.fsync(outfile.fileno())
@@ -2164,7 +2198,9 @@ def postprocess_metadata_outputs(config) -> Dict[str, int | str]:
         config.TLOHome, unidentified_paths, addressed_paths=addressed_paths
     )
     copy_delete_path = _write_copy_delete_issues(config.TLOHome, copy_delete_outcomes)
-    _postprocess_status(config, f"Copy/Delete exceptions: {len(copy_delete_outcomes)} (see copyDeleteSkipped.txt)")
+    reconciliation_path = _write_copy_delete_reconciliation(config.TLOHome, copy_delete_outcomes)
+    exceptions = sum(row.get("status") != "transferred" for row in copy_delete_outcomes)
+    _postprocess_status(config, f"Copy/Delete exceptions: {exceptions} (see copyDeleteSkipped.txt; all outcomes in copyDeleteReconciliation.txt)")
     elapsed = _record_postprocess_timing(timing_entries, "write unidentifiedShows.txt", stage_started)
     _postprocess_status(config, f"writing unidentifiedShows.txt complete: {len(unidentified_paths)} unresolved path(s) ({_format_elapsed_seconds(elapsed)})")
 
@@ -2201,6 +2237,7 @@ def postprocess_metadata_outputs(config) -> Dict[str, int | str]:
         "bootlist_csv": csv_path,
         "unidentified_shows": unidentified_path,
         "copy_delete_issues": copy_delete_path,
+        "copy_delete_reconciliation": reconciliation_path,
         "artists_not_in_database": artists_not_in_database_path,
         "summary_log": summary_log_path,
         "reinventory_delta_log": reinventory_delta_log,

@@ -381,3 +381,18 @@ Q: Why was a folder retained when it contained an artist-looking folder or audio
 A: In non-compliant Copy/Delete, an artist supported only by unmatched raw folder/tag text is not identified independently. Review unidentifiedShows.txt and copyDeleteSkipped.txt. Unique DB aliases can be expanded before spaced dates, with all remaining source identity protected. A bounded setlist header may establish a unique known artist even when title text follows. Unknown artists independently supported by setlist and folder evidence are still allowed.
 
 A format-only leading FLAC/SHN/WAV/MP3 name can be replaced by an independently verified setlist artist only when the complete remaining album title and parentheticals are unchanged.
+
+Structured setlist headers and safe metadata correction
+Non-compliant inventory SHALL recognize singular/plural Artist labels and coherent inline Artist/Date/Venue/Location tuples in supported field orders, using existing calendar and place matchers and uniquely matched Artist DB prefixes.
+Selected setlist performance dates SHALL refine compatible unknown or partial dates; standalone years are valid and upload/transfer/source credit dates are excluded. Conflicting complete dates are not overridden.
+Unmatched track, disc and generic collection placeholders SHALL not become artists. Rename SHALL allow corroborated placeholder replacement, duplicate ISO date removal and confirmed weak path field substitutions while retaining meaningful numeric identifiers and ordinary recording qualifiers.
+
+Tribute performers and event context
+Non-compliant setlist processing SHALL distinguish explicitly identified performers from tribute honorees. Named tribute acts and positively supported multi-artist lineups are eligible; generic collection labels are not performers.
+Event detection SHALL recognize plural benefits/tributes and named celebration forms without treating tours or recording lineage as events; Add Identified Events remains the display control.
+
+Recording relationship preservation and transfer reconciliation
+Copy/Delete SHALL preserve individually corroborated recordings with uncertain relationships under distinct neutral catalog identities, without retagging or renaming their original folders, subject to overlap, transfer and integrity safeguards.
+Relationship classification SHALL retain exact FLAC name/size requirements for copies; a historical copy plus changed file sizes alone is not an alternate. Transfer outcomes SHALL reconcile each discovered group and record explicit safe-retention/transfer status.
+
+Where did transferred or retained folders go? Review copyDeleteReconciliation.txt in TLOHome for one outcome per source. copyDeleteSkipped.txt contains exceptions. An uncertain relationship can be moved with its original name and tags unchanged; a neutral collision label is not a copy or alternate classification.

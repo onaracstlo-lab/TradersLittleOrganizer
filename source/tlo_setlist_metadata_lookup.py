@@ -423,7 +423,7 @@ def _normalize_artist_header_text(value: str) -> str:
 
 _EXPLICIT_METADATA_LABEL_RE = re.compile(
     r"(?i)^\s*[\*#~_=\- ]{0,12}\s*"
-    r"(artist|band|performer|act|venue|location|loc|city|state|region|province|country|date|place)"
+    r"(artists?|band|performers?|act|venue|location|loc|city|state|region|province|country|date|place)"
     r"\s*(?::|=|-|\u2013|\u2014)\s*(\S.*)$"
 )
 
@@ -446,7 +446,8 @@ def _explicit_metadata_match(line: str) -> Optional[Tuple[str, str]]:
     value = _clean_spaces(match.group(2).strip(" -*#~_="))
     if not value:
         return None
-    return _norm_key(match.group(1)), value
+    key = _norm_key(match.group(1))
+    return {"artists": "artist", "performers": "performer"}.get(key, key), value
 
 
 def _looks_like_explicit_metadata_line(line: str) -> bool:
@@ -1239,8 +1240,9 @@ def _extract_explicit_fields(lines: List[str]) -> Dict[str, str]:
         key, value = matched
         mapped = key_map.get(key)
         cleaned_value = _sanitize_explicit_metadata_value(key, value)
-        if (mapped and cleaned_value and not is_recording_position(cleaned_value)
-                and not _looks_like_sentence_prose_line(cleaned_value)):
+        if (mapped and cleaned_value and (mapped == "venue" or not is_recording_position(cleaned_value))
+                and (not _looks_like_sentence_prose_line(cleaned_value)
+                     or (mapped == "venue" and cleaned_value.casefold() == "matrix"))):
             fields.setdefault(mapped, cleaned_value)
     return fields
 
@@ -1909,7 +1911,7 @@ def extract_setlist_venue_location(setlist_file: str, tlo_dbs_dir: str) -> Setli
         venue_from_catalog = bool(venue)
 
     if not city and (fields.get("location") or fields.get("city")):
-        raw_location = fields.get("location") or " ".join([fields.get("city", ""), fields.get("region", ""), fields.get("country", "")])
+        raw_location = fields.get("location") or ", ".join(value for value in [fields.get("city", ""), fields.get("region", ""), fields.get("country", "")] if value)
         city, region, country, _raw, pattern_id, location_confidence = _parse_location_from_text(raw_location, support)
         if not city and fields.get("city"):
             city = fields.get("city", "")
@@ -1917,6 +1919,14 @@ def extract_setlist_venue_location(setlist_file: str, tlo_dbs_dir: str) -> Setli
             country = fields.get("country", "")
             pattern_id = "LOCATION_EXPLICIT_KEY"
             location_confidence = 80
+
+    if fields.get("city") and (fields.get("region") or fields.get("country")):
+        explicit_city = fields["city"]
+        explicit_place = ", ".join(v for v in (explicit_city, fields.get("region"), fields.get("country")) if v)
+        pc, pr, pco, praw, pp, pconf = _parse_location_from_text(explicit_place, support)
+        if pc and (pr or pco):
+            city, region, country = explicit_city, pr, pco
+            raw_location, pattern_id, location_confidence = praw or explicit_place, pp or "LOCATION_EXPLICIT_KEY", max(95, pconf)
 
     candidate_line_indexes: List[int] = []
     if venue_line_index >= 0:

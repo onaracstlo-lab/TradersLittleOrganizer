@@ -1,0 +1,18 @@
+TLO v2.0 Build 774 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v185.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 774.
+Ruff lint: lint not attested for the full GitHub Actions run. Local Ruff results are in REGRESSION_RESULTS_v774.txt.
+Local regression results: REGRESSION_RESULTS_v774.txt. Prior acceptance evidence is historical only.
+Historical Build 532 / Build 613 evidence — PREVIOUS BUILDS ONLY:
+  Xvfb display (CI=1): previous standalone GUI tests were run under virtual display.
+  No display (DISPLAY and CI unset): standalone Build 532 GUI subset: 50 passed, 6 skipped.
+  Historical Build 613 full Linux CI job: 26 skipped (different population).
+  These counts are not the current full GitHub Actions run.
+
+Prior hosted failure: Build 768 run 46570681359 failed before signing: 2699 passed, 77 skipped, 1 failed, 8 subtests passed. A native Windows absolute path was compared with the canonical drive-letter-free bootlist value in test_real_inventory_rename_and_copy_delete[False]. Build 769 corrected that test expectation without changing storage semantics. The failed run is preserved; the previous assertion passed in Build 769's native run before a later genuine catalog-writing defect.
+Prior hosted failure: Build 769 run 46573527521 failed before signing: 2727 passed, 79 skipped, 1 failed, 1 warning, 8 subtests passed. In test_legacy_in_place_correction_in_work_area[dups], the application persisted a mixed slash path because it used the native join function. Build 770 corrects the writer and retains the exact test. The failed run is preserved; native acceptance remains pending.
+Prior hosted failure: Build 716 run 45067649844 was FAILED (historical only). Details and subsequent publication history remain in docs/history/BUILD_VERIFICATION_v733.txt and docs/history/BUILD_VERIFICATION_v762.txt.
+Release gate: native Windows/Linux/macOS tests, pinned lint, scan, signing, MSI install/uninstall and release integrity checks remain mandatory. No source-local test attests a signed release.
+Historical Build 766 provider-contract tests used mocked answers. Direct live etreeDB reverse lookup also returned Robert Walter's 20th Congress (2002-03-24, Stella Blue, Asheville NC) and Grateful Dead (1977-05-08, Barton Hall, Cornell University, Ithaca NY); historical slash-form dates were exercised. Live setlist.fm authentication was not verified because no API key was available. See docs/history/REGRESSION_RESULTS_v766.txt for prior lookup evidence and docs/history/REGRESSION_RESULTS_v770.txt for prior Build 770 local results.
+
+Current local checks: 3647 passed, 191 skipped, zero failures; Ruff F/E9 clean; 503 Python files compile. Local runtime differs from native build pins. See REGRESSION_RESULTS_v774.txt.

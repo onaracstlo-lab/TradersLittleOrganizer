@@ -7,7 +7,7 @@ __version__ = _TLO_CANONICAL_VERSION
 from tlo_diagnostics import debug_suppressed_exception
 from tlo_bootlist_volume_policy import bootlist_path, read_bootlist_rows, normalize_path_for_compare, volume_key
 from tlo_storage_identities import stored_path
-from tlo_event_detector import ResolvedShow, detect_event, event_component
+from tlo_event_detector import ResolvedShow, detect_event, event_component, tribute_context
 from tlo_recording_position import is_recording_position
 from tlo_text_utils import read_text_file_full
 import json
@@ -5895,7 +5895,10 @@ def _apply_resolved_event(record: ShowMetadata, config=None, group=None) -> None
                 record.evidence.setdefault("event", []).append(Candidate(old_event, "prior:exact-show-identity", 90))
     # A previously established identity wins only as retention, not as
     # independent metadata resolution or a new event proposal.
-    candidate = prior_event or decision.existing or decision.candidate
+    tribute_events = {item.value for item in record.evidence.get("event", [])
+                      if item.source == "setlist:confirmed-tribute-performer"}
+    tribute_event = next(iter(tribute_events)) if len(tribute_events) == 1 else ""
+    candidate = prior_event or decision.existing or decision.candidate or tribute_event
     if decision.ambiguous:
         record.observations.append("event identification: competing candidates; no new event applied")
         if not (prior_event or decision.existing):
@@ -6457,6 +6460,9 @@ def _obviously_nonartist_tag_reason(value: str, matcher: Optional[ArtistMatcher]
         return ""
     if re.fullmatch(r"\d{1,4}", term):
         return "numeric-only"
+    from tlo_rename_safety import invalid_artist_placeholder
+    if invalid_artist_placeholder(term):
+        return "recording/collection placeholder"
     dateish = re.fullmatch(
         r"(?i)(?:(?:19|20)\d{2}|(?:19|20)\d[x]|[x]{4})"
         r"(?:\s*[-_. /]\s*(?:\d{1,2}|x{1,2})){1,2}",
@@ -7086,6 +7092,12 @@ def _setlist_line_date_fragments(line: str) -> List[Tuple[str, int, str]]:
     raw = compact_ws(str(line or "").strip())
     if not raw:
         return []
+    if re.match(r"(?i)^\s*(?:source|lineage|transfer(?:red)?|master(?:ed|ing)|remaster(?:ed|ing)|uploaded|posted|seeded|reseeded|traders'?\s*den|dime(?:adozen)?|taped by|recorded by)\b", raw):
+        return []
+    if re.fullmatch(r"(?:18|19|20)\d{2}", raw):
+        return [(raw + "-xx-xx", 96, "standalone_performance_year")]
+    if re.fullmatch(r"(?:18|19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}", raw):
+        return [(raw, 100, "standalone_performance_date")]
     matched = explicit_metadata_match(raw)
     if matched:
         key, value = matched
@@ -7191,7 +7203,7 @@ def _collect_setlist_date_matches(group: dict) -> List[Dict[str, str]]:
         header_lines = _setlist_content_lines_for_date(text, limit=80)
         ranked_matches = _ranked_setlist_date_matches(header_lines)
         if not ranked_matches:
-            header_text = "\n".join(header_lines)
+            header_text = "\n".join(line for line in header_lines if _setlist_line_date_fragments(line))
             if "," in header_text:
                 ranked_matches = _ranked_setlist_date_matches([header_text.replace(",", " ")])
         if not ranked_matches:
@@ -8075,6 +8087,185 @@ def _unique_setlist_artist_header_prefix(path, matcher):
     return next(iter(candidates.values())) if len(candidates) == 1 else ""
 
 
+def _coherent_setlist_header(path, matcher, config, existing_date=""):
+    """Interpret a bounded header as a performance, never as a track or credit.
+
+    Reuse the path calendar and place parsers. Require exact artist evidence,
+    one complete compatible date, and a coherent geographical suffix for an
+    inline tuple. A standalone first-line master is a separate artist clue.
+    """
+    if not matcher or not path:
+        return None
+    from tlo_setlist_metadata_lookup import SetlistVenueLocationResult
+    from tlo_rename_safety import invalid_artist_placeholder
+    lines = selected_artist_header_lines(path)
+    candidates = []
+    for index, line in enumerate(lines):
+        raw = compact_ws(line).strip(" *#~_=")
+        if re.match(r"(?i)^(?:source|lineage|transfer|master(?:ing|ed)?|recorded by|taped by|notes|setlist|tracklist)\b", raw):
+            break
+        if looks_like_sentence_prose_line(raw) or is_setlist_metadata_scan_boundary(raw):
+            continue
+        label = explicit_metadata_match(raw)
+        if label:
+            continue
+        date_rows = [row for row in _find_date_matches(raw, allow_slash=True)
+                     if _is_exact_yyyy_mm_dd_date(row["normalized"])]
+        if len({row["normalized"] for row in date_rows}) != 1:
+            continue
+        date_row = date_rows[0]
+        day = date_row["normalized"]
+        if existing_date and not _dates_compatible(existing_date, day):
+            continue
+        before = raw[:date_row["start"]].strip(" ,;:-@(")
+        after = raw[date_row["end"]:].strip(" ,;:-@)")
+        remainder = compact_ws(" ".join(x for x in (before, after) if x))
+        for end in sorted({len(remainder), *(m.start() for m in re.finditer(r"[\s,;:@–—-]", remainder))}, reverse=True):
+            artist = remainder[:end].strip(" ,;:-@")
+            if not artist or invalid_artist_placeholder(artist):
+                continue
+            key = standard_ascii_text(artist).casefold()
+            masters = set(matcher.exact_map.get(key, ()))
+            if key.startswith("the "):
+                masters.update(matcher.exact_map.get(key[4:], ()))
+            if len(masters) != 1:
+                continue
+            place = remainder[end:].strip(" ,;:-@")
+            if not place or re.match(r"(?i)^(?:with|feat\.?|featuring|and|&|\+)\b", place):
+                continue
+            # Strip a clearly separated technical note following the date.
+            place = re.sub(r'(?i)\s+"?(?:FM|AUD|SBD)\s+(?:master|broadcast)"?$', "", place)
+            place = re.sub(r"(?i)\bU\.S\.A\.?$", "", place).strip(" ,")
+            venue, city, region, country, _ = _parse_string2(place, tlo_dbs_dir=getattr(config, "tlo_dbs_dir", ""))
+            if not (venue and city and (region or country)) or is_recording_position(venue):
+                continue
+            candidates.append(SetlistVenueLocationResult(
+                artist=artist, artist_source="setlist_metadata:COHERENT_INLINE_HEADER",
+                artist_confidence=95, venue=venue, city=city, region=region,
+                country=country, location=_join_location(city, region, country),
+                source="setlist_metadata:COHERENT_INLINE_HEADER", raw=line,
+                confidence=95))
+            break
+    identities = {(r.artist.casefold(), r.venue.casefold(), r.location.casefold()) for r in candidates}
+    if len(identities) == 1:
+        return candidates[0]
+    if candidates or not lines:
+        return None
+    # Exact first line only; a one-word artist can be legitimate. Do not search
+    # arbitrary later lines for single-word masters (cities, songs, credits).
+    first = compact_ws(lines[0]).strip(" *#~_=")
+    key = standard_ascii_text(first).casefold()
+    if invalid_artist_placeholder(first) or len(matcher.exact_map.get(key, ())) != 1:
+        return None
+    return SetlistVenueLocationResult(artist=first,
+        artist_source="setlist_metadata:DB_VERIFIED_FIRST_LINE", artist_confidence=90,
+        source="setlist_metadata:DB_VERIFIED_FIRST_LINE", raw=first)
+
+
+def _refine_performance_date_from_setlist(record, evidence, observations):
+    current = record.date
+    if current and _is_exact_yyyy_mm_dd_date(current):
+        return False
+    if not record.setlist_file:
+        return False
+    text = _read_text_for_date_fallback(record.setlist_file)
+    ranked = _ranked_setlist_date_matches(_setlist_content_lines_for_date(text))
+    strong = [row for row in ranked if int(row.get("setlist_date_score", "0")) >= 70
+              and (not current or _dates_compatible(current, row["normalized"]))]
+    if not strong:
+        return False
+    best = strong[0]["normalized"]
+    if current and _date_specificity(best) <= _date_specificity(current):
+        return False
+    if any(not _dates_compatible(best, row["normalized"]) for row in strong):
+        return False
+    record.date = best
+    evidence.setdefault("date", []).append(Candidate(best, "setlist_metadata:performance_header_date", 90))
+    observations.append(f"selected setlist refined performance date: {current} -> {best}")
+    return True
+
+
+def _complete_tribute_header_place(config, record, result):
+    context = tribute_context(record.setlist_file)
+    if not context:
+        return result
+    if result.city and result.venue:
+        return result
+    lines = selected_artist_header_lines(record.setlist_file)
+    for index, line in enumerate(lines):
+        # Combined event/date/place header: only a year-first complete date
+        # followed by an explicit @ venue anchor.
+        match = re.search(r"(?i)\b((?:19|20)\d{2})[- /.](\d{1,2})[- /.](\d{1,2})\s*@\s*(.+)$", line)
+        if match:
+            day = "-".join((match[1], match[2].zfill(2), match[3].zfill(2)))
+            if day != record.date:
+                continue
+            venue, city, region, country, _ = _parse_string2(match[4], tlo_dbs_dir=getattr(config, "tlo_dbs_dir", ""))
+            if venue and city and (region or country):
+                return replace(result, venue=venue, city=city, region=region, country=country,
+                               location=_join_location(city, region, country), confidence=95,
+                               source="setlist_metadata:TRIBUTE_INLINE_PLACE")
+        if not result.city or index < 1 or not re.search(r"(?i)\b" + re.escape(result.city) + r"\b", line):
+            continue
+        preceding = lines[index-1]
+        if ("tribute" in preceding.casefold() or explicit_metadata_match(preceding)
+                or looks_like_sentence_prose_line(preceding) or is_recording_position(preceding)
+                or _find_date_matches(preceding, allow_slash=True)):
+            continue
+        # The immediate line must look like a named venue; a general note or
+        # artist line adjacent to a city is not a venue.
+        if re.search(r"(?i)\b(?:hall|theatre|theater|casino|house|club|auditorium|arena|room|stage|center|centre|deck)\b", preceding):
+            return replace(result, venue=preceding, confidence=95,
+                           source="setlist_metadata:TRIBUTE_ADJACENT_PLACE")
+    return result
+
+
+def _apply_tribute_performer(config, record, result, evidence, observations, artist_matcher):
+    context = tribute_context(record.setlist_file)
+    if not context or not record.date or not _is_exact_yyyy_mm_dd_date(record.date):
+        return False
+    ranked = _ranked_setlist_date_matches(_setlist_content_lines_for_date(
+        _read_text_for_date_fallback(record.setlist_file)))
+    dates = {row["normalized"] for row in ranked if int(row["setlist_date_score"]) >= 70
+             and _is_exact_yyyy_mm_dd_date(row["normalized"])}
+    if result.source == "setlist_metadata:TRIBUTE_INLINE_PLACE":
+        dates.add(record.date)
+    if dates != {record.date}:
+        return False
+    # Do not cross an independently established geographic disagreement.
+    if record.city and not _metadata_values_equivalent(record.city, result.city):
+        return False
+    # Honor an independently corroborated performer. Only replace the honoree,
+    # event title, generic category or never-resolved artist.
+    current = compact_ws(record.artist)
+    generic = current.casefold() in {"tributes", "tribute", "benefit", "benefits", "various artists"}
+    subject = _corroborated_artist_tokens(context.honoree)
+    current_tokens = _corroborated_artist_tokens(current)
+    honoree = bool(current_tokens and subject[:len(current_tokens)] == current_tokens)
+    event_named = _metadata_values_equivalent(current, context.event)
+    if current and not (generic or honoree or event_named or _raw_artist_fallback_only(record, evidence)):
+        # A named act already resolved is still useful event evidence.
+        if not context.performer or not _metadata_values_equivalent(current, context.performer):
+            return False
+    if not context.performer:
+        # The honoree is not proof of the performer: report unidentified instead.
+        if honoree or generic or event_named:
+            record.artist = ""
+            observations.append("tribute subject is not a performing artist; performer not established")
+        return False
+    if not (result.venue and result.city and (result.region or result.country)):
+        return False
+    status, masters = lookup_artist_master_with_status(context.performer, artist_matcher)
+    if status == "collision":
+        return False
+    performer = _artist_output_name(config, context.performer, masters[0] if status == "matched" else "")
+    record.artist = performer
+    evidence.setdefault("artist", []).append(Candidate(performer, "setlist_metadata:TRIBUTE_PERFORMER", 96))
+    evidence.setdefault("event", []).append(Candidate(context.event, "setlist:confirmed-tribute-performer", 96))
+    observations.append(f"tribute performer distinguished from honoree: {performer} / {context.honoree}")
+    return True
+
+
 def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata, evidence: Dict[str, List[Candidate]], observations: List[str], artist_matcher: Optional[ArtistMatcher] = None, conflicts: Optional[List[str]] = None) -> bool:
     """Apply selected-setlist artist/venue/location metadata.
 
@@ -8092,6 +8283,15 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
         return False
 
     result = extract_setlist_venue_location(record.setlist_file, getattr(config, "tlo_dbs_dir", ""))
+    coherent = _coherent_setlist_header(record.setlist_file, artist_matcher, config, record.date)
+    if coherent and coherent.venue:
+        result = coherent
+    elif coherent and lookup_artist_master_with_status(result.artist, artist_matcher)[0] != "matched":
+        result = replace(result, artist=coherent.artist, artist_source=coherent.artist_source,
+                         artist_confidence=coherent.artist_confidence)
+    date_refined = _refine_performance_date_from_setlist(record, evidence, observations)
+    result = _complete_tribute_header_place(config, record, result)
+
     if artist_matcher is not None and (not record.artist or _raw_artist_fallback_only(record, evidence)):
         raw_header = compact_ws(getattr(result, "artist", ""))
         header_status, _ = lookup_artist_master_with_status(raw_header, artist_matcher)
@@ -8105,9 +8305,9 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
     if not (getattr(result, "artist", "") or result.venue or result.city or result.region or result.country or result.location):
         if result.source and result.source not in {"setlist_metadata:missing_setlist_file"}:
             observations.append(f"setlist metadata lookup found no usable artist/venue/location: {result.source}")
-        return False
+        return date_refined
 
-    applied = False
+    applied = date_refined
     confidence = int(result.confidence or 55)
     source = result.source or "setlist_metadata"
 
@@ -8122,6 +8322,8 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
             "setlist_metadata:STRUCTURED_UNLABELED_ARTIST_HEADER",
             "setlist_metadata:RECORDED_LIVE_YEAR_HEADER",
             "setlist_metadata:DB_VERIFIED_HEADER_PREFIX",
+            "setlist_metadata:COHERENT_INLINE_HEADER",
+            "setlist_metadata:DB_VERIFIED_FIRST_LINE",
         }
         folder_agrees = _artist_agrees_with_leading_show_folder(
             lookup_setlist_artist, record.main_dir_name
@@ -8332,6 +8534,8 @@ def _apply_setlist_metadata_to_noncompliant_record(config, record: ShowMetadata,
     if record.location and result_location and not _metadata_values_equivalent(record.location, result_location):
         _observe_metadata_disagreement(observations, "setlist metadata", "location", record.location, result_location)
 
+    if _apply_tribute_performer(config, record, result, evidence, observations, artist_matcher):
+        applied = True
     if applied:
         observations.append(f"setlist metadata lookup used selected setlist file: {os.path.basename(record.setlist_file)}")
         if result.raw:
@@ -9385,10 +9589,25 @@ def _extract_metadata_for_group(config, group: dict, artist_matcher: Optional[Ar
 
     if not dash_album_mode and not aggregate_album_name:
         _apply_reverse_artist_lookup(config, record, artist_matcher, evidence, conflicts, observations)
+    if record.artist and record.setlist_file:
+        context = tribute_context(record.setlist_file)
+        if context and not context.performer:
+            subject = _corroborated_artist_tokens(context.honoree)
+            current = _corroborated_artist_tokens(record.artist)
+            if current and subject[:len(current)] == current:
+                observations.append("unresolved tribute performer; honoree rejected")
+                record.artist = ""
+    if record.artist and _obviously_nonartist_tag_reason(record.artist, artist_matcher):
+        observations.append(f"invalid non-compliant artist rejected: {record.artist}")
+        record.artist = ""
     if not record.artist:
         unresolved_reasons.append("unable to identify artist")
     _apply_city_catalog_last_resort(config, record, artist_matcher, evidence, observations)
     _apply_selected_day_range_parenthetical(record, date_matches, observations)
+    if record.artist and not _as_is_artist_name(config):
+        status, masters = lookup_artist_master_with_status(record.artist, artist_matcher)
+        if status == "matched" and len(masters) == 1 and record.artist.casefold() == masters[0].casefold():
+            record.artist = masters[0]
     _apply_proper_grammar_artist_output(config, record, artist_matcher, observations)
     if not dash_album_mode:
         _apply_venue_catalog(config, record, evidence, observations, allow_path_fallback=True)
@@ -9582,25 +9801,59 @@ def _show_identity_collisions(extracted: Sequence[tuple]) -> set[int]:
             for index in positions}
 
 
-def _copy_delete_issue(config, path, reason, *, status="skipped", unidentified=False, destination=""):
+def _copy_delete_issue(config, path, reason, *, status="skipped", unidentified=False, destination="", relationship=""):
     """An independent outcome stream survives omission of a metadata record."""
     entry = {"source": str(path), "destination": str(destination), "status": status,
-             "reason": str(reason), "unidentified": bool(unidentified)}
+             "reason": str(reason), "unidentified": bool(unidentified), "relationship": str(relationship)}
     config.current_search_copy_delete_outcomes.append(entry)
-    config.logs.conflicts("COPY_DELETE_OUTCOME_JSON: %s", json.dumps(entry, ensure_ascii=False))
+    log = config.logs.tag if status == "transferred" else config.logs.conflicts
+    log("COPY_DELETE_OUTCOME_JSON: %s", json.dumps(entry, ensure_ascii=False))
     if status == "skipped":
         config.logs.conflicts("COPY_DELETE_FAILED_NOT_INVENTORIED: %s | %s", path, reason)
 
 
-def _copy_delete_collision_preservation(prepared, conflicts, matcher):
-    """Do not mistake unknown recording relationships for unknown performers.
+def _copy_delete_setlist_identity(record, matcher):
+    """Independent artist and unambiguous performance date from a selected header."""
+    if not record.setlist_file or not _is_exact_yyyy_mm_dd_date(record.date):
+        return False
+    status, masters = lookup_artist_master_with_status(record.artist, matcher)
+    if status != "matched" or len(masters) != 1:
+        return False
+    # Check the selected file itself: stronger path/tag evidence can suppress
+    # addition of an otherwise agreeing setlist evidence row.
+    header = _unique_setlist_artist_header_prefix(record.setlist_file, matcher)
+    lines = selected_artist_header_lines(record.setlist_file)
+    for line in lines:
+        label = explicit_metadata_match(line)
+        raw = compact_ws(line).strip(" *#~_=")
+        if label and label[0] in {"artist", "artists", "performer", "performers", "band"}:
+            raw = label[1]
+        line_status, line_masters = lookup_artist_master_with_status(raw, matcher)
+        if line_status == "collision" or (line_status == "matched" and
+                not any(_same_artist_component(m, masters[0]) for m in line_masters)):
+            return False
+    if not header:
+        header = compact_ws(lines[0]).strip(" *#~_=") if lines else ""
+    artist_status, artist_masters = lookup_artist_master_with_status(header, matcher)
+    evidence_agrees = any(
+        c.source.startswith("setlist_metadata:") and c.confidence >= 88
+        for c in _matching_evidence_for_value(record.evidence, "artist", record.artist))
+    if not evidence_agrees and not (artist_status == "matched" and len(artist_masters) == 1
+                                    and _same_artist_component(artist_masters[0], masters[0])):
+        return False
+    rows = _ranked_setlist_date_matches(_setlist_content_lines_for_date(
+        _read_text_for_date_fallback(record.setlist_file)))
+    strong = [row["normalized"] for row in rows if int(row.get("setlist_date_score", "0")) >= 70]
+    return record.date in strong and all(_dates_compatible(record.date, day) for day in strong)
 
-    Permit only a fully identified collision cohort with locally corroborated
-    artists and existing sampled album tags. Unverified members are moved
-    without rename/tag/SHN/corruption mutations. A missing or contradictory
-    sample, unresolved metadata, overlapping source, or lone stale marker
-    keeps the entire cohort blocked. Neutral collision labels are not copies
-    or alternates, and never authorize a merge or deletion.
+
+def _copy_delete_collision_preservation(prepared, conflicts, matcher):
+    """Identified recordings may transfer unchanged without asserting a relationship.
+
+    Cohorts require agreeing sampled artist/album tags or an independent
+    selected-setlist artist/date. A lone stale marker requires the latter.
+    Contradictory artist samples, unresolved metadata, and overlapping sources
+    remain blocked. Neutral labels never authorize a merge or deletion.
     """
     from tlo_relationships import physical_key
     by_name = {}
@@ -9611,26 +9864,26 @@ def _copy_delete_collision_preservation(prepared, conflicts, matcher):
             by_name.setdefault(compact_ws(record.show_name).casefold(), []).append(index)
     allowed = set()
     for indexes in by_name.values():
-        if len(indexes) < 2:
-            continue
         paths = [physical_key(prepared[i][0].main_dir_path) for i in indexes]
         if len(set(paths)) != len(paths) or any(_is_path_below(a, b) for a in paths for b in paths if a != b):
             continue
+
         def corroborated(i):
             r, _dates, issues = prepared[i]
             if issues or r.show_in_conflict or not r.artist or not standard_ascii_text(r.artist):
                 return False
+            if lookup_artist_master_with_status(r.artist, matcher)[0] == "collision":
+                return False
             samples = [v for v in r.flac_tag_artist_values if compact_ws(v)]
             albums = [v for v in r.flac_tag_album_values if compact_ws(v) and compact_ws(v).casefold() != "unknown"]
-            if not samples or not albums:
-                return False
             for sample in samples:
                 if _corroborated_artist_tokens(sample) == _corroborated_artist_tokens(r.artist):
                     continue
                 status, masters = lookup_artist_master_with_status(sample, matcher)
                 if status != "matched" or len(masters) != 1 or not _same_artist_component(masters[0], r.artist):
                     return False
-            return True
+            return (len(indexes) > 1 and bool(samples and albums)) or _copy_delete_setlist_identity(r, matcher)
+
         if not all(corroborated(i) for i in indexes):
             continue
         for i in indexes:
@@ -9779,6 +10032,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
     for group_number, (group, extracted) in work:
         throttle_point(config)
         record, date_matches, unresolved_reasons = extracted
+        outcome_start = len(config.current_search_copy_delete_outcomes)
         preserving = group_number - 1 in preserve_only
         if tag_copy_and_delete_enabled and any(n not in completed_transfers for n in nested_children.get(group_number, ())):
             _log_group(config, group, group_number)
@@ -9905,7 +10159,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
             tag_group_ready = False
         elif tag_during_inventory or tag_copy_and_delete_enabled or rename_in_place_only:
             try:
-                from tlo_tag_lib import prepare_inventory_copy_delete_target, prepare_inventory_tagging_target
+                from tlo_tag_lib import CopyDeleteCleanupError, prepare_inventory_copy_delete_target, prepare_inventory_tagging_target
 
                 def _tag_prepare_emit(text: str) -> None:
                     line = str(text or "").rstrip("\r\n")
@@ -9935,7 +10189,13 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 config.logs.tag("ERROR_TAG_TARGET_PREP: %s | rename/tag/copy-delete target preparation failed: %s", record.main_dir_path, exc)
                 tag_group_ready = False
                 if tag_copy_and_delete_enabled:
-                    _copy_delete_issue(config, record.main_dir_path, str(exc), status="moved_tag_review" if group_number in completed_transfers else "skipped", destination=inventory_record.main_dir_path if group_number in completed_transfers else "")
+                    cleanup_failed = isinstance(exc, CopyDeleteCleanupError)
+                    _copy_delete_issue(
+                        config, record.main_dir_path, str(exc),
+                        status="cleanup_review" if cleanup_failed else ("moved_tag_review" if group_number in completed_transfers else "skipped"),
+                        destination=exc.destination if cleanup_failed else (inventory_record.main_dir_path if group_number in completed_transfers else ""),
+                        relationship=record.relationship_kind,
+                    )
                     if group_number not in completed_transfers:
                         continue
                     tag_group_ready = False
@@ -9977,7 +10237,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
         if tag_copy_and_delete_enabled and tag_group_ready and not unidentified_for_mutation:
             copy_delete_inventory_groups.append(inventory_group)
         if preserving and tag_group_ready:
-            _copy_delete_issue(config, record.main_dir_path, "recording relationship unverified; moved with original folder name and tags preserved", status="moved_untagged", destination=inventory_record.main_dir_path)
+            _copy_delete_issue(config, record.main_dir_path, "recording relationship unverified; moved with original folder name and tags preserved", status="moved_untagged", destination=inventory_record.main_dir_path, relationship="uncertain")
             tag_totals["groups"] += 1
             tag_totals["skipped"] += 1
         elif tag_during_inventory and tag_group_ready and not unidentified_for_mutation:
@@ -10004,6 +10264,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 if tag_copy_and_delete_enabled and (subtotal.get("errors") or subtotal.get("skipped")):
                     _copy_delete_issue(config, record.main_dir_path, "transfer succeeded; tagging incomplete (see tag error log)", status="moved_tag_review", destination=inventory_record.main_dir_path)
                 if subtotal.get("show_removed"):
+                    if tag_copy_and_delete_enabled:
+                        _copy_delete_issue(config, record.main_dir_path, "destination removed by configured corruption policy", status="corruption_removed", destination=inventory_record.main_dir_path, relationship=record.relationship_kind)
                     if inventory_group in copy_delete_inventory_groups:
                         copy_delete_inventory_groups.remove(inventory_group)
                     continue
@@ -10019,6 +10281,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
         if unresolved_reasons:
             unresolved_paths.append((inventory_record.main_dir_path, "; ".join(unresolved_reasons)))
             config.logs.conflicts("UNRESOLVED_MAIN_DIR_PATH: %s | %s", inventory_record.main_dir_path, "; ".join(unresolved_reasons))
+        if tag_copy_and_delete_enabled and group_number in completed_transfers and len(config.current_search_copy_delete_outcomes) == outcome_start:
+            _copy_delete_issue(config, record.main_dir_path, "transfer completed", status="transferred", destination=inventory_record.main_dir_path, relationship=record.relationship_kind)
         records.append(inventory_record)
 
     if tag_copy_and_delete_enabled and copy_delete_inventory_groups:

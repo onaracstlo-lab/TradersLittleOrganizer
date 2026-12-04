@@ -1,0 +1,18 @@
+TLO v2.0 Build 775 / Process v185 — Recording relationship preservation and transfer reconciliation
+
+* Copy/Delete SHALL preserve individually corroborated recordings with uncertain relationships under distinct neutral catalog identities, without retagging or renaming their original folders, subject to overlap, transfer and integrity safeguards.
+* Relationship classification SHALL retain exact FLAC name/size requirements for copies; a historical copy plus changed file sizes alone is not an alternate. Transfer outcomes SHALL reconcile each discovered group and record explicit safe-retention/transfer status.
+
+Source candidate. Local regression evidence is recorded below; native Windows/Linux/macOS build, database staging, signing and installation acceptance remain required.
+
+LOCAL ACCEPTANCE — 2026-12-03
+Full application suite: 3655 passed, 0 failed, 191 skipped, 8 subtests passed.
+30 cumulative new incident regression cases relative to v772.
+Python source compile check: 504 Python files compiled in memory; no syntax errors.
+Ruff 0.17.6: PASS (checked-in F/E9 rule set, including F401 unused imports).
+Release-document checks: 8 passed after final manual/catalog edits.
+Release hygiene: PASS (versioned root artifacts, current document metadata, test import-use AST check).
+Local runtime: Python 3.12.16, pytest 9.2.0. Native build pins unchanged; this is not pinned native CI evidence.
+Process v185 (unchanged): 228 passed, 24 skipped, 2 subtests passed, 0 failed; 54 Python files compiled, F401 clean.
+Local tests skipped external-master, native operating-system and graphical-display cases. Two application-suite warnings concern a third-party pytest plug-in deprecation and a deliberate malformed ZIP fixture.
+Original 309 physical retained folders, original audio trees and external reference masters were not accessible. The 99 broken names and 315 logged boots failures are baseline evidence only; production replay and native signed distributions remain unverified.

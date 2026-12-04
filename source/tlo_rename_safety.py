@@ -263,7 +263,59 @@ def spaced_album_separator(show_name: str, artist: str, date: str) -> str:
     return f"{artist.strip()} - {match.group(1)}" if match else show_name
 
 
-def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "", date: str = "", verified_prefix: str = "", relationship_reclassification: bool = False) -> tuple[str, str]:
+def verified_setlist_artist_for_rename(record) -> bool:
+    if getattr(record, "show_in_conflict", False):
+        return False
+    artist = compact_ws(getattr(record, "artist", "")).casefold()
+    return bool(artist and any(
+        str(item.source).startswith("setlist_metadata:") and item.confidence >= 88
+        and compact_ws(item.value).casefold() == artist
+        for item in getattr(record, "evidence", {}).get("artist", ())))
+
+
+def verified_setlist_place_replacements(record) -> tuple[tuple[str, str], ...]:
+    """Only replace a weak parsed path field with corroborated selected metadata.
+
+    Retain numbers, trailing parentheticals and all text outside that field.
+    The guard checks the exact source span before treating it as equivalent.
+    """
+    if not verified_setlist_artist_for_rename(record):
+        return ()
+    replacements = []
+    evidence = getattr(record, "evidence", {})
+    for field in ("venue", "city", "region", "country"):
+        resolved = compact_ws(getattr(record, field, ""))
+        if not resolved or not any(item.source.startswith("setlist_metadata")
+                                   and item.confidence >= 88
+                                   and compact_ws(item.value).casefold() == resolved.casefold()
+                                   for item in evidence.get(field, ())):
+            continue
+        for item in evidence.get(field, ()):
+            old = compact_ws(item.value)
+            if (item.source.startswith("path_part:") and old
+                    and old.casefold() != resolved.casefold()
+                    and not _NUMBER.search(old) and "(" not in old and ")" not in old):
+                replacements.append((old, resolved))
+    return tuple(sorted(set(replacements), key=lambda item: -len(item[0])))
+
+
+def invalid_artist_placeholder(value: str) -> bool:
+    """Unmatched structural artifacts; exact real Artist DB matches win upstream."""
+    text = compact_ws(value).strip(" ._-").casefold()
+    return bool(re.fullmatch(
+        r"(?:\d{1,4}(?:[. _-]+(?:intro|outro|track\s*\d*))?|"
+        r"(?:d(?:isc)?|cd|dvd|set)\s*\d+(?:[ ._-]*t(?:rack)?\s*\d+)?|"
+        r"(?:track|t)\s*\d+|my recording|my torrents|album artist|tributes|benefits)", text))
+
+
+def _collapse_repeated_iso_date(source: str, date: str) -> str:
+    if not _FULL_DATE.fullmatch(date):
+        return source
+    # Collapse only identical adjacent calendar dates, not unrelated identifiers.
+    return re.sub(rf"(?<!\d){re.escape(date)}(?:[ _,-]+{re.escape(date)})+(?!\d)", date, source)
+
+
+def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "", date: str = "", verified_prefix: str = "", relationship_reclassification: bool = False, verified_setlist_artist: bool = False, verified_place_replacements: tuple[tuple[str, str], ...] = ()) -> tuple[str, str]:
     """Return (accepted target, reason); empty target means do not rename.
 
     Except for exact case and lossless undated Artist/Album separator repairs,
@@ -300,7 +352,12 @@ def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "
     # supply a record without separate artist/date fields. A missing or partial
     # proposed date is not enough to authorize a destructive rename.
     has_complete_date = re.search(r"(?<!\d)(?:18|19|20)\d{2}-\d{2}-\d{2}(?!\d)", target)
-    if (not date.strip() and not has_complete_date) or (date.strip() and _UNCERTAIN_DATE.search(date)):
+    partial_refinement = False
+    if verified_setlist_artist and date:
+        old_partial = re.search(r"(?<!\w)(?:\d{4}|xxxx)-(?:\d{2}|xx)-(?:\d{2}|xx)(?!\w)", source, re.I)
+        if old_partial and _UNCERTAIN_DATE.search(old_partial.group()) and re.fullmatch(r"\d{4}-(?:\d{2}|xx)-(?:\d{2}|xx)", date):
+            partial_refinement = all(a == b or set(a.lower()) == {"x"} for a, b in zip(old_partial.group().split("-"), date.split("-"))) and old_partial.group() != date
+    if (not date.strip() and not has_complete_date) or (date.strip() and _UNCERTAIN_DATE.search(date) and not partial_refinement):
         return "", "show identity or date is uncertain"
     if artist.strip() and not _words(artist).issubset(_words(target)):
         return "", "resolved artist missing from proposed name"
@@ -308,7 +365,34 @@ def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "
     # of the source identity remains protected from deletion.
     identity_source = strip_classification_markers(source, include_parts=True) if relationship_reclassification else source
     comparable_source = _normalize_verified_trading_leaf(identity_source, target, artist, date, verified_prefix)
+    if partial_refinement:
+        comparable_source = comparable_source.replace(old_partial.group(), date, 1)
     comparable_source = _normalize_verifiable_source_date(comparable_source, target)
+    comparable_source = _collapse_repeated_iso_date(comparable_source, date)
+    if verified_setlist_artist and artist and date:
+        # Replace a known placeholder before the exact date. No ordinary artist
+        # or unrelated number is discarded, and place/suffix checks still run.
+        hit = re.search(rf"(?<!\d){re.escape(date)}(?!\d)", comparable_source)
+        if hit and invalid_artist_placeholder(comparable_source[:hit.start()]):
+            comparable_source = artist + " " + comparable_source[hit.start():]
+
+    if verified_setlist_artist and verified_place_replacements and date:
+        hit = re.search(rf"(?<!\d){re.escape(date)}(?!\d)", comparable_source)
+        if hit:
+            head, tail = comparable_source[:hit.end()], comparable_source[hit.end():]
+            core, suffixes = split_trailing_parenthetical_groups(tail)
+            for old, new in verified_place_replacements:
+                if old and new and not _NUMBER.search(old) and _words(new).issubset(_words(target)):
+                    core = re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", lambda _: new, core, count=1, flags=re.I)
+            comparable_source = compact_ws(" ".join([head, core, *suffixes]))
+    # These geographical terms are exact display equivalents. Only normalize
+    # a trailing geographical field when the proposed target actually uses it.
+    if re.search(r"(?i),\s*Netherlands(?:\s*\(|$)", target):
+        comparable_source = re.sub(r"(?i)\bHolland\b(?=\s*(?:\(|$))", "Netherlands", comparable_source)
+    if re.search(r"(?i)\btheater\b", target):
+        comparable_source = re.sub(r"(?i)\btheatre\b", "Theater", comparable_source)
+    if re.search(r"(?i)\btheatre\b", target):
+        comparable_source = re.sub(r"(?i)\btheater\b", "Theatre", comparable_source)
     dotted = dotted_source_place_leaf(identity_source, artist, date)
     if dotted:
         # Only discard the recognized, explicitly delimited non-parenthesized

@@ -20,15 +20,15 @@ from tlo_recording_position import is_recording_position
 # Strong signals from preview v5. Weak generic live/concert/night/session
 # words are not sufficient to identify an event. Tours are explicit vetoes.
 TRIGGER = re.compile(
-    r"\b(?:festival(?:s)?|fest|festiva|jamboree|benefit(?: concert)?|"
-    r"tribute(?: concert)?|birthday bash|celebration of life|battle of the bands|"
+    r"\b(?:festival(?:s)?|fest|festiva|jamboree|benefits?(?: concert)?|"
+    r"tributes?(?: concert)?|birthday (?:bash|jam)|legacy celebration|celebrating|celebration(?: of life)?|battle of the bands|"
     r"fundraiser|fund raiser|telethon|showcase|convention|conference|symposium|"
     r"anniversary|memorial|concert for|in memory of|in hono[u]?r of)\b", re.I)
 NAMED = re.compile(
     r"\b(?:Bridge School Benefit|Woodstock|Live Aid|Farm Aid|Live 8|"
     r"Concert for Bangladesh|The Last Waltz|Monsters of Rock|Lollapalooza|"
     r"Bonnaroo|Coachella)\b", re.I)
-WEAK = re.compile(r"\b(?:tribute|anniversary|memorial|showcase|convention|conference|symposium)\b", re.I)
+WEAK = re.compile(r"\b(?:tributes?|anniversary|memorial|showcase|convention|conference|symposium)\b", re.I)
 DEDICATION = re.compile(r"^\s*in (?:memory|hono[u]?r) of\b", re.I)
 TOUR = re.compile(r"\b(?:tour|tours|touring)\b", re.I)
 NON_EVENT = re.compile(
@@ -46,7 +46,7 @@ STOP = re.compile(
     r"setlist|tracklist|tracks)\s*(?::|=|$)", re.I)
 EXPLICIT = re.compile(r"^\s*(?:event|festival|event info)\s*[:=]\s*(.+)$", re.I)
 GENERIC = set("annual yearly first second third music musical live show concert "
-              "concerts festival festivals fest festiva benefit tribute anniversary "
+              "concerts festival festivals fest festiva benefit benefits tribute tributes anniversary "
               "memorial event fundraiser telethon showcase conference convention "
               "symposium jamboree birthday bash celebration life of the a an for "
               "in honor honour memory battle bands".split())
@@ -74,6 +74,69 @@ class EventDecision:
     evidence: tuple[EventEvidence, ...] = ()
     ambiguous: bool = False
     existing: str = ""  # independently bounded folder evidence
+
+
+@dataclass(frozen=True)
+class TributeContext:
+    performer: str
+    event: str
+    honoree: str
+
+
+_TRIBUTE_TITLE = re.compile(r"(?i)^(?:(?:an? |all[- ]star )?tribute to |celebrating |celebration of |for )(.+)$")
+_NAMED_TRIBUTE_ACT = re.compile(r"(?i)^(.+?)\s*[:–—-]\s*(tribute to .+)$")
+_FEATURED_TRIBUTE_ACT = re.compile(r"(?i)^(tribute to .+?)\s+(?:featuring|feat\.?)\s+(.+)$")
+_LINEUP_ENTRY = re.compile(r"(?i)^\S[^:]{1,80}\s+[-–—:]\s*(?:vocals?|guitars?|bass|drums?|piano|keyboards?|sax(?:ophone)?|trumpet|banjo|fiddle|percussion)\b")
+
+
+def tribute_context(path: str) -> TributeContext | None:
+    """Read a bounded event title and explicitly credited performer.
+
+    A named act or a credible multi-person lineup is positive evidence; an
+    honoree alone never becomes the performer. The inventory caller must
+    independently validate the date and place before applying this result.
+    """
+    lines = []
+    for raw in read_text_file_sample(path).splitlines():
+        line = compact_ws(raw.strip(" \t*#~=\""))
+        if not line:
+            continue
+        if is_setlist_metadata_scan_boundary(line) or STOP.match(line):
+            break
+        lines.append(line)
+        if len(lines) >= 18:
+            break
+    for index, line in enumerate(lines[:4]):
+        if TOUR.search(line) or TECH.search(line):
+            continue
+        # A title can be followed by an unmistakable full year-first date.
+        line = re.split(r"\s+[-–—]\s+(?:(?:19|20)\d{2}[- /.]\d{1,2}[- /.]\d{1,2})\b", line, maxsplit=1)[0]
+        named = _NAMED_TRIBUTE_ACT.fullmatch(line)
+        featured = _FEATURED_TRIBUTE_ACT.fullmatch(line)
+        if named:
+            performer, event = named.groups()
+        elif featured:
+            event, performer = featured.groups()
+        else:
+            event = line
+            performer = ""
+        match = _TRIBUTE_TITLE.fullmatch(event)
+        if not match:
+            continue
+        honoree = match.group(1).strip(" ,;-")
+        if not honoree or len(event) > 100 or looks_like_sentence_prose_line(event):
+            continue
+        if performer:
+            if (len(performer) > 80 or looks_like_sentence_prose_line(performer)
+                    or TECH.search(performer) or is_recording_position(performer)):
+                continue
+        elif sum(bool(_LINEUP_ENTRY.match(v)) for v in lines[index+1:]) >= 2:
+            performer = "Various Artists"
+        elif index and len(lines[index-1].split(",")) >= 3 and not TECH.search(lines[index-1]):
+            # A separate comma-listed lineup before the tribute title.
+            performer = "Various Artists"
+        return TributeContext(performer, event, honoree)
+    return None
 
 
 def _key(value: str) -> str:
@@ -107,7 +170,7 @@ def _candidate(raw: str, show: ResolvedShow, *, explicit: bool = False, bounded:
         return ""
     if re.search(r"[<>:\\/|?*\x00-\x1f]", value):
         return ""
-    if any(_key(value) == _key(field) for field in (show.artist, show.location, show.date)) or (
+    if any(_key(value).removeprefix("the ") == _key(field).removeprefix("the ") for field in (show.artist, show.location, show.date)) or (
             show.location and _contains(show.location, value)):
         return ""
     if (show.venue and _contains(value, show.venue) and _key(value) != _key(show.venue)):

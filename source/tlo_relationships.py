@@ -236,7 +236,8 @@ def _nonoverlap(left: tuple[str, ...], right: tuple[str, ...]) -> bool:
 
 
 def _venue_key(value: str) -> str:
-    return re.sub(r"^the ", "", _comparison_key(split_trailing_parenthetical_groups(value)[0]))
+    value = re.sub(r"^the ", "", _comparison_key(split_trailing_parenthetical_groups(value)[0]))
+    return re.sub(r"\b(theatre|centre)\b", lambda m: {"theatre": "theater", "centre": "center"}[m.group()], value)
 
 
 def _similar_venue(left: str, right: str) -> bool:
