@@ -7,7 +7,7 @@ import hashlib
 from pathlib import Path
 import re
 
-MASTER_NAMES = ('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
+MASTER_NAMES = ('artists.sqlite', 'cities.sqlite', 'venues.sqlite', 'events.txt')
 MARKER = 'Native staged reference master SHA-256:'
 
 

@@ -471,10 +471,20 @@ def preview_operation(
     tag_jobs=None,
     sample_limit: Optional[int] = None,
     cancel_check=None,
+    preserve_event_vocabulary: bool = False,
 ) -> PreviewResult:
     """Resolve show metadata and planned tags without changing user content."""
+    from tlo_event_vocabulary import event_vocabulary_for_config, refresh_event_vocabulary
+    config = copy.copy(config)
+    config.dry_run = True
+    if preserve_event_vocabulary:
+        event_vocabulary_for_config(config)
+    else:
+        refresh_event_vocabulary(config)
     started = time.monotonic()
     result = PreviewResult(operation=operation)
+    if getattr(config, "event_vocabulary_warning", ""):
+        result.issues.append(RunIssue("Event vocabulary", config.event_vocabulary_warning, config.TLOHome, "warning", "preview"))
     tagger = operation.casefold().startswith("tag")
     tag_job_map = {}
     if tagger and tag_jobs is not None:
@@ -801,10 +811,16 @@ def preview_add_shows(
     from tlo_postprocess import _adjust_show_name_for_output
     from tlo_tag_lib import _album_for_record, build_dry_run_group_plan
 
+    from tlo_event_vocabulary import refresh_event_vocabulary
+    config = copy.copy(config)
+    config.dry_run = True
+    refresh_event_vocabulary(config)
     started = time.monotonic()
     duplicate_mode = str(mode or "new").strip().lower().startswith("dup")
     operation = "Add Shows - Potential Duplicate/Upgrades Dry Run" if duplicate_mode else "Add Shows - New Shows Dry Run"
     result = PreviewResult(operation=operation)
+    if getattr(config, "event_vocabulary_warning", ""):
+        result.issues.append(RunIssue("Event vocabulary", config.event_vocabulary_warning, config.TLOHome, "warning", "preview"))
     source_name = "dups" if duplicate_mode else "readyForXfer"
     default_root = os.path.join(str(getattr(config, "TLOHome", "") or ""), source_name)
     root = default_root if duplicate_mode else (str(search_path or "").strip() or default_root)

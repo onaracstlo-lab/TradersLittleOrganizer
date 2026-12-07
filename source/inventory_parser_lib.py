@@ -60,6 +60,8 @@ class Config:
     tag_copy_and_delete_path: str = ""
     rename_compliantly: bool = False
     add_identified_events: bool = False
+    event_vocabulary: object = None
+    event_vocabulary_warning: str = ""
     convert_shn: bool = False
     artist_in_album: bool = True
     delete_extra_tags: bool = False

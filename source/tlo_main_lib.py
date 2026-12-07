@@ -80,7 +80,7 @@ def _preflight_cross_root_show_identities(config) -> None:
     if not mutating:
         return
     config.relationship_lookup_cache = {}
-    preview = preview_operation(config, operation='Full Inventory', sample_limit=None)
+    preview = preview_operation(config, operation='Full Inventory', sample_limit=None, preserve_event_vocabulary=True)
     errors = [issue for issue in preview.issues if issue.severity == 'error']
     if errors or preview.truncated:
         detail = errors[0].message if errors else 'preview results were truncated'

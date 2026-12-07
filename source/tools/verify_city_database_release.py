@@ -26,6 +26,11 @@ def verify(zip_path: Path, source_root: Path, build: int) -> dict:
     if build >= 726:
         validate_venue(venue_master)
         venue_sha = hashlib.sha256(venue_master.read_bytes()).hexdigest()
+    if build >= 776:
+        from tools.stage_event_vocabulary import validate as validate_events
+        event_master = source_root / "TLO_DBs" / "events.txt"
+        validate_events(event_master)
+        event_sha = hashlib.sha256(event_master.read_bytes()).hexdigest()
     curated = master.read_bytes()
     expected_sha = hashlib.sha256(curated).hexdigest()
     with zipfile.ZipFile(zip_path) as archive:
@@ -48,6 +53,8 @@ def verify(zip_path: Path, source_root: Path, build: int) -> dict:
             raise ValueError('database_files manifest list missing')
         present = {name for name in names if name.startswith('TLO_DBs/') and not name.endswith('/')}
         wanted = ((DBS - ({'TLO_DBs/venues.txt'} if build >= 749 else set())) | ({"TLO_DBs/venues.sqlite"} if build >= 726 else set())) if included else set()
+        if build >= 776 and included:
+            wanted.add("TLO_DBs/events.txt")
         if present != wanted:
             raise ValueError(f'database files mismatch: expected {sorted(wanted)}, found {sorted(present)}')
         if set(declared) != {name.removeprefix('TLO_DBs/') for name in wanted} or len(declared) != len(wanted):
@@ -62,6 +69,8 @@ def verify(zip_path: Path, source_root: Path, build: int) -> dict:
                 raise ValueError('city database contents do not match curated source')
             if build >= 726 and hashlib.sha256(archive.read('TLO_DBs/venues.sqlite')).hexdigest() != venue_sha:
                 raise ValueError('venue database contents do not match curated source')
+            if build >= 776 and hashlib.sha256(archive.read('TLO_DBs/events.txt')).hexdigest() != event_sha:
+                raise ValueError('event vocabulary contents do not match curated source')
     return {'build':build,'kind':metadata.get('kind'),'databases_included':included,'city_sha256': expected_sha if included else None}
 
 def main():

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+from tests.event_fixture import fixture_vocabulary
 
 from tlo_event_detector import tribute_context
 from tlo_models import Candidate, ShowMetadata
@@ -22,7 +23,7 @@ def test_honoree_is_not_the_artist(tmp_path, header, honoree, performer, event, 
     assert context.performer==performer and context.event==event
     r=ShowMetadata(1,"Tributes "+day,str(tmp_path),str(p),1,artist=honoree,date=day)
     evidence={"artist":[Candidate(honoree,"path pattern:"+honoree,70)]}
-    config=SimpleNamespace(tlo_dbs_dir="",compliant=False,add_identified_events=True)
+    config=SimpleNamespace(tlo_dbs_dir="",compliant=False,add_identified_events=True,event_vocabulary=fixture_vocabulary())
     _apply_setlist_metadata_to_noncompliant_record(config,r,evidence,[],_matcher(honoree))
     assert r.artist==performer
     assert r.venue==venue and r.city==city and r.region==region

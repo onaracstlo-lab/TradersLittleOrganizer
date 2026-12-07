@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pytest
+from tests.event_fixture import fixture_vocabulary, write_event_fixture
 from mutagen.flac import FLAC
 
 from tlo_event_detector import ResolvedShow, detect_event
@@ -20,7 +21,7 @@ from tests.behavior.test_build700_venue_punctuation_idempotency import _prepare_
 from tests._city_fixture import city_db
 
 pytestmark = pytest.mark.behavior
-OPT_IN = SimpleNamespace(add_identified_events=True)
+OPT_IN = SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary())
 
 
 @pytest.mark.parametrize("song", ["Woodstock", "Memorial Day", "Thanksgiving Benefit", "River Festival"])
@@ -39,7 +40,7 @@ def test_weak_or_dedication_unlabelled_title_rejected(tmp_path, title):
     show = ResolvedShow(artist, "2025-01-01", "Great Hall", "Lexington, KY")
     path = tmp_path / "info.txt"
     path.write_text(f"{artist}\n{title}\n2025-01-01\nGreat Hall\nLexington, KY\n01. Song\n", encoding="utf-8")
-    assert not detect_event(show, setlist_files=(str(path),)).candidate
+    assert not detect_event(show, setlist_files=(str(path),), vocabulary=fixture_vocabulary()).candidate
 
 
 @pytest.mark.parametrize("venue", ["Veterans Memorial Coliseum", "Onondaga County War Memorial", "Asbury Park Convention Hall", "Festival Pier", "Henry J Kaiser Convention Center", "Horton Open Air Festival"])
@@ -94,7 +95,7 @@ def test_punctuation_and_existing_identity_preserved_with_conflict(tmp_path, tit
     again = record(tmp_path)
     again.main_dir_name = expected
     header(tmp_path, again, "Event: Other Festival\n01. Song\n")
-    _apply_resolved_event(again)
+    _apply_resolved_event(again, SimpleNamespace(event_vocabulary=fixture_vocabulary()))
     assert (again.event, again.show_name) == (title, expected)
 
 
@@ -122,7 +123,7 @@ def test_evidence_only_default_and_path_length_guard(tmp_path):
     rec = record(tmp_path)
     header(tmp_path, rec, "Event: River Festival\n01. Song\n")
     before = rec.show_name
-    _apply_resolved_event(rec)
+    _apply_resolved_event(rec, SimpleNamespace(event_vocabulary=fixture_vocabulary()))
     assert not rec.event and rec.show_name == before and rec.evidence["event"]
     rec.main_dir_path = str(tmp_path / ("a" * 220) / rec.main_dir_name)
     _apply_resolved_event(rec, OPT_IN)
@@ -146,6 +147,7 @@ def test_four_real_cli_passes_preserve_folder_album_and_inventory(tmp_path, titl
     (folder / "info.txt").write_text(content, encoding="utf-8")
     shutil.copy2(FLAC_FIXTURE, folder / "01.flac")
     _prepare_db(home)
+    write_event_fixture(home)
     city_db(home / "TLO_DBs" / "cities.sqlite", [("Ithaca", "NY", ())])
     from tlo_volume_label import resolve_volume_label
     actual_label = resolve_volume_label(str(music)).label
@@ -174,6 +176,7 @@ def test_add_shows_preview_execution_and_search_agree(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     _prepare_db(home)
+    write_event_fixture(home)
     city_db(home / "TLO_DBs" / "cities.sqlite", [("Ithaca", "NY", ())])
     base = "Grateful Dead 1977-05-08 Barton Hall, Cornell University Ithaca, NY"
     expected = base.replace("1977-05-08 ", "1977-05-08 Jazz Fest - Day 2 ")
@@ -206,7 +209,7 @@ def test_upgrade_existing_bootlist_identity_protected_before_mutation(tmp_path):
     before = rec.show_name
     write_bootlist(str(tmp_path), [{"Show": before, "VolumePath": "[TEST] " + stored_path(str(tmp_path), "TEST", rec.main_dir_path)}])
     header(tmp_path, rec, "Event: River Festival\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(TLOHome=str(tmp_path), add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(TLOHome=str(tmp_path), event_vocabulary=fixture_vocabulary(), add_identified_events=True))
     assert rec.show_name == before and not rec.event and rec.evidence["event"]
     assert any("existing inventory protected" in note for note in rec.observations)
     assert event_component("River Festival", before) == "River Festival"
@@ -219,7 +222,7 @@ def test_prior_event_from_tag_only_run_survives_missing_or_conflicting_setlist(t
     rec.volume_label = "TEST"
     expected = rec.show_name.replace(rec.date + " ", rec.date + " Jazz Fest - Day 2 ", 1)
     write_bootlist(str(tmp_path), [{"Show": expected, "VolumePath": "[TEST] " + stored_path(str(tmp_path), "TEST", rec.main_dir_path)}])
-    config = SimpleNamespace(TLOHome=str(tmp_path), add_identified_events=False)
+    config = SimpleNamespace(TLOHome=str(tmp_path), event_vocabulary=fixture_vocabulary(), add_identified_events=False)
     _apply_resolved_event(rec, config)
     assert (rec.show_name, rec.event) == (expected, "Jazz Fest - Day 2")
     again = record(tmp_path)

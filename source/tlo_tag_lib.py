@@ -1,6 +1,7 @@
 """Tagging engine and shared tagging/conversion helpers."""
 
 from tlo_event_detector import event_component
+from tlo_event_vocabulary import refresh_event_vocabulary
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
 
@@ -6029,6 +6030,7 @@ def run_tagger_jobs(config: Config, jobs, emit: Optional[Callable[[str], None]] 
     # populated until logging sets up the TLOHome-derived locations.
     setup_logging(config)
     validate_required_databases(config)
+    refresh_event_vocabulary(config)
     artist_matcher = load_artist_matcher(config)
     tag_emit = _build_tag_log_emit(config, emit)
 
@@ -6067,7 +6069,7 @@ def run_tagger_jobs(config: Config, jobs, emit: Optional[Callable[[str], None]] 
     if len(job_list) > 1:
         config.relationship_lookup_cache = {}
         from tlo_ux import preview_operation
-        preview = preview_operation(config, operation="Tag", tag_jobs=job_list, sample_limit=None)
+        preview = preview_operation(config, operation="Tag", tag_jobs=job_list, sample_limit=None, preserve_event_vocabulary=True)
         if preview.truncated or any(issue.severity == "error" for issue in preview.issues):
             raise TaggerError("Multi-root Tag relationship preflight incomplete; no mutation performed")
         by_show = {}
@@ -6201,6 +6203,7 @@ def run_tagger(
     tagging_path = resolve_tagging_path(config.TLOHome, tag_path=tag_path)
     setup_logging(config)
     validate_required_databases(config)
+    refresh_event_vocabulary(config)
     config.current_search_path = os.path.normpath(tagging_path)
     config.current_search_index = 1
     config.current_slam = ""

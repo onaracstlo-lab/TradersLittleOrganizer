@@ -1,0 +1,22 @@
+TLO v2.0 Build 777 / Process v187 — SOURCE CANDIDATE, NOT RELEASE-ATTESTED
+
+LOCAL ACCEPTANCE — 2026-12-06 (America/New_York)
+CPython 3.13.5, exact requirements-build.txt hash-pinned environment: 3665 passed, 0 failed, 191 skipped, 8 subtests passed (76.36 s).
+CPython 3.12.16 compatibility suite: 3665 passed, 0 failed, 191 skipped, 8 subtests passed (84.20 s).
+Process suite on CPython 3.13.5: 231 passed, 0 failed, 24 skipped, 2 subtests passed (2.43 s).
+Process suite on CPython 3.12.16: 231 passed, 0 failed, 24 skipped, 2 subtests passed (2.95 s).
+Focused external-event and audit-pin suite: 11 passed. Explicit LF and CRLF cases both pass. Reproduction proves the previous byte replacement did nothing on CRLF.
+Python compilation: 508 application and 54 process files compiled on both local interpreters, zero errors.
+Ruff 0.16.10: PASS; F/E9 checks, including unused imports, undefined names and unused locals.
+Current documentation, requirements catalog traceability, raw source data exclusion and 25 explicit release dispositions: PASS.
+Linux/macOS shell syntax and hosted workflow YAML parse: PASS.
+
+SECURITY AUDIT — Run 47731001843 correction
+The failed Windows suite stopped at 2864 passed, 79 skipped and 1 failure (8 subtests passed). Linux/macOS strict audit rejected 30 filelock 4.2.1 vulnerabilities.
+Build 777 pins filelock 4.3.3 (audit-only dependency) to the official universal wheel SHA-256:
+a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3
+Provenance: https://pypi.org/project/filelock/4.3.3/#files (verified published wheel checksum and independently downloaded wheel).
+CPython 3.13.5 isolated local audit environment: pip 26.2.1, pip-audit 2.10.1; full requirements-audit.txt installation with --no-deps --require-hashes --only-binary=:all: passed, and pip check found no broken requirements.
+Actual strict audit commands, unchanged flags --require-hashes --no-deps --disable-pip --strict, returned success for the audit toolchain lock, build lock, and marker-neutral build lock: each reported no known vulnerabilities.
+Cross-target download of all 27 exact hash-pinned audit wheels succeeded for win_amd64 and macosx_11_0_arm64 using Python 3.13 compatibility tags. This verifies availability/hashes, not native execution.
+Actual native hosted CPython 3.13.16 bootstrap, native Windows/macOS/Linux tests, native scan/signing and MSI installation remain mandatory. The local suite skips cases requiring external reference masters, native operating systems, encoder or GUI display. The intentional duplicate-ZIP-member fixture produces one warning. No user reference master changed. No native release success is asserted.

@@ -9,6 +9,7 @@ from concurrent.futures.process import BrokenProcessPool
 from console_output_lib import console_print
 from inventory_list_lib import prepare_inventory_items
 from tlo_artist_db import load_artist_matcher
+from tlo_event_vocabulary import refresh_event_vocabulary
 from logging_lib import allocate_log_tokens
 from tlo_search_path_runner import run_search_path, run_search_path_group_job
 from tlo_volume_label import resolve_physical_drive_id
@@ -82,6 +83,8 @@ def _config_snapshot(config, force_silent=False):
         "relationship_lookup_cache": getattr(config, "relationship_lookup_cache", None),
         "runtime_cancel_proxy": None,
         "add_identified_events": getattr(config, "add_identified_events", False),
+        "event_vocabulary": getattr(config, "event_vocabulary", None),
+        "event_vocabulary_warning": getattr(config, "event_vocabulary_warning", ""),
         "inventory_volume_actions": dict(getattr(config, "inventory_volume_actions", {}) or {}),
         "volume_action_callback": None,
         "capacity_alert_callback": None,
@@ -391,6 +394,7 @@ def _aggregate_completed_parallel_results(config, completed):
 
 
 def walk_trees(config):
+    refresh_event_vocabulary(config)
     config.current_corruption_removed_paths = []
     config.current_copy_delete_outcomes = []
     config.current_metadata_records_ready = False

@@ -1,7 +1,7 @@
 {
-  "build": 775,
+  "build": 777,
   "reviewed_baseline": 685,
-  "scope": "Build 749: Address Build 746 review: fail-closed copy reversal using immutable completion evidence; normalized hardware placeholders; isolated Add Shows discovery; markerless ancestor resolution; portable reverse parsing and case preservation; validated migration; compact identity history and improved registration. Remove obsolete venue text catalog; stage exactly three external SQLite masters, with backed-up data repair and quality checks. Correct duplicate-repair requirements. Native acceptance pending.",
+  "scope": "Build 777: CRLF/LF external event regression and patched audit-only filelock. Historical Build 749 review findings retained; native acceptance pending.",
   "findings": {
     "H1": {
       "status": "fixed",

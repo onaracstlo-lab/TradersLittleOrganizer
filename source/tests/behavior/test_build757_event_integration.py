@@ -3,6 +3,7 @@ from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 
 import pytest
+from tests.event_fixture import fixture_vocabulary
 
 from tlo_event_detector import ResolvedShow, detect_event
 from tlo_models import ShowMetadata
@@ -34,7 +35,7 @@ def test_no_tour_extraction(tmp_path, label, tour):
     rec = record(tmp_path)
     before = rec.show_name
     header(tmp_path, rec, f"Todd Rundgren\n2019-06-23\n{label}{tour}\nHouse of Blues\nDallas, TX\nFloor, 60' from stage, slightly right of center\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert rec.show_name == before
     assert not rec.event and not rec.evidence.get("event")
     assert (rec.artist, rec.date, rec.venue, rec.location) == ("Todd Rundgren", "2019-06-23", "House of Blues", "Dallas, TX")
@@ -55,7 +56,7 @@ def test_recording_positions_are_not_geography(tmp_path):
 def test_technical_parentheticals(tmp_path, artist, date, venue, location, suffix):
     rec = record(tmp_path, artist, date, venue, location, suffix)
     before = rec.show_name
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.event and rec.show_name == before
 
 
@@ -63,7 +64,7 @@ def test_horton_keeps_location_and_suffix(tmp_path):
     rec = record(tmp_path, "Rory Gallagher", "1978-07-04", "Horton Open Air Festival", "Horton, Norway", "(78m)")
     rec.main_dir_name = "Rory Gallagher 1978-07-04 Horton Open Air Festival AUD(78m)Horton, Norway"
     before = rec.show_name
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert rec.event == "Horton Open Air Festival"
     assert rec.location == "Horton, Norway"
     assert rec.show_name == before
@@ -72,7 +73,7 @@ def test_horton_keeps_location_and_suffix(tmp_path):
 def test_benefit_compilation_keeps_artist_and_suffix(tmp_path):
     rec = record(tmp_path, "Benefit", "2010-10-24", "Shoreline Amphitheater", "Mountain View, CA", "(24) (mtx) (late) (early)")
     header(tmp_path, rec, "Bridge School Benefit\nOct 24, 2010\nShoreline Amphitheater\nMountain View, CA\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert rec.event == "Bridge School Benefit"
     assert rec.artist == "Benefit"
     assert rec.show_name == "Benefit 2010-10-24 Bridge School Benefit Shoreline Amphitheater Mountain View, CA (24) (mtx) (late) (early)"
@@ -85,7 +86,7 @@ def test_competing_candidates_never_change_name(tmp_path):
     rec = record(tmp_path)
     before = rec.show_name
     header(tmp_path, rec, "Event: River Festival\nEvent: Valley Festival\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.event and rec.show_name == before
     assert len(rec.evidence["event"]) == 2
     assert not rec.show_in_conflict  # core metadata conflict state unchanged
@@ -100,7 +101,7 @@ def test_existing_album_compilation_or_conflict_untouched(tmp_path, attr, value)
     setattr(rec, attr, value)
     header(tmp_path, rec, "Event: River Festival\n01. Song\n")
     before = rec.show_name
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.event and rec.show_name == before
     assert getattr(rec, attr) == value
 
@@ -111,14 +112,14 @@ def test_resolved_inputs_immutable_and_tracks_ignored(tmp_path):
         frozen.location = "Other"
     path = tmp_path / "info.txt"
     path.write_text("Artist\n2000-01-01\nVenue\nCity, TX\n01. Song\nEvent: Fake Festival\n", encoding="utf-8")
-    assert not detect_event(frozen, setlist_files=(str(path),)).candidate
+    assert not detect_event(frozen, setlist_files=(str(path),), vocabulary=fixture_vocabulary()).candidate
 
 
 def test_missing_geo_does_not_trigger_rename(tmp_path):
     rec = record(tmp_path, location="")
     header(tmp_path, rec, "Event: River Festival\n01. Song\n")
     before = rec.show_name
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.event and rec.show_name == before
     assert rec.evidence["event"]
 
@@ -150,6 +151,7 @@ def test_normal_pipeline_with_real_sqlite_fixture(tmp_path, artist, date, venue,
     text = f"Artist: {artist}\nDate: {date}\nVenue: {venue}\nLocation: {location}\n{extra}\n01. Song\n"
     config = _config(tmp_path)
     config.add_identified_events = True
+    config.event_vocabulary = fixture_vocabulary()
     result, _, unresolved = _extract_metadata_for_group(config, _group(tmp_path, leaf, text), matcher)
     assert (result.artist, result.date, result.venue, result.location, result.event) == (artist, date, venue, location, event)
     assert not unresolved
@@ -165,7 +167,7 @@ def test_normal_pipeline_with_real_sqlite_fixture(tmp_path, artist, date, venue,
 
 def test_nested_recording_note_not_event(tmp_path):
     rec = record(tmp_path, suffix="(AUD (River Festival))")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.event
 
 
@@ -182,7 +184,7 @@ def test_unresolved_compilation_keeps_candidate_as_evidence_only(tmp_path):
     rec = record(tmp_path, artist="", date="2010-10-24", venue="Shoreline Amphitheater", location="Mountain View, CA")
     rec.show_name = ""
     header(tmp_path, rec, "Bridge School Benefit\n2010-10-24\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.artist and not rec.show_name and not rec.event
     assert rec.evidence["event"][0].value == "Bridge School Benefit"
 
@@ -190,7 +192,7 @@ def test_unresolved_compilation_keeps_candidate_as_evidence_only(tmp_path):
 def test_mismatched_setlist_explicit_date_cannot_add_event(tmp_path):
     rec = record(tmp_path)
     header(tmp_path, rec, "Event: River Festival\nDate: 2018-06-23\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert not rec.event
 
 
@@ -201,7 +203,7 @@ def test_embedded_recording_duration_is_losslessly_preserved(tmp_path):
     rec = record(tmp_path, "Rory Gallagher", "1978-07-04", "Horton Open Air Festival", "Horton, Norway")
     rec.main_dir_name = "Rory Gallagher 1978-07-04 Horton Open Air Festival AUD(78m)Horton, Norway"
     _protect_embedded_recording_duration(rec)
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert rec.show_name == "Rory Gallagher 1978-07-04 Horton Open Air Festival Horton, Norway (AUD) (78m)"
     assert safe_rename_target(rec.main_dir_name, rec.show_name, artist=rec.artist, date=rec.date)[0] == rec.show_name
 
@@ -221,7 +223,7 @@ def test_event_log_roundtrip_and_generated_header(tmp_path):
 
     rec = record(tmp_path)
     header(tmp_path, rec, "Event: River Festival\n01. Song\n")
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     logs = Path(logs_dir_for_home(str(tmp_path)))
     logs.mkdir(parents=True, exist_ok=True)
     (logs / "metaN.log").write_text("\n".join(_format_show_metadata_log_lines(rec, [])) + "\n", encoding="utf-8")
@@ -236,13 +238,13 @@ def test_unbounded_folder_text_cannot_replace_resolved_place(tmp_path):
     rec = record(tmp_path)
     rec.main_dir_name = "Todd Rundgren 2019-06-23 River Festival Other Venue Houston, TX"
     before = rec.show_name
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert rec.show_name == before and not rec.event
 
 
 def test_bounded_folder_residual_can_supply_event(tmp_path):
     rec = record(tmp_path)
     rec.main_dir_name = "Todd Rundgren 2019-06-23 River Festival House of Blues Dallas, TX"
-    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True))
+    _apply_resolved_event(rec, SimpleNamespace(add_identified_events=True, event_vocabulary=fixture_vocabulary()))
     assert rec.event == "River Festival"
     assert rec.show_name == rec.main_dir_name

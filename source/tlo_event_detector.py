@@ -17,25 +17,10 @@ from tlo_setlist_metadata_lookup import (
 from tlo_text_utils import compact_ws, read_text_file_sample, standard_ascii_text
 from tlo_recording_position import is_recording_position
 
-# Strong signals from preview v5. Weak generic live/concert/night/session
-# words are not sufficient to identify an event. Tours are explicit vetoes.
-TRIGGER = re.compile(
-    r"\b(?:festival(?:s)?|fest|festiva|jamboree|benefits?(?: concert)?|"
-    r"tributes?(?: concert)?|birthday (?:bash|jam)|legacy celebration|celebrating|celebration(?: of life)?|battle of the bands|"
-    r"fundraiser|fund raiser|telethon|showcase|convention|conference|symposium|"
-    r"anniversary|memorial|concert for|in memory of|in hono[u]?r of)\b", re.I)
-NAMED = re.compile(
-    r"\b(?:Bridge School Benefit|Woodstock|Live Aid|Farm Aid|Live 8|"
-    r"Concert for Bangladesh|The Last Waltz|Monsters of Rock|Lollapalooza|"
-    r"Bonnaroo|Coachella)\b", re.I)
-WEAK = re.compile(r"\b(?:tributes?|anniversary|memorial|showcase|convention|conference|symposium)\b", re.I)
-DEDICATION = re.compile(r"^\s*in (?:memory|hono[u]?r) of\b", re.I)
-TOUR = re.compile(r"\b(?:tour|tours|touring)\b", re.I)
-NON_EVENT = re.compile(
-    r"\b(?:concert halls?|festival (?:hall|theatre|theater|grounds|site|stage)|"
-    r"memorial (?:gym(?:nasium)?|hall|auditorium|stadium|arena|park|theatre|"
-    r"theater|field|cent[er]+|centre|coliseum)|tribute band|live album|"
-    r"war memorial|convention (?:hall|cent(?:er|re))|festival pier|memorial coliseum)\b", re.I)
+# The vocabulary is loaded from events.txt; structural and technical
+# safeguards remain code-owned and cannot be disabled by editing the file.
+from tlo_event_vocabulary import EventVocabulary, EMPTY_EVENT_VOCABULARY
+
 TECH = re.compile(
     r"\b(?:aud|sbd|mtx|matrix|soundboard|audience|flac\d*|shn|wav|mp3|"
     r"source|lineage|transfer|taper|microphones?|mk\s*\d+|\d{2}\s*[-/]\s*44\.1|"
@@ -45,13 +30,6 @@ STOP = re.compile(
     r"notes?|equipment|checksums?|fingerprints?|performers|line[- ]?up|"
     r"setlist|tracklist|tracks)\s*(?::|=|$)", re.I)
 EXPLICIT = re.compile(r"^\s*(?:event|festival|event info)\s*[:=]\s*(.+)$", re.I)
-GENERIC = set("annual yearly first second third music musical live show concert "
-              "concerts festival festivals fest festiva benefit benefits tribute tributes anniversary "
-              "memorial event fundraiser telethon showcase conference convention "
-              "symposium jamboree birthday bash celebration life of the a an for "
-              "in honor honour memory battle bands".split())
-
-
 @dataclass(frozen=True)
 class ResolvedShow:
     artist: str
@@ -83,6 +61,8 @@ class TributeContext:
     honoree: str
 
 
+# Performer/honoree grammar is identity protection, independent of event display.
+_TRIBUTE_TOUR = re.compile(r"\b(?:tour|tours|touring)\b", re.I)
 _TRIBUTE_TITLE = re.compile(r"(?i)^(?:(?:an? |all[- ]star )?tribute to |celebrating |celebration of |for )(.+)$")
 _NAMED_TRIBUTE_ACT = re.compile(r"(?i)^(.+?)\s*[:–—-]\s*(tribute to .+)$")
 _FEATURED_TRIBUTE_ACT = re.compile(r"(?i)^(tribute to .+?)\s+(?:featuring|feat\.?)\s+(.+)$")
@@ -107,7 +87,7 @@ def tribute_context(path: str) -> TributeContext | None:
         if len(lines) >= 18:
             break
     for index, line in enumerate(lines[:4]):
-        if TOUR.search(line) or TECH.search(line):
+        if _TRIBUTE_TOUR.search(line) or TECH.search(line):
             continue
         # A title can be followed by an unmistakable full year-first date.
         line = re.split(r"\s+[-–—]\s+(?:(?:19|20)\d{2}[- /.]\d{1,2}[- /.]\d{1,2})\b", line, maxsplit=1)[0]
@@ -159,11 +139,11 @@ def _remove_field(text: str, field: str) -> str:
     return re.sub(pattern, " | ", text, flags=re.I)
 
 
-def _candidate(raw: str, show: ResolvedShow, *, explicit: bool = False, bounded: bool = False) -> str:
+def _candidate(raw: str, show: ResolvedShow, vocabulary: EventVocabulary, *, explicit: bool = False, bounded: bool = False) -> str:
     value = compact_ws(raw.strip(" \t*#~=\"'|;,-"))
     if not value or len(value) > 100 or len(value.split()) > 14:
         return ""
-    if DEDICATION.search(value) or TOUR.search(value) or NON_EVENT.search(value) or TECH.search(value) or is_recording_position(value):
+    if vocabulary.dedication.search(value) or vocabulary.exclusions.search(value) or TECH.search(value) or is_recording_position(value):
         return ""
     if value.startswith("@") or re.search(r"\b(?:gymnasium|gym|amphitheat[er]+|"
                                            r"auditorium|stadium|arena|theatre|theater)\b", value, re.I):
@@ -180,12 +160,12 @@ def _candidate(raw: str, show: ResolvedShow, *, explicit: bool = False, bounded:
     if show.artist and _key(value).startswith(_key(show.artist) + " ") and re.search(r"\s[-–—]\s", value):
         return ""
     if not explicit and not bounded and (
-            WEAK.search(value) or len(_key(value).split()) == 1
-            or (re.search(r"\bbenefit\b", value, re.I) and len(_key(value).split()) <= 2 and not NAMED.search(value))):
+            vocabulary.weak.search(value) or len(_key(value).split()) == 1
+            or (vocabulary.short_title.search(value) and len(_key(value).split()) <= 2 and not vocabulary.named.search(value))):
         return ""
-    if not (TRIGGER.search(value) or NAMED.search(value)):
+    if not (vocabulary.triggers.search(value) or vocabulary.named.search(value)):
         return ""
-    if not NAMED.search(value) and not any(w not in GENERIC and not w.isdigit()
+    if not vocabulary.named.search(value) and not any(w not in vocabulary.generic and not w.isdigit()
                                           and not re.fullmatch(r"\d+(?:st|nd|rd|th)", w)
                                           for w in _key(value).split()):
         return ""
@@ -196,15 +176,15 @@ def _candidate(raw: str, show: ResolvedShow, *, explicit: bool = False, bounded:
     if any(c.isalpha() and ord(c) > 127 and ("LATIN" not in unicodedata.name(c, "") or not standard_ascii_text(c)) for c in value):
         return ""
     folded = standard_ascii_text(value)
-    if not folded or not (TRIGGER.search(folded) or NAMED.search(folded)):
+    if not folded or not (vocabulary.triggers.search(folded) or vocabulary.named.search(folded)):
         return ""
-    if not NAMED.search(folded) and not any(w not in GENERIC and not w.isdigit()
+    if not vocabulary.named.search(folded) and not any(w not in vocabulary.generic and not w.isdigit()
             and not re.fullmatch(r"\d+(?:st|nd|rd|th)", w) for w in _key(folded).split()):
         return ""
     return folded
 
 
-def _folder_candidates(folder: str, show: ResolvedShow) -> list[EventEvidence]:
+def _folder_candidates(folder: str, show: ResolvedShow, vocabulary: EventVocabulary) -> list[EventEvidence]:
     # Require the resolved date to bound the leaf. Never scan unrelated parents.
     date_match = re.search(r"(?<!\d)" + re.escape(show.date) + r"(?!\d)", folder)
     if not date_match:
@@ -252,13 +232,13 @@ def _folder_candidates(folder: str, show: ResolvedShow) -> list[EventEvidence]:
             # a real event title must round-trip without fragmenting it.
             segments = residual.split("|")
         for segment in segments:
-            value = _candidate(segment, show, bounded=True)
+            value = _candidate(segment, show, vocabulary, bounded=True)
             if value:
                 results.append(EventEvidence(value, "folder:bounded-residue", 90, part))
     return results
 
 
-def _setlist_candidates(path: str, show: ResolvedShow, folder_keys: set[str]) -> list[EventEvidence]:
+def _setlist_candidates(path: str, show: ResolvedShow, folder_keys: set[str], vocabulary: EventVocabulary) -> list[EventEvidence]:
     if not path:
         return []
     results = []
@@ -314,25 +294,26 @@ def _setlist_candidates(path: str, show: ResolvedShow, folder_keys: set[str]) ->
         if not explicit and ("," in raw or "(" in raw or ")" in raw or
                              re.search(r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}", raw)):
             continue
-        value = _candidate(raw, show, explicit=bool(explicit), bounded=_key(raw) in folder_keys)
+        value = _candidate(raw, show, vocabulary, explicit=bool(explicit), bounded=_key(raw) in folder_keys)
         if value:
             results.append(EventEvidence(value, f"setlist:{path}:{line_no}",
                                          95 if explicit else 85, raw_line))
     return results
 
 
-def detect_event(show: ResolvedShow, *, folder: str = "", setlist_files: tuple[str, ...] = ()) -> EventDecision:
+def detect_event(show: ResolvedShow, *, folder: str = "", setlist_files: tuple[str, ...] = (), vocabulary: EventVocabulary | None = None) -> EventDecision:
     """Return evidence only. The caller owns conflict handling and naming."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", show.date):
         return EventDecision()
-    candidates = _folder_candidates(folder, show)
+    vocabulary = vocabulary or EMPTY_EVENT_VOCABULARY
+    candidates = _folder_candidates(folder, show, vocabulary)
     folder_keys = {_key(item.value) for item in candidates}
     folder_existing = candidates[0].value if len(folder_keys) == 1 else ""
     for path in dict.fromkeys(setlist_files):
-        candidates.extend(_setlist_candidates(path, show, folder_keys))
+        candidates.extend(_setlist_candidates(path, show, folder_keys, vocabulary))
     # A true festival may itself be the resolved venue. It is not an
     # independent competing proposal and must not block a separate event.
-    existing = _candidate(show.venue, show, bounded=True)
+    existing = _candidate(show.venue, show, vocabulary, bounded=True)
     if existing and (not candidates or _key(existing) in {_key(item.value) for item in candidates}):
         candidates.append(EventEvidence(existing, "resolved-venue", 90, show.venue))
     groups: dict[str, list[EventEvidence]] = {}

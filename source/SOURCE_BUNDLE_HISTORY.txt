@@ -1,3 +1,5 @@
+Build 777 / Process v187: portable event reload test and audit-only filelock security upgrade.
+Build 776 / Process v186: external read-only managed event vocabulary.
 Build 775 / Process v185: Recording relationship preservation and transfer reconciliation.
 Build 774 / Process v185: Tribute performers and event context.
 Build 773 / Process v185: Structured setlist headers and safe metadata correction.

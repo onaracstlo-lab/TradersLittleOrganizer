@@ -1,0 +1,52 @@
+# Synthetic test data; not a distribution master.
+[Triggers]
+festival
+fest
+benefit
+tribute
+memorial
+anniversary
+[Named Events]
+Bridge School Benefit
+Woodstock
+Live Aid
+Live 8
+Farm Aid
+Bonnaroo
+[Exclusions]
+tour
+tours
+touring
+memorial coliseum
+memorial gym
+memorial stadium
+convention hall
+festival pier
+convention center
+tribute band
+[Weak Triggers]
+tribute
+memorial
+anniversary
+[Short Title Triggers]
+benefit
+[Dedication Prefixes]
+in memory of
+in honor of
+in honour of
+[Generic Words]
+music
+live
+show
+concert
+festival
+fest
+benefit
+tribute
+memorial
+anniversary
+the
+a
+of
+for
+in

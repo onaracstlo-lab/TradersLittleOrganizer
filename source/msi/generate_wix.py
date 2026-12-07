@@ -28,7 +28,7 @@ PER_USER_COMPONENTS_KEY = r"Software\TradersLittleOrganizer\Installer\Components
 # Installer payloads contain distributable templates only; user state lives in
 # TLOHome, outside the MSI-owned install directory. Uninstall should be clean.
 PRESERVE_NAMES = set()
-MANAGED_DATABASES = ("artists.sqlite", "cities.sqlite", "venues.sqlite")
+MANAGED_DATABASES = ("artists.sqlite", "cities.sqlite", "venues.sqlite", "events.txt")
 
 
 def elt(parent, name, **attrs):

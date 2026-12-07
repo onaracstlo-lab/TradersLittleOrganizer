@@ -8,6 +8,7 @@ from tlo_diagnostics import debug_suppressed_exception
 from tlo_bootlist_volume_policy import bootlist_path, read_bootlist_rows, normalize_path_for_compare, volume_key
 from tlo_storage_identities import stored_path
 from tlo_event_detector import ResolvedShow, detect_event, event_component, tribute_context
+from tlo_event_vocabulary import event_vocabulary_for_config
 from tlo_recording_position import is_recording_position
 from tlo_text_utils import read_text_file_full
 import json
@@ -5869,7 +5870,8 @@ def _apply_resolved_event(record: ShowMetadata, config=None, group=None) -> None
         return
     resolved = ResolvedShow(record.artist, record.date, record.venue, record.location)
     paths = tuple(dict.fromkeys(path for path in [record.setlist_file, *record.setlist_files] if path))
-    decision = detect_event(resolved, folder=record.main_dir_name, setlist_files=paths)
+    vocabulary = event_vocabulary_for_config(config)
+    decision = detect_event(resolved, folder=record.main_dir_name, setlist_files=paths, vocabulary=vocabulary)
     for item in decision.evidence:
         record.evidence.setdefault("event", []).append(Candidate(item.value, item.source, item.confidence))
     # The inventory may already contain an event from a no-rename run.
@@ -5888,15 +5890,26 @@ def _apply_resolved_event(record: ShowMetadata, config=None, group=None) -> None
     if len(prior) == 1 and record.show_name.startswith(prefix + " "):
         old = next(iter(prior))
         if old != record.show_name:
-            old_decision = detect_event(resolved, folder=old)
+            old_decision = detect_event(resolved, folder=old, vocabulary=vocabulary)
             old_event = old_decision.existing
             if old_event and prefix + " " + old_event + record.show_name[len(prefix):] == old:
                 prior_event = old_event
                 record.evidence.setdefault("event", []).append(Candidate(old_event, "prior:exact-show-identity", 90))
+            elif old.startswith(prefix + " ") and old.endswith(record.show_name[len(prefix):]):
+                # A previously cataloged exact identity with unchanged artist,
+                # date, place and suffix must not be shortened merely because
+                # the external lexicon changed or is unavailable. Retention
+                # does not classify the old residue as a newly detected event.
+                suffix = record.show_name[len(prefix):]
+                residue = old[len(prefix) + 1:len(old) - len(suffix)]
+                if residue and residue == residue.strip() and old == prefix + " " + residue + suffix:
+                    record.show_name = old
+                    record.observations.append("event identification: prior exact catalog identity retained")
+                    return
     # A previously established identity wins only as retention, not as
     # independent metadata resolution or a new event proposal.
     tribute_events = {item.value for item in record.evidence.get("event", [])
-                      if item.source == "setlist:confirmed-tribute-performer"}
+                      if item.source == "setlist:confirmed-tribute-performer" and vocabulary.allows_title(item.value)}
     tribute_event = next(iter(tribute_events)) if len(tribute_events) == 1 else ""
     candidate = prior_event or decision.existing or decision.candidate or tribute_event
     if decision.ambiguous:

@@ -67,7 +67,7 @@ def test_msi_smoke_fixture_runs_before_signing_or_installing(tmp_path):
     directory.mkdir()
     _powershell(wrapper, directory)
     data = directory / "native test data"
-    for name in ("artists.sqlite", "cities.sqlite", "venues.sqlite"):
+    for name in ("artists.sqlite", "cities.sqlite", "venues.sqlite", "events.txt"):
         assert (data / "TLO_DBs" / name).read_text(encoding="utf-8-sig").strip() == "old user-modified master"
     for name in ("bootlist.csv", "tlo-preferences.ini", "TLO_DBs/unmanaged.txt", "logs/preserve.txt", "setlists/preserve.txt"):
         assert (data / name).read_text(encoding="utf-8-sig").strip() == "preserve user data"

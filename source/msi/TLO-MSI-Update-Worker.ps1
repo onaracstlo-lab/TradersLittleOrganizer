@@ -418,7 +418,7 @@ $installationSucceeded = $true
 if ((Get-TloConfiguredDataHome $root) -ine $dataHome) {
     throw "MSI did not preserve the intended TLOHome: $dataHome. Do not move or delete either folder; inspect the verbose MSI log: $log"
 }
-foreach ($db in @('artists.sqlite','cities.sqlite','venues.sqlite')) {
+foreach ($db in @('artists.sqlite','cities.sqlite','venues.sqlite','events.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dataHome ("TLO_DBs\" + $db)) -PathType Leaf)) {
         throw "MSI did not install the managed database at the intended TLOHome: $dataHome\TLO_DBs\$db. Log: $log"
     }

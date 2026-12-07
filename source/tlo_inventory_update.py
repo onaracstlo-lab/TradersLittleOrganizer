@@ -1,4 +1,5 @@
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
+from tlo_event_vocabulary import event_vocabulary_for_config, refresh_event_vocabulary
 __version__ = _TLO_CANONICAL_VERSION
 
 import base64
@@ -1641,6 +1642,7 @@ def prepare_add_shows_relationships(config, folders, artist_matcher, *, check_du
     routing the second part to dups merely because the first was staged.
     """
     from tlo_models import ShowMetadata
+    event_vocabulary_for_config(config)
     results, records, prepared, paths = {}, [], [], []
     for folder in folders:
         try:
@@ -1701,6 +1703,7 @@ def prepare_add_shows_relationships(config, folders, artist_matcher, *, check_du
 
 def process_new_shows(config, current_volume: str, check_duplicates: bool = True, search_path: str = "", *, progress_callback: Optional[Callable[[dict], None]] = None) -> Dict[str, object]:
     prepare_updater_config(config)
+    refresh_event_vocabulary(config)
     dirs = ensure_updater_directories(config.TLOHome)
     source_root = os.path.normpath(str(search_path or dirs["ready"]).strip())
     if not os.path.isdir(source_root):
@@ -1848,6 +1851,7 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
 
 def duplicate_work_items(config) -> List[Dict[str, object]]:
     prepare_updater_config(config)
+    refresh_event_vocabulary(config)
     dirs = ensure_updater_directories(config.TLOHome)
     artist_matcher = load_artist_matcher(config)
     items: List[Dict[str, object]] = []

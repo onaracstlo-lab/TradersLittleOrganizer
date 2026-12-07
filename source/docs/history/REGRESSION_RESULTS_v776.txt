@@ -1,0 +1,14 @@
+TLO v2.0 Build 776 / Process v186 — SOURCE CANDIDATE, NOT RELEASE-ATTESTED
+
+LOCAL ACCEPTANCE — 2026-12-06
+Application full suite: 3664 passed, 0 failed, 191 skipped, 8 subtests passed (84.01 s).
+Process full suite: 231 passed, 0 failed, 24 skipped, 2 subtests passed (2.97 s).
+Python source compilation: 508 application files and 54 process files compiled in memory; zero errors.
+Ruff 0.16.10: PASS; application checked-in F/E9 rules and process F/E9 checks including F401 unused imports, F821 undefined names and F841 unused locals.
+Release hygiene, requirements/catalog traceability and database-free source readiness (25 explicit dispositions): PASS.
+Focused event/tribute regression suite: 96 passed; the new external-master tests are included in the full application suite.
+Production events.txt UTF-8 validation and byte-for-byte staging to a distribution root: PASS.
+Local runtime: Python 3.12.16, pytest 9.1.1. Native pinned dependencies and all release/scan/signature gates remain unchanged.
+One application warning: the intentional duplicate ZIP-member rejection fixture.
+Skipped cases require external SQLite masters, native OS/PowerShell, media encoder, or graphical display. The source archive intentionally contains no production reference masters.
+Full native Windows/macOS/Linux packaging, signature/scan/installation acceptance and replay against the original broken.txt and clean3Inventory/boots tree remain unverified; original physical folders and authoritative SQLite masters were not available.

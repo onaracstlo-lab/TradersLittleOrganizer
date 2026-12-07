@@ -21,10 +21,12 @@ def main() -> int:
         from tools.stage_venue_database import validate as validate_venue
         if (ROOT / 'tlo_cities_embedded.py').exists():
             raise ValueError('embedded city reference present')
+        from tools.stage_event_vocabulary import validate as validate_events
+        validate_events(ROOT / "TLO_DBs" / "events.txt")
         validate(ROOT / 'TLO_DBs' / 'cities.sqlite')
         validate_venue(ROOT / 'TLO_DBs' / 'venues.sqlite')
     except (OSError, ValueError) as exc:
-        print(f'BLOCKED: physical SQLite reference database invalid: {exc}', file=sys.stderr)
+        print(f'BLOCKED: physical managed reference invalid: {exc}', file=sys.stderr)
         return 1
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
