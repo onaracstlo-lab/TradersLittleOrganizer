@@ -144,8 +144,7 @@ def test_add_new_shows_rename_uses_exact_setlist_confirmed_metadata(tmp_path):
     config = _config(tmp_path)
     config.rename_compliantly = True
     destination = _rename_add_shows_folder_compliantly(config, group["main_dir_path"], row)
-    # Build 683 safety policy: although the setlist resolves the Show metadata,
-    # the original city spelling and source/lineage tail must not be discarded.
-    assert Path(destination).name == NAME
+    # The resolved Show is authoritative; no second source-name veto.
+    assert Path(destination).name == record.show_name == row["show_name"]
     assert (Path(destination) / "info.txt").is_file()
     assert row["main_dir_path"] == destination

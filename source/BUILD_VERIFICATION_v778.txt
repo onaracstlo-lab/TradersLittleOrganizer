@@ -1,3 +1,10 @@
+TLO v2.0 Build 778 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v188.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 778.
+Ruff lint: lint not attested for the full GitHub Actions run.
+Local regression results: REGRESSION_RESULTS_v778.txt.
+
+Historical evidence (not current acceptance):
 TLO v2.0 Build 777 — NOT RELEASE-ATTESTED
 Companion TLO GitHub Build Process v187.
 Current source candidate; hosted acceptance is NOT ATTESTED for Build 777.

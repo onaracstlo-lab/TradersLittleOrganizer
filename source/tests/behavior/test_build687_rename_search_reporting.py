@@ -40,7 +40,7 @@ def test_unicode_and_month_rename_guard_preserves_identity():
         assert not accepted and reason, (source, target)
 
 
-def test_run_two_keeps_show_and_album_identity_when_punctuation_only_rename_skipped(tmp_path):
+def test_run_two_keeps_show_and_album_identity_when_punctuation_normalized(tmp_path):
     folder = 'Grateful Dead 1977-05-08 Barton Hall, Cornell University Ithaca, NY'
     source = tmp_path / folder
     source.mkdir()
@@ -53,16 +53,17 @@ def test_run_two_keeps_show_and_album_identity_when_punctuation_only_rename_skip
     new_group, new_record = tlo_tag_lib.prepare_inventory_tagging_target(
         SimpleNamespace(rename_compliantly=True, tag_copy_during_inventory=False),
         group, record, emit=events.append)
-    assert source.is_dir()
-    assert new_group['main_dir_path'] == str(source)
-    assert new_record.show_name == folder  # passed to tag ALBUM and postprocess Show
-    assert any('punctuation-only reduction' in event for event in events)
-    # A repeat is a no-op and preserves exact Show identity.
+    target = tmp_path / candidate
+    assert target.is_dir() and not source.exists()
+    assert new_group['main_dir_path'] == str(target)
+    assert new_record.show_name == candidate
+    assert any('RENAME_COMPLIANTLY: ' in event for event in events)
     again = []
     tlo_tag_lib.prepare_inventory_tagging_target(
         SimpleNamespace(rename_compliantly=True, tag_copy_during_inventory=False),
         new_group, new_record, emit=again.append)
-    assert new_record.show_name == folder and source.is_dir()
+    assert new_record.show_name == candidate and target.is_dir()
+    assert any('RENAME_COMPLIANTLY_UNCHANGED:' in event for event in again)
 
 
 def test_search_explicit_expressions_preserve_qualifiers_and_typographic_text():

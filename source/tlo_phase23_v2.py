@@ -244,7 +244,7 @@ def _merge_parenthetical_items(*values: str) -> str:
         cleaned = compact_ws(value)
         if not cleaned:
             continue
-        matches = [compact_ws(item) for item in balanced_parenthetical_groups(cleaned)]
+        matches = [compact_ws(item) for item in split_trailing_parenthetical_groups(cleaned)[1]]
         if not matches:
             matches = [cleaned]
         for item in matches:
@@ -10201,6 +10201,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
             except Exception as exc:
                 config.logs.tag("ERROR_TAG_TARGET_PREP: %s | rename/tag/copy-delete target preparation failed: %s", record.main_dir_path, exc)
                 tag_group_ready = False
+                if getattr(config, "rename_compliantly", False):
+                    unresolved_reasons.append(f"Rename Compliantly failed: {exc}")
                 if tag_copy_and_delete_enabled:
                     cleanup_failed = isinstance(exc, CopyDeleteCleanupError)
                     _copy_delete_issue(

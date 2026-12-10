@@ -67,7 +67,7 @@ from tlo_wrapper_rules import (
 )
 from tlo_tree_compare import has_exact_tree_match_in_family
 from tlo_folder_rename import folder_name_write_needed, rename_folder_exact_case, same_existing_entry
-from tlo_rename_safety import safe_rename_target, spaced_album_separator, safe_compliant_folder_name, verified_setlist_artist_for_rename, verified_setlist_place_replacements
+from tlo_rename_safety import resolved_show_target, commit_resolved_show_name, safe_compliant_folder_name
 from tlo_ffmpeg import bundled_ffmpeg_executable as _bundled_ffmpeg_executable
 
 
@@ -3033,19 +3033,8 @@ def _is_shn_audio_file(path_name: str) -> bool:
     return os.path.splitext(str(path_name or ""))[1].lower() in SHN_AUDIO_EXTENSIONS
 
 
-def _show_name_with_parentheticals(show_name: str, parentheticals: str) -> str:
-    value = compact_ws(str(show_name or ""))
-    suffix = compact_ws(str(parentheticals or ""))
-    if value and suffix and not value.endswith(suffix):
-        return compact_ws(f"{value} {suffix}")
-    return value
-
-
 def _compliant_rename_show_name_from_record(record) -> str:
-    show_name = _show_name_with_parentheticals(getattr(record, "show_name", ""), getattr(record, "parentheticals", ""))
-    return spaced_album_separator(show_name, getattr(record, "artist", ""), getattr(record, "date", ""))
-
-
+    return resolved_show_target(record)[0]
 
 
 def _folder_name_write_needed(source_root: str, target_name: str) -> bool:
@@ -3407,13 +3396,14 @@ def prepare_inventory_copy_delete_target(
         if any(is_tlo_work_directory(name) for name in directories):
             raise TaggerError(f"Copy/Delete refused: TLO recovery/work directory under {current}; move it to a safe separate location first")
     source_leaf = os.path.basename(source_root) or compact_ws(getattr(record, "main_dir_name", "")) or "TLO Show"
-    show_name = _compliant_rename_show_name_from_record(record)
-    use_compliant_name = not preserve_name and bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
-    proposed_leaf = safe_compliant_folder_name(show_name, fallback=source_leaf)
-    accepted_leaf, reason = safe_rename_target(source_leaf, proposed_leaf, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"), verified_setlist_artist=verified_setlist_artist_for_rename(record), verified_place_replacements=verified_setlist_place_replacements(record)) if use_compliant_name else ("", "")
-    if use_compliant_name and not accepted_leaf:
-        _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | {reason}")
-    destination_leaf = accepted_leaf or source_leaf
+    use_compliant_name = not preserve_name and bool(getattr(config, "rename_compliantly", False))
+    destination_leaf = source_leaf
+    if use_compliant_name:
+        destination_leaf, reason = resolved_show_target(record, source_leaf)
+        if not destination_leaf:
+            raise TaggerError(f"Rename Compliantly refused: {reason}")
+        commit_resolved_show_name(record, destination_leaf)
+    accepted_leaf = destination_leaf if use_compliant_name else ""
     from tlo_relationship_reverse import guard_master_directory_move
     guard_master_directory_move(getattr(config, "TLOHome", ""), source_root,
                                 os.path.join(destination_parent, destination_leaf))
@@ -3469,22 +3459,15 @@ def prepare_inventory_tagging_target(
     if not source_root or not os.path.isdir(source_root):
         return group, record
 
-    show_name = _compliant_rename_show_name_from_record(record)
     original_name = os.path.basename(source_root) or compact_ws(getattr(record, "main_dir_name", "")) or "TLO Show"
-    use_compliant_name = bool(getattr(config, "rename_compliantly", False)) and bool(show_name)
-    target_name = safe_compliant_folder_name(show_name if use_compliant_name else original_name, fallback=original_name)
+    use_compliant_name = bool(getattr(config, "rename_compliantly", False))
+    target_name = original_name
     if use_compliant_name:
-        accepted, reason = safe_rename_target(original_name, target_name, artist=getattr(record, "artist", ""), date=getattr(record, "date", ""), verified_prefix=getattr(record, "verified_rename_prefix", ""), relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"), verified_setlist_artist=verified_setlist_artist_for_rename(record), verified_place_replacements=verified_setlist_place_replacements(record))
-        if not accepted:
+        target_name, reason = resolved_show_target(record, original_name)
+        if not target_name:
             _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | {reason}")
-            # When the only rejected change is punctuation, the original
-            # *already is* the full canonical show. Keep tag ALBUM and bootlist
-            # Show in step with that stable folder rather than churning on run 2.
-            if reason == "punctuation-only reduction" and getattr(record, "show_name", ""):
-                if re.sub(r"[,;]", "", str(record.show_name)) == re.sub(r"[,;]", "", original_name):
-                    record.show_name = original_name
-            use_compliant_name = False
-            target_name = original_name
+            return group, record
+        commit_resolved_show_name(record, target_name)
 
     if bool(getattr(config, "tag_copy_during_inventory", False)):
         destination_parent = os.path.normpath(str(getattr(config, "tag_copy_destination", "") or ""))
@@ -3526,7 +3509,8 @@ def prepare_inventory_tagging_target(
             _rewrite_group_paths(group, source_root, destination_root, mutate=True)
             _rewrite_record_paths(record, source_root, destination_root, mutate=True)
         except Exception as exc:
-            _emit(emit, f"ERROR: {source_root} | Rename Compliantly failed: {exc}")
+            _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | filesystem rename failed: {exc}")
+            raise TaggerError(f"Rename Compliantly failed: {exc}") from exc
     return group, record
 
 
@@ -5713,6 +5697,12 @@ def build_dry_run_group_plan(
     except Exception as exc:
         plan["issues"].append(f"metadata extraction failed: {exc}")
         return plan
+
+    if getattr(config, "rename_compliantly", False):
+        planned_name, _reason = resolved_show_target(record, os.path.basename(group.get("main_dir_path", "")))
+        if planned_name:
+            record = copy.copy(record)
+            commit_resolved_show_name(record, planned_name)
 
     plan["_record"] = record
 

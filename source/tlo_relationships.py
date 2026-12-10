@@ -40,20 +40,23 @@ def split_classification_markers(value: str, *, include_parts: bool = False) -> 
     removed. The returned spelling of each marker is available for auditing.
     """
     text = str(value or "")
-    depth, start, cursor = 0, 0, 0
+    stack, start, cursor = [], 0, 0
     kept, markers = [], []
+    pairs = {')': '(', ']': '['}
     for end, character in enumerate(text):
-        if character == "(":
-            if not depth:
+        if character in ('(', '['):
+            if not stack:
                 start = end
-            depth += 1
-        elif character == ")" and depth:
-            depth -= 1
-            if not depth:
+            stack.append(character)
+        elif character in pairs and stack:
+            if stack[-1] != pairs[character]:
+                # Do not remove ambiguous or malformed annotation text.
+                continue
+            stack.pop()
+            if not stack:
                 group = text[start:end + 1]
                 if _LEGACY.fullmatch(group) or (include_parts and _PART.fullmatch(group)):
                     kept.append(text[cursor:start])
-                    # Do not join the artist and date when a marker occupied the separator.
                     kept.append(" ")
                     cursor = end + 1
                     markers.append(group)

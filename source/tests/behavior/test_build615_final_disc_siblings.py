@@ -48,7 +48,7 @@ def test_bill_wyman_cd_final_pair_aggregates_and_finds_shared_setlist(tmp_path):
     assert group["music_file_count"] == 22
     assert group["music_dirs"] == [str(show / "CD1 final"), str(show / "CD2 final")]
     assert group["setlist_file"] == str(notes)
-    assert phase._group_trailing_parentheticals(group) == ""
+    assert phase._group_trailing_parentheticals(group) == "[Previously Uncirculated]"
 
 
 def test_copy_delete_final_disc_pair_preserves_file_structure_and_transfers_once(tmp_path):
@@ -64,8 +64,9 @@ def test_copy_delete_final_disc_pair_preserves_file_structure_and_transfers_once
     )
     config = SimpleNamespace(tag_copy_and_delete_path=str(destination), rename_compliantly=True)
     updated_group, updated_record = taglib.prepare_inventory_copy_delete_target(config, group, record)
-    # Preserve the source's Previously Uncirculated / Country Music wording.
-    published = destination / show.name
+    # Preserve the terminal bracketed annotation on the resolved Show.
+    published = destination / "Bill Wyman's Rhythm Kings 2004-07-11 Music Festival Grounds Mirande, France [Previously Uncirculated]"
+    assert updated_record.show_name == published.name
     assert published.is_dir() and not show.exists()
     assert updated_record.main_dir_path == str(published)
     assert updated_group["main_dir_path"] == str(published)

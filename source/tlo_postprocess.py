@@ -443,15 +443,10 @@ def _split_trailing_parenthetical_suffixes(value: str) -> tuple[str, str]:
     exported setlist filenames should preserve user-visible parenthetical release
     qualifiers such as (SBD), (Vol 1), and (Volume 2).
     """
+    from tlo_text_utils import split_trailing_parenthetical_groups
     text = compact_ws(standard_ascii_text(value or ""))
-    suffixes: List[str] = []
-    while text:
-        match = re.search(r"\s*(\([^()]*\))\s*$", text)
-        if not match:
-            break
-        suffixes.insert(0, match.group(1).strip())
-        text = compact_ws(text[: match.start()])
-    return compact_ws(text), " ".join(suffixes).strip()
+    core, suffixes = split_trailing_parenthetical_groups(text)
+    return core, " ".join(suffixes)
 
 
 def _append_main_dir_parenthetical_suffix(base: str, record: Dict[str, str]) -> str:
@@ -955,7 +950,11 @@ def _adjust_show_name_for_output(record: Dict[str, str]) -> str:
         event = event_component(record.get("event", ""), artist, venue, location, descriptor, parentheticals)
         show_name = " ".join(part for part in [artist, date, event, venue, location, descriptor] if part).strip()
     if show_name and parentheticals and not show_name.endswith(parentheticals):
-        show_name = f"{show_name} {parentheticals}".strip()
+        from tlo_text_utils import split_trailing_parenthetical_groups
+        existing = split_trailing_parenthetical_groups(show_name)[1]
+        suffix = split_trailing_parenthetical_groups(parentheticals)[1]
+        missing = [item for item in suffix if item not in existing]
+        show_name = " ".join([show_name, *(missing if suffix else [parentheticals])])
     record["show_name"] = show_name
     return show_name
 

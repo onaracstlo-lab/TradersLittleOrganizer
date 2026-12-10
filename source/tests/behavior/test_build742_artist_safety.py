@@ -111,5 +111,5 @@ def test_preview_uses_actual_rename_guard(tmp_path):
                              "--dry-run", "--rename-compliantly", "--tag-during-inventory"],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "rename skipped:" in result.stdout or "no rename needed" in result.stdout
-    assert "rename to resolved compliant show name" not in result.stdout
+    assert "rename to Phish 1997-11-29 Worcester Centrum Worcester, MA" in result.stdout
+    assert show.is_dir()  # Dry Run never changes the filesystem.

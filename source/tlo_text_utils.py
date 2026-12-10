@@ -140,7 +140,7 @@ def safe_title(text: str) -> str:
 
 
 def split_trailing_parenthetical_groups(text: str) -> tuple[str, tuple[str, ...]]:
-    """Separate consecutive balanced terminal groups, including nested groups.
+    """Separate balanced terminal parenthetical and bracketed groups, including nesting.
 
     Do not consume unbalanced text or parentheses inside the name's core.
     The caller controls any whitespace/ASCII normalization.
@@ -148,22 +148,28 @@ def split_trailing_parenthetical_groups(text: str) -> tuple[str, tuple[str, ...]
     value = str(text or "").rstrip()
     end = len(value)
     groups = []
-    while end and value[end - 1] == ")":
-        depth = 0
+    pairs = {')': '(', ']': '['}
+    while end and value[end - 1] in pairs:
+        stack = []
+        matched = False
         start = end - 1
         while start >= 0:
             char = value[start]
-            if char == ")":
-                depth += 1
-            elif char == "(":
-                depth -= 1
-                if depth == 0:
+            if char in pairs:
+                stack.append(pairs[char])
+            elif char in ('(', '['):
+                if not stack or char != stack.pop():
+                    break
+                if not stack:
+                    matched = True
+                    groups.append(value[start:end])
+                    end = len(value[:start].rstrip())
                     break
             start -= 1
-        if depth:
+        else:
             break
-        groups.append(value[start:end])
-        end = len(value[:start].rstrip())
+        if not matched:
+            break
     return value[:end], tuple(reversed(groups))
 
 

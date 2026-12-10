@@ -48,10 +48,11 @@ def _rename(tmp_path, old_name, show_name, *, artist='Wilco', date='1997-11-28')
 ])
 def test_nonlossy_rename_preserves_date_city_source_and_artist(tmp_path, old, proposed, artist, date):
     source, group, record, messages = _rename(tmp_path, old, proposed, artist=artist, date=date)
-    assert source.is_dir()
-    assert group['main_dir_path'] == str(source)
-    assert not any(line.startswith('RENAME_COMPLIANTLY: ') for line in messages)
-    assert any('RENAME_COMPLIANTLY_SKIP' in line for line in messages)
+    assert not source.exists()
+    assert group['main_dir_path'] == str(tmp_path / proposed)
+    assert record.show_name == proposed
+    assert any(line.startswith('RENAME_COMPLIANTLY: ') for line in messages)
+    assert not any('RENAME_COMPLIANTLY_SKIP' in line for line in messages)
 
 
 def test_rename_permitted_when_identity_preserved_and_idempotent(tmp_path):
@@ -72,8 +73,9 @@ def test_second_pass_does_not_drop_venue_comma(tmp_path):
     name = 'Grateful Dead 1977-05-08 Barton Hall, Cornell University Ithaca, NY'
     proposed = 'Grateful Dead 1977-05-08 Barton Hall Cornell University Ithaca, NY'
     source, _, _, messages = _rename(tmp_path, name, proposed, artist='Grateful Dead', date='1977-05-08')
-    assert source.is_dir()
-    assert any('punctuation-only reduction' in line for line in messages)
+    assert not source.exists()
+    assert (tmp_path / proposed).is_dir()
+    assert any(line.startswith('RENAME_COMPLIANTLY: ') for line in messages)
 
 
 def test_search_view_row_identity_and_explicit_expression_parser(tmp_path):

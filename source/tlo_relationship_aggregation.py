@@ -11,7 +11,7 @@ import os
 from collections import defaultdict
 
 from tlo_relationships import flac_manifest, same_physical_folder, _within
-from tlo_rename_safety import safe_rename_target, safe_compliant_folder_name
+from tlo_rename_safety import resolved_show_target, safe_compliant_folder_name, commit_resolved_show_name
 from tlo_sibling_collections import CollectionMember, CollectionPlan, _execute_plan
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 
@@ -61,11 +61,7 @@ def plan_relationship_aggregations(records, groups, *, search_root, conflicts=()
             continue
         children = []
         for (_, record, _), path in zip(members, paths):
-            target = safe_compliant_folder_name(record.show_name)
-            accepted, _reason = safe_rename_target(os.path.basename(path), target,
-                artist=record.artist, date=record.date,
-                verified_prefix=record.verified_rename_prefix,
-                relationship_reclassification=True)
+            accepted, _reason = resolved_show_target(record, os.path.basename(path))
             if not accepted or len(os.fsencode(os.path.join(final, accepted))) > 240:
                 break
             children.append(CollectionMember(path, record.relationship_part, target_name=accepted))
@@ -117,6 +113,7 @@ def apply_relationship_aggregations(config, prepared, groups, conflicts):
             destination = os.path.join(plan.final_path, member.target_name)
             _rewrite_group_paths(group, member.path, destination, mutate=True)
             _rewrite_record_paths(record, member.path, destination, mutate=True)
+            commit_resolved_show_name(record, member.target_name)
             moved.append(group)
             config.logs.tag("RELATIONSHIP_PART_MOVE: %s -> %s", member.path, destination)
         config.logs.tag("RELATIONSHIP_MASTER_CREATED: %s | parts=%s", plan.final_path, len(members))

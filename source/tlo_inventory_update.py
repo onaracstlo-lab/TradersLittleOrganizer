@@ -55,14 +55,13 @@ from tlo_setlist_file_selection import find_setlist_files_for_music_dir
 from tlo_text_utils import normalized_compare_value
 from tlo_version import versioned_title
 from tlo_folder_rename import folder_name_write_needed, rename_folder_exact_case, same_existing_entry
-from tlo_rename_safety import safe_rename_target, spaced_album_separator
+from tlo_rename_safety import resolved_show_target, commit_resolved_show_name
 from tlo_unc import unc_root, unc_label
 
 
 BOOTLIST_HEADER = ["Show", "VolumePath"]
 UPDATER_TITLE = "Traders Little Helper™ Inventory Update App"
 UPDATER_DISPLAY_VERSION = versioned_title("TLO Inventory Updater")
-INVALID_FOLDER_CHARS_RE = re.compile(r'[<>:"/\\|?*]+')
 PDUP_SUFFIX_RE = re.compile(r"\s+\(pdup(?P<number>\d+)\)$", re.IGNORECASE)
 
 
@@ -707,9 +706,9 @@ def _verified_cross_device_folder_move(source: str, destination_dir: str, leaf: 
     return published
 
 
-def move_folder_to(folder_path: str, dest_dir: str) -> str:
+def move_folder_to(folder_path: str, dest_dir: str, *, compliant_name: bool = False) -> str:
     """Move an Add Shows folder without unverified cross-device source deletion."""
-    from tlo_tag_lib import _publish_staged_directory_noreplace
+    from tlo_tag_lib import _publish_staged_directory_noreplace, _unique_destination_path as allocate_show_path
 
     source = os.path.normpath(folder_path)
     target_dir = os.path.normpath(dest_dir)
@@ -725,7 +724,8 @@ def move_folder_to(folder_path: str, dest_dir: str) -> str:
     leaf = os.path.basename(source)
     if _move_source_and_target_share_device(source, target_dir):
         for _ in range(100):
-            destination = _unique_destination_path(target_dir, leaf)
+            destination = (allocate_show_path(target_dir, leaf, source) if compliant_name else
+                           _unique_destination_path(target_dir, leaf))
             try:
                 _publish_staged_directory_noreplace(source, destination)
                 return destination
@@ -738,27 +738,6 @@ def move_folder_to(folder_path: str, dest_dir: str) -> str:
         else:
             raise InventoryUpdateError(f"No free destination for Add Shows move: {target_dir}")
     return _verified_cross_device_folder_move(source, target_dir, leaf)
-
-
-def _safe_compliant_folder_name(show_name: str, fallback: str = "TLO Show") -> str:
-    value = re.sub(r"\s+", " ", str(show_name or "")).strip()
-    value = INVALID_FOLDER_CHARS_RE.sub(" ", value)
-    value = re.sub(r"\s+", " ", value).strip(" .")
-    fallback_value = re.sub(r"\s+", " ", str(fallback or "")).strip(" .")
-    return value or fallback_value or "TLO Show"
-
-
-def _show_name_with_parentheticals(show_name: str, parentheticals: str) -> str:
-    value = re.sub(r"\s+", " ", str(show_name or "")).strip()
-    suffix = re.sub(r"\s+", " ", str(parentheticals or "")).strip()
-    if value and suffix and not value.endswith(suffix):
-        return f"{value} {suffix}".strip()
-    return value
-
-
-def _compliant_rename_show_name_from_record_dict(record_dict: Dict[str, str]) -> str:
-    show_name = _show_name_with_parentheticals(record_dict.get("show_name", ""), record_dict.get("parentheticals", ""))
-    return spaced_album_separator(show_name, record_dict.get("artist", ""), record_dict.get("date", ""))
 
 
 def _rewrite_path_under_root(path_name: str, old_root: str, new_root: str) -> str:
@@ -801,29 +780,21 @@ def _rename_add_shows_folder_compliantly(config, folder_path: str, record_dict: 
     """Rename an Add Shows source folder in place when Rename Compliantly is enabled."""
     if not bool(getattr(config, "rename_compliantly", False)):
         return folder_path
-    show_name = _compliant_rename_show_name_from_record_dict(record_dict)
-    if not show_name:
-        return folder_path
     source_root = os.path.normpath(folder_path)
     if not os.path.isdir(source_root):
-        return folder_path
+        raise InventoryUpdateError(f"Rename Compliantly source missing: {source_root}")
     original_leaf = os.path.basename(source_root)
-    target_leaf = _safe_compliant_folder_name(show_name, fallback=original_leaf)
-    target_leaf, _reason = safe_rename_target(
-        original_leaf, target_leaf, artist=record_dict.get("artist", ""), date=record_dict.get("date", ""),
-        verified_prefix=record_dict.get("verified_rename_prefix", ""),
-        relationship_reclassification=record_dict.get("relationship_kind", "") not in ("", "uncertain"),
-    )
+    target_leaf, reason = resolved_show_target(record_dict, original_leaf)
     if not target_leaf:
-        return source_root
+        raise InventoryUpdateError(f"Rename Compliantly refused: {reason}")
+    commit_resolved_show_name(record_dict, target_leaf)
     parent_dir = os.path.dirname(source_root)
     direct_target = os.path.normpath(os.path.join(parent_dir, target_leaf))
     if not _folder_name_write_needed(source_root, target_leaf):
         return source_root
     if os.path.lexists(direct_target) and not same_existing_entry(source_root, direct_target):
-        if record_dict.get("relationship_kind") in ("part", "alternate", "copy"):
-            return source_root
-        destination = _unique_destination_path(parent_dir, target_leaf)
+        from tlo_tag_lib import _unique_destination_path as allocate_show_path
+        destination = allocate_show_path(parent_dir, target_leaf, source_root)
     else:
         destination = direct_target
     try:
@@ -831,6 +802,7 @@ def _rename_add_shows_folder_compliantly(config, folder_path: str, record_dict: 
     except (OSError, ValueError) as exc:
         raise InventoryUpdateError(f"Rename Compliantly failed for {source_root}: {exc}") from exc
     _rewrite_record_dict_paths(record_dict, source_root, destination)
+    commit_resolved_show_name(record_dict, os.path.basename(destination))
     return os.path.normpath(destination)
 
 
@@ -1767,6 +1739,11 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
                 continue
             # Validate first, before any compliant rename, inventory write or
             # exported setlist. Keep incomplete shows in the input for review.
+            if getattr(config, "rename_compliantly", False):
+                target, reason = resolved_show_target(record_dict, source_leaf)
+                if not target:
+                    raise InventoryUpdateError(f"Rename Compliantly refused: {reason}")
+                commit_resolved_show_name(record_dict, target)
             generated_setlist = ""
             status = _add_shows_audio_phase(config, folder, record_dict, generated_setlist)
             for key in tag_totals:
@@ -1790,8 +1767,11 @@ def process_new_shows(config, current_volume: str, check_duplicates: bool = True
                              os.path.join(config.TLOHome, "recording-relationships.json")]
             original_catalog = {path: Path(path).read_bytes() if os.path.isfile(path) else None
                                 for path in catalog_paths}
-            staged_folder = move_folder_to(folder, dirs["staged"])
+            staged_folder = (move_folder_to(folder, dirs["staged"], compliant_name=True)
+                     if getattr(config, "rename_compliantly", False) else move_folder_to(folder, dirs["staged"]))
             _rewrite_record_dict_paths(record_dict, folder, staged_folder)
+            if getattr(config, "rename_compliantly", False):
+                commit_resolved_show_name(record_dict, os.path.basename(staged_folder))
             generated_setlist = ""
             try:
                 # Use the ACTUAL destination name if staged already contained
@@ -1898,6 +1878,11 @@ def process_duplicate_folder(config, item: Dict[str, object], selected_rows: Seq
     folder = str(item.get("folder") or "")
     record = dict(item.get("record") or {})
     _add_shows_tag_mode(config)
+    if getattr(config, "rename_compliantly", False):
+        target, reason = resolved_show_target(record, os.path.basename(folder))
+        if not target:
+            raise InventoryUpdateError(f"Rename Compliantly refused: {reason}")
+        commit_resolved_show_name(record, target)
     status = _add_shows_audio_phase(config, folder, record, "")
     if not status["accepted"]:
         _add_shows_tag_emit(config, f"ADD_SHOWS_DUPLICATE_HELD: {folder} | {status['reason']}")
@@ -1914,8 +1899,11 @@ def process_duplicate_folder(config, item: Dict[str, object], selected_rows: Seq
     sidecar_paths = [os.path.join(config.TLOHome, name) for name in
                      ("setlist-index.json", "recording-relationships.json")]
     prior_sidecars = [(path, Path(path).read_bytes() if os.path.isfile(path) else None) for path in sidecar_paths]
-    staged_folder = move_folder_to(folder, dirs["staged"])
+    staged_folder = (move_folder_to(folder, dirs["staged"], compliant_name=True)
+                     if getattr(config, "rename_compliantly", False) else move_folder_to(folder, dirs["staged"]))
     _rewrite_record_dict_paths(record, folder, staged_folder)
+    if getattr(config, "rename_compliantly", False):
+        commit_resolved_show_name(record, os.path.basename(staged_folder))
     generated_setlist = ""
     deleted_old = 0
     scripted_rows: List[Dict[str, str]] = []

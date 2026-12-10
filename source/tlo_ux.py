@@ -698,15 +698,12 @@ def _preview_roots(config, roots, tagger, tag_jobs, tag_job_map, result, include
                     plan.setdefault("notes", []).append(
                         f"Relationship: {record.relationship_kind}; master: {record.relationship_base}")
                 if bool(getattr(preview_config, "rename_compliantly", False)):
-                    from tlo_tag_lib import _compliant_rename_show_name_from_record, safe_compliant_folder_name
-                    from tlo_rename_safety import safe_rename_target
+                    from tlo_rename_safety import resolved_show_target
                     leaf = os.path.basename(os.path.normpath(group["main_dir_path"]))
-                    if not record or not record.artist or not record.show_name:
+                    if not record or not record.show_name:
                         actions += ("rename skipped: show unidentified",)
                     else:
-                        target = safe_compliant_folder_name(_compliant_rename_show_name_from_record(record), fallback=leaf)
-                        accepted, reason = safe_rename_target(leaf, target, artist=record.artist, date=record.date,
-                                                              verified_prefix=record.verified_rename_prefix, relationship_reclassification=getattr(record, "relationship_kind", "") not in ("", "uncertain"))
+                        accepted, reason = resolved_show_target(record, leaf)
                         actions += (("rename skipped: " + reason) if not accepted else
                                     ("no rename needed" if accepted == leaf else "rename to " + accepted),)
                 if record and record.evidence.get("artist") and all(

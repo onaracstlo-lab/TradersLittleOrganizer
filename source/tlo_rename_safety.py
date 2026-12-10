@@ -1,7 +1,7 @@
-"""Conservative preflight for Rename Compliantly operations.
+"""Portable resolved-show naming and legacy trading-evidence helpers.
 
-A verified name is better than a cosmetically normalized but lossy name.
-This guard never invents missing identity details or changes duplicate matching.
+Production rename callers use resolved_show_target, never the retired
+source-identity comparison in safe_rename_target (historical tests only).
 """
 from __future__ import annotations
 
@@ -263,42 +263,6 @@ def spaced_album_separator(show_name: str, artist: str, date: str) -> str:
     return f"{artist.strip()} - {match.group(1)}" if match else show_name
 
 
-def verified_setlist_artist_for_rename(record) -> bool:
-    if getattr(record, "show_in_conflict", False):
-        return False
-    artist = compact_ws(getattr(record, "artist", "")).casefold()
-    return bool(artist and any(
-        str(item.source).startswith("setlist_metadata:") and item.confidence >= 88
-        and compact_ws(item.value).casefold() == artist
-        for item in getattr(record, "evidence", {}).get("artist", ())))
-
-
-def verified_setlist_place_replacements(record) -> tuple[tuple[str, str], ...]:
-    """Only replace a weak parsed path field with corroborated selected metadata.
-
-    Retain numbers, trailing parentheticals and all text outside that field.
-    The guard checks the exact source span before treating it as equivalent.
-    """
-    if not verified_setlist_artist_for_rename(record):
-        return ()
-    replacements = []
-    evidence = getattr(record, "evidence", {})
-    for field in ("venue", "city", "region", "country"):
-        resolved = compact_ws(getattr(record, field, ""))
-        if not resolved or not any(item.source.startswith("setlist_metadata")
-                                   and item.confidence >= 88
-                                   and compact_ws(item.value).casefold() == resolved.casefold()
-                                   for item in evidence.get(field, ())):
-            continue
-        for item in evidence.get(field, ()):
-            old = compact_ws(item.value)
-            if (item.source.startswith("path_part:") and old
-                    and old.casefold() != resolved.casefold()
-                    and not _NUMBER.search(old) and "(" not in old and ")" not in old):
-                replacements.append((old, resolved))
-    return tuple(sorted(set(replacements), key=lambda item: -len(item[0])))
-
-
 def invalid_artist_placeholder(value: str) -> bool:
     """Unmatched structural artifacts; exact real Artist DB matches win upstream."""
     text = compact_ws(value).strip(" ._-").casefold()
@@ -316,7 +280,9 @@ def _collapse_repeated_iso_date(source: str, date: str) -> str:
 
 
 def safe_rename_target(source_leaf: str, candidate_leaf: str, *, artist: str = "", date: str = "", verified_prefix: str = "", relationship_reclassification: bool = False, verified_setlist_artist: bool = False, verified_place_replacements: tuple[tuple[str, str], ...] = ()) -> tuple[str, str]:
-    """Return (accepted target, reason); empty target means do not rename.
+    """Retired Build 777 comparison retained for historical evidence tests only.
+
+    Return (accepted target, reason); empty target means do not rename.
 
     Except for exact case and lossless undated Artist/Album separator repairs,
     requires a positively identified artist and a date. The normalized candidate
@@ -451,3 +417,56 @@ def safe_compliant_folder_name(show_name: str, fallback: str = "TLO Show") -> st
     return value or fallback_ascii or "TLO Show"
 
 
+
+
+def _record_value(record, key):
+    return record.get(key, "") if isinstance(record, dict) else getattr(record, key, "")
+
+
+def resolved_show_target(record, source_leaf="") -> tuple[str, str]:
+    """Project the already resolved Show onto a portable directory leaf.
+
+    No source-word/date/number comparisons, lookups or confidence scoring.
+    Source terminal annotations are retained; relationship markers are owned
+    by relationship preflight, not inferred from the old filename.
+    """
+    name = compact_ws(_record_value(record, "show_name"))
+    if not name:
+        return "", "show unidentified"
+    artist = compact_ws(_record_value(record, "artist"))
+    date = compact_ws(_record_value(record, "date"))
+    name = spaced_album_separator(name, artist, date)
+    core, groups = split_trailing_parenthetical_groups(name)
+    # A field/name inconsistency is not a valid resolved show. Do not attempt
+    # to repair it by reading the old folder's identity.
+    if artist and date:
+        # The record may already contain the portable spelling from an earlier
+        # projection (e.g. AC/DC -> AC DC). Compare that same representation,
+        # not a different identity or any evidence from the old folder.
+        portable_core = safe_compliant_folder_name(core).casefold()
+        portable_artist = safe_compliant_folder_name(artist).casefold()
+        if not (core.casefold() == artist.casefold() or core.casefold().startswith(artist.casefold() + " ")
+                or portable_core == portable_artist or portable_core.startswith(portable_artist + " ")):
+            return "", "resolved Show does not start with its resolved artist"
+    source = strip_classification_markers(source_leaf, include_parts=True)
+    suffixes = list(split_trailing_parenthetical_groups(source)[1])
+    for item in (*groups, *split_trailing_parenthetical_groups(_record_value(record, "parentheticals"))[1]):
+        if item.casefold() not in {part.casefold() for part in suffixes}:
+            suffixes.append(item)
+    name = compact_ws(" ".join([core, *suffixes]))
+    if not standard_ascii_text(name):
+        return "", "resolved Show cannot be represented by the ASCII naming policy"
+    if not INVALID_FOLDER_CHARS_RE.sub(" ", standard_ascii_text(name)).strip(" ."):
+        return "", "resolved Show has no usable folder characters"
+    target = safe_compliant_folder_name(name)
+    return target, ""
+
+
+def commit_resolved_show_name(record, target):
+    """Keep the committed Show, annotation field and physical leaf identical."""
+    suffix = " ".join(split_trailing_parenthetical_groups(target)[1])
+    if isinstance(record, dict):
+        record.update(show_name=target, parentheticals=suffix)
+    else:
+        record.show_name = target
+        record.parentheticals = suffix

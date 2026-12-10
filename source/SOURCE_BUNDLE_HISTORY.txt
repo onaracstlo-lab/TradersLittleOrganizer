@@ -1,3 +1,5 @@
+Build 778: Authoritative compliant rename: the resolved Artist Date Event Venue Location Show, with balanced trailing parentheses and brackets, is the only naming decision. Missing fields are allowed. Filesystem safety, relationship classification and original-path logging remain mandatory; no source-word, numeric or punctuation veto after resolution.
+
 Build 777 / Process v187: portable event reload test and audit-only filelock security upgrade.
 Build 776 / Process v186: external read-only managed event vocabulary.
 Build 775 / Process v185: Recording relationship preservation and transfer reconciliation.
