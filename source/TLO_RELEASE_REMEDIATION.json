@@ -1,7 +1,7 @@
 {
-  "build": 778,
+  "build": 780,
   "reviewed_baseline": 685,
-  "scope": "Build 778: authoritative resolved Show rename, terminal annotation preservation, and matching physical/catalog names. Historical review findings retained; native acceptance pending.",
+  "scope": "Run 48696147860 failed Linux tests and macOS smoke tests. Local reproduction found malformed requirement TLO-REM-779-01 (module-only test mapping, noncanonical atomization flag) and stale Build 778 third-party notices. Corrected the catalog to map an actual pytest function, use lowercase canonical fields, and synchronized release notices. Application runtime, rename/aggregation behavior and reference masters are unchanged. Native acceptance remains pending.",
   "findings": {
     "H1": {
       "status": "fixed",
@@ -395,7 +395,7 @@
       "U4 native icon integration",
       "U5 vocabulary",
       "D2 remaining traceability/atomization",
-      "D7 and R3–R8/R11 broad refactoring",
+      "D7 and R3\u2013R8/R11 broad refactoring",
       "S3 private MSI staging and native acceptance",
       "Native Windows/macOS/WSL and signed release acceptance"
     ]
@@ -534,7 +534,7 @@
   "review_739_remediation": {
     "baseline": 739,
     "source_baseline": 741,
-    "scope": "W1–W16 (see per-finding dispositions); residual limitations recorded",
+    "scope": "W1\u2013W16 (see per-finding dispositions); residual limitations recorded",
     "test": "tests/behavior/test_build742_artist_safety.py",
     "native_acceptance": "pending",
     "followup_test": "tests/behavior/test_build743_review_consistency.py",
@@ -547,7 +547,7 @@
       "W2": {
         "iteration": "742",
         "disposition": "Addressed: query-side folding and compressed lookup; auxiliary matcher fallback; collision-safe exact-cache check.",
-        "evidence": "Six shipped-catalog names and BJÖRK auxiliary query"
+        "evidence": "Six shipped-catalog names and BJ\u00d6RK auxiliary query"
       },
       "W3": {
         "iteration": "743",

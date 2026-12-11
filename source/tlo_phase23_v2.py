@@ -1446,6 +1446,68 @@ def _dated_described_part_sibling_info(music_dir_entries: Sequence[dict]) -> Dic
 
 
 
+def _dated_artist_numbered_part_info(music_dir_entries: Sequence[dict]) -> Dict[str, Dict[str, str]]:
+    """Recognize artist-labelled disc folders (e.g. HOOKER1, HOOKER2).
+
+    Only a complete, consecutive series of direct children of a dated show
+    qualifies. The common label must match a whole artist-name token or the
+    compact full artist prefix before the date. Do not use tags or resolved
+    metadata to guess ownership; unrelated branches remain independent.
+    """
+    music_dirs = [os.path.normpath(_entry_music_dir(entry))
+                  for entry in music_dir_entries or [] if _entry_music_dir(entry)]
+    by_parent: Dict[str, List[str]] = {}
+    for path in music_dirs:
+        by_parent.setdefault(os.path.normcase(os.path.dirname(path)), []).append(path)
+    promoted: Dict[str, Dict[str, str]] = {}
+    for parent_key, paths in by_parent.items():
+        if len(paths) < 2:
+            continue
+        parent = os.path.dirname(paths[0])
+        parent_name = os.path.basename(parent)
+        date_match = _complete_date_match(parent_name)
+        if not date_match or os.path.islink(parent):
+            continue
+        artist_prefix = parent_name[:int(date_match["start"])]
+        tokens = re.findall(r"[^\W\d_]+", artist_prefix.casefold())
+        valid_labels = {token for token in tokens if len(token) >= 3}
+        compact_artist = "".join(tokens)
+        if len(compact_artist) >= 3:
+            valid_labels.add(compact_artist)
+        # A separately classified recording owns its own descendants.
+        if split_classification_markers(parent_name, include_parts=True)[1]:
+            continue
+        labels, numbers = set(), []
+        for path in paths:
+            match = re.fullmatch(r"([^\W\d_]+)[ ._-]*(\d{1,3})", os.path.basename(path), re.I)
+            if not match or os.path.islink(path):
+                break
+            label = match[1].casefold()
+            if label not in valid_labels:
+                break
+            labels.add(label)
+            numbers.append(int(match[2]))
+        if (len(numbers) != len(paths) or len(labels) != 1
+                or sorted(numbers) != list(range(1, len(paths) + 1))):
+            continue
+        # All discovered music beneath this root must belong to these direct
+        # parts. Never promote a root containing direct audio or another show.
+        below = {os.path.normcase(path) for path in music_dirs
+                 if os.path.normcase(path) == parent_key or _is_path_below(parent, path)}
+        if below != {os.path.normcase(path) for path in paths}:
+            continue
+        for path in paths:
+            promoted[os.path.normcase(path)] = {
+                "aggregation_key": f"dated_artist_numbered_parts::{parent_key}",
+                "main_dir_path": parent,
+                "main_dir_name": parent_name,
+                "aggregate_album_name": "",
+                "aggregate_release_base": "",
+                "aggregation_reason": "dated_artist_numbered_parts",
+            }
+    return promoted
+
+
 def _compliant_wrapper_sibling_info(music_dir_entries: Sequence[dict], start_path: str) -> Dict[str, Dict[str, str]]:
     """Group a *complete* dated show's plain Disc/CD/Set siblings in Compliant mode.
 
@@ -1574,6 +1636,7 @@ def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
     consolidated_sibling_info = _consolidated_sibling_collection_info(music_dir_entries)
     dated_named_info = _dated_named_child_aggregation_info(music_dir_entries, start_path)
     dated_described_part_info = _dated_described_part_sibling_info(music_dir_entries)
+    artist_numbered_info = _dated_artist_numbered_part_info(music_dir_entries)
     dated_supplemental_info = _dated_supplemental_descendant_info(music_dir_entries, start_path)
     sequential_word_info = _sequential_word_part_aggregation_info(music_dir_entries, start_path)
     if getattr(config, "compliant", False):
@@ -1584,7 +1647,8 @@ def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
             info = ({"aggregation_key": f"recording::{os.path.normcase(relationship_root)}",
                      "main_dir_path": relationship_root, "main_dir_name": os.path.basename(relationship_root),
                      "aggregation_reason": "independent_recording"} if relationship_root else
-                    sibling_info.get(os.path.normcase(os.path.normpath(music_dir))))
+                    sibling_info.get(os.path.normcase(os.path.normpath(music_dir)))
+                    or artist_numbered_info.get(os.path.normcase(os.path.normpath(music_dir))))
             if info:
                 key = info["aggregation_key"]
                 bucket = buckets.setdefault(key, _new_group_bucket(
@@ -1609,6 +1673,8 @@ def _build_groups_from_search_path(config, start_path: str) -> List[dict]:
                     dated_named_info.get(music_key))
             if info is None:
                 info = dated_described_part_info.get(music_key)
+            if info is None:
+                info = artist_numbered_info.get(music_key)
             if info is None:
                 info = consolidated_sibling_info.get(music_key)
             if info is None:

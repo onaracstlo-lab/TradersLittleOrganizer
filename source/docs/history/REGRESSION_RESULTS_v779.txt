@@ -1,0 +1,17 @@
+TLO v2.0 Build 779 — local validation; NOT RELEASE-ATTESTED
+
+Consecutive artist-labelled audio parts such as HOOKER1 and HOOKER2 beneath a dated show are grouped before metadata resolution. The common label must match an artist-prefix token or the compact artist prefix, numbers must be 1..N, and all discovered audio beneath the parent must belong to those direct children. The parent receives the authoritative Show Name, including terminal parentheses and brackets; child names and contents are preserved. Re-inventory replaces the prior child rows and reconciles known members across the parent rename. Unrelated branches, gaps, lone parts and separately classified recordings are not newly merged.
+
+Native release gates remain mandatory. See REGRESSION_RESULTS_v779.txt for actual current results.
+
+Current local results: 153 focused aggregation/rename tests passed; 29 additional guard and documentation tests passed. Process v189: 234 passed, 21 skipped, 2 subtests passed. All 510 application Python files compiled; offline import-use audit found zero issues. Python 3.13.5; pytest timeout plugin unavailable (warning). Actual supplied databases staged only for tests. No full application suite, native CI, signing, Ruff or MSI validation performed for this candidate. Requirements documents rendered; first and final affected pages reviewed.
+
+Historical Build 778 evidence (not current acceptance):
+TLO v2.0 Build 778 — local source regression, NOT RELEASE-ATTESTED
+CPython 3.13.5 Linux environment with the four supplied reference masters staged for testing. The master files are unchanged and excluded from raw source.
+90 focused tests passed after replacing the former source-name veto expectations, restoring Proper Grammar behavior and covering the physical rename and CSV output. Subsequent targeted checks: 17 authoritative-rename tests passed (including collision tests), plus 1 mocked eTreeDB provider completion/master identity regression passed.
+The initial broad run, before fixes to the old expectations, grammar, markers and bytecode environment, yielded 3843 passed, 14 failed, 14 skipped, 8 subtests passed. This is historical development evidence, not acceptance of the final build.
+Process v188: 234 passed, 21 skipped, 2 subtests passed.
+No native Windows/macOS hosted build, signing, MSI installation, live eTreeDB lookup, strict security audit or Ruff verification was performed here. Native gates are unchanged and required.
+
+Revised broad application run: 3856 passed, 14 skipped, 3 failed, 8 subtests passed. All three failures were hard-coded Process v187 references in documentation tests. Corrected all three and reran the documentation selection: 7 passed. Latest dedicated Build 778 regression module: 19 passed, including mocked eTreeDB, collision, and portable artist idempotence. A single final full-suite run after those corrections was not performed.

@@ -1,0 +1,50 @@
+TLO v2.0 Build 780 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v190.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 780.
+Ruff lint: lint not attested for the full GitHub Actions run.
+Local regression results: REGRESSION_RESULTS_v780.txt.
+
+Run 48696147860 failed Linux tests and macOS smoke tests. Local reproduction found malformed requirement TLO-REM-779-01 (module-only test mapping, noncanonical atomization flag) and stale Build 778 third-party notices. Corrected the catalog to map an actual pytest function, use lowercase canonical fields, and synchronized release notices. Application runtime, rename/aggregation behavior and reference masters are unchanged. Native acceptance remains pending.
+
+Historical Build 779 evidence (not current acceptance):
+TLO v2.0 Build 779 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v189.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 779.
+Ruff lint: lint not attested for the full GitHub Actions run.
+Local regression results: REGRESSION_RESULTS_v779.txt.
+
+Consecutive artist-labelled audio parts such as HOOKER1 and HOOKER2 beneath a dated show are grouped before metadata resolution. The common label must match an artist-prefix token or the compact artist prefix, numbers must be 1..N, and all discovered audio beneath the parent must belong to those direct children. The parent receives the authoritative Show Name, including terminal parentheses and brackets; child names and contents are preserved. Re-inventory replaces the prior child rows and reconciles known members across the parent rename. Unrelated branches, gaps, lone parts and separately classified recordings are not newly merged.
+
+Native release gates remain mandatory. See REGRESSION_RESULTS_v779.txt for actual current results.
+
+Historical Build 778 evidence (not current acceptance):
+TLO v2.0 Build 778 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v188.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 778.
+Ruff lint: lint not attested for the full GitHub Actions run.
+Local regression results: REGRESSION_RESULTS_v778.txt.
+
+Historical evidence (not current acceptance):
+TLO v2.0 Build 777 — NOT RELEASE-ATTESTED
+Companion TLO GitHub Build Process v187.
+Current source candidate; hosted acceptance is NOT ATTESTED for Build 777.
+Ruff lint: lint not attested for the full GitHub Actions run. Local Ruff results are in REGRESSION_RESULTS_v777.txt.
+Local regression results: REGRESSION_RESULTS_v777.txt. Prior acceptance evidence is historical only.
+Historical Build 532 / Build 613 evidence — PREVIOUS BUILDS ONLY:
+  Xvfb display (CI=1): previous standalone GUI tests were run under virtual display.
+  No display (DISPLAY and CI unset): standalone Build 532 GUI subset: 50 passed, 6 skipped.
+  Historical Build 613 full Linux CI job: 26 skipped (different population).
+  These counts are not the current full GitHub Actions run.
+
+Prior hosted failure: Build 768 run 46570681359 failed before signing: 2699 passed, 77 skipped, 1 failed, 8 subtests passed. A native Windows absolute path was compared with the canonical drive-letter-free bootlist value in test_real_inventory_rename_and_copy_delete[False]. Build 769 corrected that test expectation without changing storage semantics. The failed run is preserved; the previous assertion passed in Build 769's native run before a later genuine catalog-writing defect.
+Prior hosted failure: Build 769 run 46573527521 failed before signing: 2727 passed, 79 skipped, 1 failed, 1 warning, 8 subtests passed. In test_legacy_in_place_correction_in_work_area[dups], the application persisted a mixed slash path because it used the native join function. Build 770 corrects the writer and retains the exact test. The failed run is preserved; native acceptance remains pending.
+Prior hosted failure: Build 716 run 45067649844 was FAILED (historical only). Details and subsequent publication history remain in docs/history/BUILD_VERIFICATION_v733.txt and docs/history/BUILD_VERIFICATION_v762.txt.
+Release gate: native Windows/Linux/macOS tests, pinned lint, scan, signing, MSI install/uninstall and release integrity checks remain mandatory. No source-local test attests a signed release.
+Historical Build 766 provider-contract tests used mocked answers. Direct live etreeDB reverse lookup also returned Robert Walter's 20th Congress (2002-03-24, Stella Blue, Asheville NC) and Grateful Dead (1977-05-08, Barton Hall, Cornell University, Ithaca NY); historical slash-form dates were exercised. Live setlist.fm authentication was not verified because no API key was available. See docs/history/REGRESSION_RESULTS_v766.txt for prior lookup evidence and docs/history/REGRESSION_RESULTS_v770.txt for prior Build 770 local results.
+
+
+
+Prior hosted failure: Build 776 run 47731001843 failed before signing. Windows: 2864 passed, 79 skipped, 1 failure, 8 subtests passed. LF-only fixture mutation did not modify CRLF data. Linux/macOS: strict audit rejected filelock 4.2.1 with 30 vulnerabilities. Build 777 corrects both; no gate is waived.
+Current source validation: see REGRESSION_RESULTS_v777.txt.
+
+Local 3.13.5 exact pinned environment: 3665 passed, 191 skipped, 0 failed; Process v187: 231 passed, 24 skipped, 0 failed. All three local strict audits passed. Native acceptance NOT ATTESTED.

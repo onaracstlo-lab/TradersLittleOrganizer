@@ -1,0 +1,10 @@
+TLO v2.0 Build 780 — local validation; NOT RELEASE-ATTESTED
+
+Run 48696147860 failed Linux tests and macOS smoke tests. Local reproduction found malformed requirement TLO-REM-779-01 (module-only test mapping, noncanonical atomization flag) and stale Build 778 third-party notices. Corrected the catalog to map an actual pytest function, use lowercase canonical fields, and synchronized release notices. Application runtime, rename/aggregation behavior and reference masters are unchanged. Native acceptance remains pending.
+
+Baseline Build 779 smoke tests: 321 passed, 3 failed.
+Current validation results recorded below.
+Baseline Build 779 full Linux suite: 3874 passed, 14 skipped, 3 failed, 8 subtests passed (261.46 s); all three failures match the baseline smoke selection. GitHub job detail logs were inaccessible without authentication, so the exact hosted assertions are inferred from local reproduction, not directly read.
+Build 780 smoke selection: 324 passed (0 failed). Focused documentation, authoritative rename and aggregation: 60 passed. A full candidate run exposed an additional stale RTF hidden OOXML revision field; corrected it and reran the failing hygiene regression (1 passed). The current source-hygiene preflight passes. Native Windows/macOS acceptance, pinned Ruff, signing, MSI and hosted scans remain mandatory; pytest-timeout was unavailable locally.
+Clean source: 510 Python files compiled in memory, zero offline AST unused-import issues; database-free release-readiness and source hygiene passed. Companion process: 235 passed, 21 skipped, 2 subtests passed; additional final documentation/gate selection 8 passed. Process compile and offline import audit: 55 files, zero issues. Reference masters unchanged.
+Completed Build 780 full candidate run: 3876 passed, 14 skipped, 1 failed, 8 subtests passed (267.17 s). The sole failure was the stale hidden RTF revision field reported above; after its correction the failing regression passed independently and source hygiene passed on the final clean staging tree. No final full-suite rerun after that correction was performed. No uncorrected local regression failure remains.

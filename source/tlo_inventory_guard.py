@@ -80,7 +80,7 @@ def preflight_inventory_loss(config, decisions):
 
 def check_final_inventory_loss(config, replaced, records):
     """Compare the prior population, not just the net number of new rows."""
-    from tlo_postprocess import _prepare_record_for_bootlist_export
+    from tlo_postprocess import _prepare_record_for_bootlist_export, _record_aggregated_member_paths
     for decision in getattr(config, "inventory_path_actions", []):
         if decision.get("root_id"):
             identity = resolve_root(config.TLOHome, decision["physical_path"])
@@ -96,7 +96,8 @@ def check_final_inventory_loss(config, replaced, records):
         name = prepared.get("volume_label", "")
         show = prepared.get("show_name", "").casefold()
         paths = {normalize_path_for_compare(stored_path(config.TLOHome, name, p))
-                 for p in (prepared.get("main_dir_path"), prepared.get("original_main_dir_path")) if p}
+                 for p in (prepared.get("main_dir_path"), prepared.get("original_main_dir_path"),
+                           *_record_aggregated_member_paths(prepared)) if p}
         for path in paths:
             current.setdefault((volume_key(name), path), Counter())[show] += 1
     approvals = getattr(config, "inventory_loss_preapproved", {})

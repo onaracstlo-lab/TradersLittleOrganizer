@@ -1801,6 +1801,33 @@ def _bootlist_row_parts(row: Dict[str, str]) -> Dict[str, str]:
     }
 
 
+def _record_aggregated_member_paths(record: Dict[str, str]) -> List[str]:
+    """Exact discovered media directories owned by one logical show root.
+
+    Include their pre-rename paths, reconstructed from the recorded root move
+    and preserved relative paths. Never claim arbitrary descendants of a root.
+    """
+    current = str(record.get("main_dir_path") or "").strip()
+    original = str(record.get("original_main_dir_path") or "").strip()
+    if not current:
+        return []
+    members = []
+    for path in _json_list_from_record(record, "music_dirs_json"):
+        if (normalize_path_for_compare(path) == normalize_path_for_compare(current)
+                or not path_is_same_or_under(path, current)):
+            continue
+        try:
+            relative = os.path.relpath(path, current)
+        except ValueError:
+            continue
+        if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+            continue
+        members.append(path)
+        if original:
+            members.append(os.path.normpath(os.path.join(original, relative)))
+    return list(dict.fromkeys(members))
+
+
 def _record_reconciliation_paths(records: Sequence[Dict[str, str]]) -> Dict[tuple[str, str], List[tuple[str, str]]]:
     """Map original row identity to current paths/shows after this run's mutations."""
     result: Dict[tuple[str, str], List[tuple[str, str]]] = defaultdict(list)
@@ -1856,6 +1883,11 @@ def _build_reinventory_entry_dispositions(
         new_counts[(item["volume_key"], item["path_key"])] += 1
 
     rename_map = _record_reconciliation_paths(records)
+    member_map: Dict[tuple[str, str], set[str]] = defaultdict(set)
+    for record in records:
+        current_key = normalize_path_for_compare(record.get("main_dir_path", ""))
+        for path in _record_aggregated_member_paths(record):
+            member_map[(volume_key(record.get("volume_label", "")), normalize_path_for_compare(path))].add(current_key)
     referenced_current: set[int] = set()
     details: List[Dict[str, object]] = []
     counts: Dict[str, int] = defaultdict(int)
@@ -1904,6 +1936,15 @@ def _build_reinventory_entry_dispositions(
                     same_show = any(new_parts[index]["show"].casefold() == old["show"].casefold() for index in mapped)
                     status = "RENAMED" if same_show else "RENAMED_METADATA_CHANGED"
                     reason = "current metadata preserved this previous path as ORIGINAL_MAIN_DIR_PATH"
+
+            if not current_indexes and old_key in member_map:
+                mapped = [index for index, current in enumerate(new_parts)
+                          if current["volume_key"] == old["volume_key"]
+                          and current["path_key"] in member_map[old_key]]
+                if len(mapped) == 1:
+                    current_indexes = mapped
+                    status = "MERGED"
+                    reason = "discovered media part belongs to the current logical show root (including recorded root rename)"
 
             if not current_indexes:
                 descendants = [
@@ -2161,8 +2202,11 @@ def postprocess_metadata_outputs(config) -> Dict[str, int | str]:
     if getattr(config, "storage_identity_enabled", False):
         from tlo_storage_identities import stored_path
         reconciliation_records = [
-            dict(record, **{field: stored_path(config.TLOHome, record.get("volume_label", ""), record[field])
-                           for field in ("main_dir_path", "original_main_dir_path") if record.get(field)})
+            dict(record, music_dirs_json=json.dumps([
+                stored_path(config.TLOHome, record.get("volume_label", ""), path)
+                for path in _json_list_from_record(record, "music_dirs_json")], ensure_ascii=False),
+                 **{field: stored_path(config.TLOHome, record.get("volume_label", ""), record[field])
+                    for field in ("main_dir_path", "original_main_dir_path") if record.get(field)})
             for record in records
         ]
     reinventory_reconciliation = _build_reinventory_reconciliation(
