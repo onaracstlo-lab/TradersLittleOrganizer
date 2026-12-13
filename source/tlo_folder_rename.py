@@ -8,6 +8,7 @@ import uuid
 import ctypes
 import errno
 import sys
+import stat
 
 from tlo_diagnostics import debug_suppressed_exception
 
@@ -80,6 +81,37 @@ def _rename_noreplace(source: str, destination: str) -> None:
         raise OSError(err, os.strerror(err), destination)
 
 
+def _rename_with_outcome_check(rename, source: str, destination: str) -> None:
+    """An error reply is not proof that a filesystem rename did not commit.
+
+    Only recover a reported OSError when the original ordinary directory's
+    stable identity is now at the exact destination spelling and the exact
+    source entry is gone. Never infer success merely from destination existence.
+    """
+    try:
+        before = os.stat(source, follow_symlinks=False)
+    except OSError:
+        before = None
+    try:
+        rename(source, destination)
+    except OSError as exc:
+        if before is not None and before.st_ino and stat.S_ISDIR(before.st_mode):
+            try:
+                source_names = os.listdir(os.path.dirname(source) or os.curdir)
+                destination_names = (source_names if os.path.dirname(source) == os.path.dirname(destination)
+                                     else os.listdir(os.path.dirname(destination) or os.curdir))
+                after = os.stat(destination, follow_symlinks=False)
+                if (os.path.basename(source) not in source_names
+                        and os.path.basename(destination) in destination_names
+                        and stat.S_ISDIR(after.st_mode) and after.st_ino
+                        and os.path.samestat(before, after)):
+                    debug_suppressed_exception("rename committed despite filesystem error reply", exc)
+                    return
+            except OSError:
+                pass  # Inconclusive verification must preserve the original error.
+        raise
+
+
 def rename_folder_exact_case(source_root: str, destination_root: str, *, no_replace: bool = False) -> str:
     """Rename a folder while reliably applying capitalization-only changes.
 
@@ -98,12 +130,12 @@ def rename_folder_exact_case(source_root: str, destination_root: str, *, no_repl
     rename = _rename_noreplace if no_replace else os.rename
     if same_existing_entry(source, destination):
         temporary = _temporary_case_rename_path(source)
-        rename(source, temporary)
+        _rename_with_outcome_check(rename, source, temporary)
         try:
-            rename(temporary, destination)
+            _rename_with_outcome_check(rename, temporary, destination)
         except OSError as exc:
             try:
-                rename(temporary, source)
+                _rename_with_outcome_check(rename, temporary, source)
             except OSError as rollback_exc:
                 debug_suppressed_exception("case-only folder rename rollback", rollback_exc)
                 if os.path.lexists(temporary):
@@ -121,5 +153,5 @@ def rename_folder_exact_case(source_root: str, destination_root: str, *, no_repl
                 ) from exc
             raise
     else:
-        rename(source, destination)
+        _rename_with_outcome_check(rename, source, destination)
     return destination

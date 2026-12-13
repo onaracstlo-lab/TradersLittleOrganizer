@@ -2631,6 +2631,10 @@ def _tag_output_line_is_error(line: str) -> bool:
     upper = text.upper()
     if not text:
         return False
+    if upper.startswith(("RENAME_COMPLIANTLY:", "RENAME_COMPLIANTLY_UNCHANGED:",
+                         "RENAME_COMPLIANTLY_TRANSFERRED:", "RENAME_COMPLIANTLY_COMPLETED_WITHOUT_HISTORY:",
+                         "RENAME_COMPLIANTLY_SUMMARY:")):
+        return False
     if upper.startswith(("ERROR", "WARN", "SKIP", "CANCELLED")):
         return True
     if upper.startswith(("TAG_SKIP", "TAG_COPY_AND_DELETE_SKIP", "RENAME_COMPLIANTLY_SKIP")):
@@ -3093,6 +3097,9 @@ def _rewrite_group_paths(group: dict, old_root: str, new_root: str, *, mutate: b
     for key in ("music_dirs", "music_files", "music_sample_files", "txt_files", "setlist_files"):
         values = target.get(key, []) or []
         target[key] = [_rewrite_path_under_root(value, old_root, new_root) for value in values]
+    if target.get("flac_tag_samples"):
+        target["flac_tag_samples"] = [dict(sample, file=_rewrite_path_under_root(sample.get("file", ""), old_root, new_root))
+                                      for sample in target["flac_tag_samples"]]
     if target.get("main_dir_path"):
         target["main_dir_name"] = os.path.basename(os.path.normpath(target["main_dir_path"]))
     return target
@@ -3115,6 +3122,9 @@ def _rewrite_record_paths(record, old_root: str, new_root: str, *, mutate: bool 
     setlist_files = list(getattr(target, "setlist_files", []) or [])
     if setlist_files:
         setattr(target, "setlist_files", [_rewrite_path_under_root(value, old_root, new_root) for value in setlist_files])
+    if getattr(target, "flac_tag_samples", None):
+        target.flac_tag_samples = [dict(sample, file=_rewrite_path_under_root(sample.get("file", ""), old_root, new_root))
+                                   for sample in target.flac_tag_samples]
     if getattr(target, "main_dir_path", ""):
         leaf = os.path.basename(os.path.normpath(getattr(target, "main_dir_path")))
         setattr(target, "main_dir_name", leaf)
@@ -3505,12 +3515,25 @@ def prepare_inventory_tagging_target(
             from tlo_relationship_reverse import guard_master_directory_move
             guard_master_directory_move(getattr(config, "TLOHome", ""), source_root, destination_root)
             rename_folder_exact_case(source_root, destination_root, no_replace=True)
-            _emit(emit, f"RENAME_COMPLIANTLY: {source_root} -> {destination_root}")
-            _rewrite_group_paths(group, source_root, destination_root, mutate=True)
-            _rewrite_record_paths(record, source_root, destination_root, mutate=True)
         except Exception as exc:
             _emit(emit, f"RENAME_COMPLIANTLY_SKIP: {source_root} | filesystem rename failed: {exc}")
             raise TaggerError(f"Rename Compliantly failed: {exc}") from exc
+        # The filesystem operation has committed. Rebase the inventory before
+        # notifying observers: a logging failure cannot undo the rename.
+        _rewrite_group_paths(group, source_root, destination_root, mutate=True)
+        _rewrite_record_paths(record, source_root, destination_root, mutate=True)
+        try:
+            _emit(emit, f"RENAME_COMPLIANTLY: {source_root} -> {destination_root}")
+        except Exception as exc:
+            debug_suppressed_exception("committed compliant rename notification", exc)
+            warning = (f"WARN_RENAME_HISTORY: {destination_root} | rename succeeded; "
+                       f"success notification/history could not be recorded: {exc}. "
+                       "Reverse history may be incomplete.")
+            try:
+                _emit(emit, warning)
+            except Exception as notify_exc:
+                debug_suppressed_exception("rename warning notification", notify_exc)
+                console_emit(warning, error=True)
     return group, record
 
 

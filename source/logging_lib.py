@@ -802,7 +802,24 @@ class LogManager:
 
     def tag_success(self, message, *args):
         from tlo_storage_identities import folder_operation_identity_line
-        evidence = folder_operation_identity_line(self.tlo_home, _format_logger_message(message, args))
+        line = _format_logger_message(message, args)
+        try:
+            evidence = folder_operation_identity_line(self.tlo_home, line)
+        except Exception as exc:
+            # A completed rename must not be reported as a failed filesystem
+            # operation because its separate Reverse evidence could not be read.
+            # Do not emit an actionable Reverse entry without that evidence.
+            from tlo_storage_identities import folder_operation_key
+            key = folder_operation_key(line)
+            if not key or key[0] != "RENAME_COMPLIANTLY":
+                raise
+            from tlo_diagnostics import debug_suppressed_exception
+            debug_suppressed_exception("committed rename storage history", exc)
+            endpoints = line.partition(": ")[2]
+            destination = endpoints.partition(" -> ")[2]
+            self._safe_log(self._tag_success_logger, "RENAME_COMPLIANTLY_COMPLETED_WITHOUT_HISTORY: %s", (endpoints,))
+            self.tag_error("WARN_RENAME_HISTORY: %s | rename succeeded; Reverse evidence unavailable: %s", destination, exc)
+            return
         if evidence:
             self._tag_success_logger.info("%s", evidence.rstrip("\n"))
         self._safe_log(self._tag_success_logger, message, args)

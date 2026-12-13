@@ -78,14 +78,57 @@ def preflight_inventory_loss(config, decisions):
     config.inventory_loss_preapproved = approvals
 
 
+def _committed_rename_scope(config, decision, records):
+    """Find the current path of a directly selected show renamed by this run.
+
+    Do not replace the prior catalog scope: it is still needed to reconcile
+    old rows. Only the physical verification probe follows the recorded move.
+    No guessing based on the new Show name or other nearby folders.
+    """
+    original = decision["physical_path"]
+    if (not getattr(config, "rename_compliantly", False)
+            or decision.get("copy_mode") in {"copy", "copy-delete"}
+            or getattr(config, "tag_copy_during_inventory", False)
+            or getattr(config, "tag_copy_and_delete_path", "")
+            or os.path.lexists(original)):
+        return original
+    def key(path):
+        return os.path.normcase(os.path.abspath(os.path.normpath(path)))
+    candidates = set()
+    for record in records:
+        old = record.get("original_main_dir_path")
+        new = record.get("main_dir_path")
+        if (old and new and key(old) == key(original) and key(new) != key(old)
+                and key(os.path.dirname(new)) == key(os.path.dirname(old))
+                and volume_key(record.get("volume_label", "")) == decision["volume_key"]
+                and os.path.isdir(new) and not os.path.islink(new)):
+            candidates.add(os.path.normpath(new))
+    return next(iter(candidates)) if len(candidates) == 1 else original
+
+
 def check_final_inventory_loss(config, replaced, records):
     """Compare the prior population, not just the net number of new rows."""
     from tlo_postprocess import _prepare_record_for_bootlist_export, _record_aggregated_member_paths
     for decision in getattr(config, "inventory_path_actions", []):
         if decision.get("root_id"):
-            identity = resolve_root(config.TLOHome, decision["physical_path"])
+            original = decision["physical_path"]
+            probe = _committed_rename_scope(config, decision, records)
+            identity = resolve_root(config.TLOHome, probe)
             if not identity or identity[0] != decision["root_id"]:
                 raise StorageIdentityError("Storage identity changed during inventory. Previous inventory retained.")
+            if probe != original:
+                # If the registered root itself moved, refresh its location
+                # only after the existing marker/hardware identity matched.
+                # The stable catalog prefix and inventory ID are preserved.
+                registered = registered_entry(config.TLOHome, decision["volume"])
+                if (registered and os.path.normcase(os.path.normpath(registered["path"]))
+                        == os.path.normcase(os.path.normpath(original))):
+                    if os.path.normcase(os.path.normpath(identity[1]["path"])) != os.path.normcase(os.path.normpath(probe)):
+                        raise StorageIdentityError("Renamed inventory root did not retain its storage identity. Previous inventory retained.")
+                    refreshed = resolve_root(config.TLOHome, probe, register=True)
+                    if not refreshed or refreshed[0] != decision["root_id"]:
+                        raise StorageIdentityError("Storage identity changed during inventory. Previous inventory retained.")
+                decision["physical_path"] = probe
     # New shows cannot mask the disappearance of prior shows. Include the
     # original path so a rename made by this run doesn't count as a loss.
     current = {}

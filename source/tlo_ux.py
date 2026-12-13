@@ -1061,6 +1061,14 @@ def classify_issue_line(line: str) -> Optional[RunIssue]:
     if not text:
         return None
     upper = text.upper()
+    if upper.startswith(("RENAME_COMPLIANTLY:", "RENAME_COMPLIANTLY_UNCHANGED:",
+                         "RENAME_COMPLIANTLY_TRANSFERRED:", "RENAME_COMPLIANTLY_COMPLETED_WITHOUT_HISTORY:",
+                         "RENAME_COMPLIANTLY_SUMMARY:")):
+        return None
+    if upper.startswith("WARN_RENAME_HISTORY:"):
+        return RunIssue("Rename history warning", text, _extract_path_from_line(text), "warning", "run")
+    if upper.startswith("RENAME_COMPLIANTLY_SKIP:") and " | FILESYSTEM RENAME FAILED:" in upper:
+        return RunIssue("Folder rename failed", text, _extract_path_from_line(text), "error", "run")
     # unidentifiedShows.txt is a normal persistent housekeeping output.  Do not
     # turn its postprocess creation/update status into an "Unidentified show"
     # warning merely because the filename contains the word UNIDENTIFIED.
