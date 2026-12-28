@@ -1,11 +1,52 @@
-TLO Source Bundle v781 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
-Traders Little Organizer v2.0 Build 781
+TLO Source Bundle v786 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
+Traders Little Organizer v2.0 Build 786
 Native GitHub Build Process: v190
 
-Build 781 — Committed rename outcomes
-A successful filesystem rename is committed before success logging or notification. All current inventory, music, and setlist paths are rebased to the actual destination. An error reply after a rename may be accepted only when the exact destination contains the original ordinary directory identity and the original exact entry is absent. Real access denial, ambiguous outcomes, and destination collisions are not suppressed. A Reverse-history or notification failure is a separate warning, not a failed rename; no unverified actionable Reverse record is emitted. Successful rename messages are not classified as errors based on text in folder names.
+TLO v2.0 Build 786 — Align legacy Compliant-mode regression expectations
 
-Directly selected renamed folder: When the selected show folder itself is renamed, final inventory verification follows its recorded new path rather than attempting to reopen the old path. The same registered storage identity must still be verified. If the renamed folder is itself a registered root, TLO refreshes its physical location and retains the canonical catalog prefix and inventory identity. Reverse remains subject to storage-identity verification; a registered-root move may require separate review.
+Build 785 hosted run 52341906710 failed 13 distinct regression cases (Linux 13, Windows stopped at the first, macOS smoke 3). Five older database-backed test files expected legacy Compliant parsing or catalog-driven name normalization. Build 782 explicitly requires the spaced Artist Date Venue Location or Artist - Album form and preserves the folder identity. The corrected tests verify rejection of city-before-date and nonspaced or Unicode dash separators, exact artist/name/album preservation including venue spelling, articles, apostrophes and nested recording qualifiers, and unchanged Non-compliant behavior. No production logic changes beyond release metadata. The Build 783–785 audio validation, corruption thresholds and skip-before-tagging behavior remain unchanged. Local validation stages copies of all three SQLite masters supplied November 29; they are not included in the source bundle. Build Process v190 remains unchanged; native CI and signing are required.
+
+See REGRESSION_RESULTS_v786.txt for local results.
+
+Previous release
+
+TLO v2.0 Build 785 — Skip inventory-only audio before tagging
+
+All tagging modes exclude inventory-only audio formats before calling the tag writer, including WAV, AIFF, raw AAC, WMA, TTA and Shorten without Convert shn. They also skip temporary tag-write probes for those formats even when Deep Audio Check and tagging are both selected. Report each excluded file as TAG_EXCLUDED, without counting it as a failed tag write. Preserve excluded tracks in mixed-format setlist matching and track numbering so eligible tracks keep their original titles and positions. A show containing only inventory-only audio needs no tag writes or title matching and may pass Add New Shows tagging verification when other checks pass. Dry Run reports those exclusions without invoking the tag-format checker for them. Explicit Convert shn continues to permit tagging of the verified FLAC output. Deep Audio Check can still decode inventory-only audio, and the corruption threshold rules continue to count those formats as good for folder thresholds.
+
+Build Process v190. Native CI and signing remain pending.
+
+See tests/behavior/test_build785_tag_exclusions.py.
+
+Previous release
+
+TLO v2.0 Build 784 — Corruption thresholds count every music file
+
+Folder-removal thresholds count every directly inventoried music file in the relevant folder or logical show, including all recognized audio formats and files excluded from tagging. The numerator counts only proven-corrupt files in tag-writable formats. Formats without a tag writer count as good for folder thresholds, including the 100% corrupt policy. Explicit Deep Audio Check can still identify a corrupt inventory-only file for the independent individual-file policy. When validating tag writes only, inventory-only audio is counted without a tag probe. Initial validation and later failed tag writes use the same calculation from a complete current music-file snapshot before removal.
+
+Build Process v190. Native CI and signing remain pending.
+
+See tests/behavior/test_build784_corruption_thresholds.py.
+
+Previous release
+
+TLO v2.0 Build 783 — Tag format checks
+
+TLO checks the detected audio container before writing tags. Dry Run reports incompatible files. TLO inventories WAV, AIFF (.aif and .aiff) and raw .aac files and skips direct tagging for these extensions. AAC and Apple Lossless audio in .m4a files remain eligible. A recognized container mismatch alone does not trigger corruption removal.
+
+For WavPack and Monkey's Audio, TLO skips a write if the existing APEv2 Track would conflict with the requested TrackNumber or Delete Extra Tags would remove Track. TLO still uses TrackNumber for new writes. Player support varies. These checks do not verify the accuracy of the setlist or the audio stream.
+
+Build Process v190. Native CI and signing remain pending.
+
+See tests/behavior/test_build783_tag_checks.py.
+
+Compliant mode
+
+Compliant mode accepts only Artist YYYY-MM-DD Venue Location and Artist - Album. Put a space on each side of the date or hyphen. The first separator determines the form. The artist is the text before it. A dated album keeps the entire show name, including any notes. A dash album keeps everything after the separator, even a date. Artist in Album, Proper Grammar and artist aliases do not change those values.
+
+Use the normal trailing x placeholders, such as 1985-06-xx or xxxx-xx-xx. A dated show can have incomplete place information. Enabled online lookups can supply setlists for complete dates. Thorough Setlist Matching compares additional track candidates when selected. Neither changes the album. Unmatched names are unidentified. Non-compliant parsing and Rename Compliantly retain their separate rules.
+
+Build Process v190 is unchanged. Native CI and signing remain pending.
 
 Historical Build 780 — CI documentation remediation
 Run 48696147860 failed Linux tests and macOS smoke tests. Local reproduction found malformed requirement TLO-REM-779-01 (module-only test mapping, noncanonical atomization flag) and stale Build 778 third-party notices. Corrected the catalog to map an actual pytest function, use lowercase canonical fields, and synchronized release notices. Application runtime, rename/aggregation behavior and reference masters are unchanged. Native acceptance remains pending.
@@ -67,12 +108,12 @@ Normalize explicit dotted trading folders containing a resolved full artist/date
 
 In non-compliant mode only, when Thorough Setlist Matching and at least one online lookup are enabled, TLO attempts a reverse artist lookup after normal artist resolution fails or an unresolved Artist DB alias collision remains. A valid complete date and credible catalog-recognized or explicitly labeled venue are required. Search the original venue and known city, then at most two same-display venue aliases only after no usable match; never search by date alone or substitute a historical venue name. Returned date, venue and known geography must agree. A unique eligible artist requires independent local artist corroboration or agreement of both enabled services, and complete local city and region or country. Incomplete responses, competing eligible artists or unrelated metadata conflicts prevent automatic adoption. Never replace an existing artist. Existing lookup rules, mode defaults and source precedence are unchanged. Completed query results are cached for the run; rate limits still apply.
 
-No GitHub Build Process artifact is included in this source bundle. The process is independently versioned and distributed as its own separate package (TLO_GitHub_Build_Process_v<PROCESS>.zip); the source bundle shall contain no GitHub Build Process files or transient build-process helpers. Use Process v190 and pass -bnumber 781 to Run-TLO-GitHub-Build.ps1 (external build process).
+No GitHub Build Process artifact is included in this source bundle. The process is independently versioned and distributed as its own separate package (TLO_GitHub_Build_Process_v<PROCESS>.zip); the source bundle shall contain no GitHub Build Process files or transient build-process helpers. Use Process v190 and pass -bnumber 786 to Run-TLO-GitHub-Build.ps1 (external build process).
 tlo-main.py: Main GUI. tlo-search.py: collection search. The locked native toolchain remains PyInstaller 6.22.3 and source-built FFmpeg. No prebuilt FFmpeg static release asset is downloaded.
-See SOURCE.txt, THIRD_PARTY_NOTICES.txt, LICENSE, TLO_Inventory_Requirements_Working_v781.docx, TLO_Inventory_User_Manual_v781.rtf, RELEASE_NOTES_v781.txt, docs/history/WINDOWS_TEST_REMEDIATION_v677.csv.
-Use independently versioned Build Process v185, unchanged. Includes updated source, tests, current requirements/catalog/manual and release notes.
+See SOURCE.txt, THIRD_PARTY_NOTICES.txt, LICENSE, TLO_Inventory_Requirements_Working_v786.docx, TLO_Inventory_User_Manual_v786.rtf, RELEASE_NOTES_v786.txt, docs/history/WINDOWS_TEST_REMEDIATION_v677.csv.
+Use independently versioned Build Process v190, unchanged. Includes updated source, tests, current requirements/catalog/manual and release notes.
 This source bundle excludes reference database files, related CSV exports and sidecars. Stage the approved external reference masters with Process v190. See docs/history/SOURCE_BUNDLE_README_v762.txt for exact external-master staging and release procedure.
-Review RELEASE_NOTES_v781.txt and REGRESSION_RESULTS_v781.txt before native CI. This is not a signed installer or update.
+Review RELEASE_NOTES_v786.txt and REGRESSION_RESULTS_v786.txt before native CI. This is not a signed installer or update.
 Use Dry Run before Rename Compliantly or Reverse. New dated masters support guarded transaction-level Reverse; select the master, review the confirmation, then refresh inventory after reversal. Existing ordinary Reverse audits remain in TLOHome/logs/reverseFolders.log. Legacy non-date consolidation is not automatically reversible. Manual Tweaks undo is separate. The Windows deleteReplacedFolders.bat deferred old-folder cleanup template uses permanent rmdir /s /q only after safe-target and volume-label verification; it has no undo. See the historical source README and current User Manual for the complete cleanup procedure.
 
 Copy/Delete reconciliation: open TLOHome/copyDeleteReconciliation.txt for final status by source. The separate copyDeleteSkipped.txt excludes routine successful transfers. A cleanup_review entry identifies the verified destination and warns of potentially incomplete source cleanup.

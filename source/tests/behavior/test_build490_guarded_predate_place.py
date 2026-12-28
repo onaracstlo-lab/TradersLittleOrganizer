@@ -132,7 +132,7 @@ def test_build490_compliant_mode_is_deliberately_unchanged_for_noncompliant_name
     assert record.date == "2005-04-16"
     assert record.venue == "sdb"
     assert record.location == ""
-    assert record.album_name == "sdb"
+    assert record.album_name == record.show_name
     assert record.show_name == "Todd Snider Skipper's Smokehouse, Tampa, FL 2005-04-16 sdb"
     assert not unresolved
 

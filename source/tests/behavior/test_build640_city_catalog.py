@@ -55,6 +55,14 @@ def _parse(tmp_path, name, *, compliant=False, matcher=None, setlist=''):
 @pytest.mark.parametrize('compliant', [False, True])
 def test_explicit_artist_city_date_recognizes_london_without_inventing_country(tmp_path, compliant):
     r = _parse(tmp_path, 'Jethro Tull, London 2007-02-04', compliant=compliant)
+    if compliant:
+        # The old city-before-date shape is not a Compliant folder.
+        assert not r.artist and not r.date and not r.show_name and not r.album_name
+        canonical = _parse(tmp_path, 'Jethro Tull 2007-02-04 London', compliant=True)
+        assert canonical.show_name == canonical.album_name == 'Jethro Tull 2007-02-04 London'
+        assert (canonical.artist, canonical.date, canonical.country, canonical.region) == (
+            'Jethro Tull', '2007-02-04', '', '')
+        return
     assert (r.artist, r.date, r.city, r.country, r.region) == (
         'Jethro Tull', '2007-02-04', 'London', '', '')
     assert r.show_name == 'Jethro Tull 2007-02-04 London'

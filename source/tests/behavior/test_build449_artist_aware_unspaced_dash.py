@@ -155,18 +155,14 @@ def test_hyphen_inside_artist_name_is_not_mistaken_for_the_album_separator():
     assert row["string2"] == "Germfree Adolescents"
 
 
-def test_compliant_mode_also_accepts_db_confirmed_unspaced_artist_album_separator():
+def test_compliant_mode_rejects_db_confirmed_unspaced_artist_album_separator():
     import tlo_phase23_v2 as phase
 
     record, _dates, unresolved = phase._extract_metadata_for_group(
         _config(compliant=True), _group("Van Morrison-Astral Weeks Live"), _matcher()
     )
 
-    assert unresolved == []
-    assert record.artist == "Van Morrison"
-    assert record.date == ""
-    assert record.album_name == "Astral Weeks Live"
-    assert record.show_name == "Van Morrison - Astral Weeks Live"
+    assert unresolved and not record.artist and not record.album_name
 
 
 def test_build449_documentation_describes_artist_aware_dash_spacing():

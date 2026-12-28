@@ -67,7 +67,11 @@ def test_paired_names(tmp_path, label, name, compliant, text):
     new = case(tmp_path, name, compliant, DB, text)
     assert (old.artist, old.date) == (new.artist, new.date)
     assert old.parentheticals == new.parentheticals
-    if label in {'typo_venue', 'typo_compliant', 'setlist_typo'}:
+    if compliant:
+        # Reference catalogs may help split fields, but not change the folder identity.
+        assert new.show_name == old.show_name == name
+        assert new.album_name == old.album_name == name
+    elif label in {'typo_venue', 'setlist_typo'}:
         assert 'Pauley Pavilion' in new.show_name and 'Pauley Pavillion' in old.show_name
     elif label == 'no_geography':
         assert 'TD Garden' in new.show_name

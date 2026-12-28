@@ -513,11 +513,7 @@ def _setlist_base_from_record(record: Dict[str, str], fallback: str = "Show") ->
     location = _sanitize_setlist_component(record.get("location", ""))
     parentheticals = _sanitize_setlist_component(record.get("parentheticals", ""))
 
-    # If a compliant fallback/special-case show name is already the complete
-    # show identity and no structured artist/date/venue/location components
-    # were parsed, use that show name directly for the setlist filename.
-    # This prevents a broad parent path date/range such as 1960-2004 from
-    # replacing a Billboard MP3 year-folder show name such as 1961.
+    # Preserve older show-only records without borrowing dates from parent paths.
     if show_name and not any([artist, date_raw.strip(), venue, album_name, location, parentheticals]):
         direct = _normalized_setlist_base(show_name, fallback=fallback)
         return _append_main_dir_parenthetical_suffix(direct, record)

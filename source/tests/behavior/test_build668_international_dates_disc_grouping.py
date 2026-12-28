@@ -140,10 +140,10 @@ def test_kinks_disc_pair_is_actually_identified_by_compliant_metadata_without_se
         as_is_artist_name=False, current_volume_label="",
     )
     record, dates, unresolved = phase._extract_metadata_for_group_compliant(config, group, matcher)
-    assert record.artist == "The Kinks"
+    assert record.artist == "Kinks"
     assert record.date == "1987-05-28"
     assert record.main_dir_path == str(show)
-    assert record.show_name.startswith("The Kinks 1987-05-28")
+    assert record.show_name.startswith("Kinks 1987-05-28")
     assert not record.setlist_file
     assert not unresolved
     assert len(group["music_dirs"]) == 2

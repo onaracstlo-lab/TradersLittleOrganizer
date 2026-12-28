@@ -134,7 +134,7 @@ class _FakeEasyAudio(dict):
 
 def test_matching_audio_tags_skip_save(tmp_path, monkeypatch):
     path = tmp_path / "01.flac"
-    path.write_bytes(b"audio")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.flac").read_bytes())
     fake = _FakeEasyAudio({
         "artist": ["Artist"],
         "album": ["Album"],
@@ -151,7 +151,7 @@ def test_matching_audio_tags_skip_save(tmp_path, monkeypatch):
 
 def test_extra_existing_value_for_written_tag_forces_save(tmp_path, monkeypatch):
     path = tmp_path / "01.flac"
-    path.write_bytes(b"audio")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.flac").read_bytes())
     fake = _FakeEasyAudio({
         "artist": ["Artist", "Other Artist"],
         "album": ["Album"],
@@ -169,7 +169,7 @@ def test_extra_existing_value_for_written_tag_forces_save(tmp_path, monkeypatch)
 
 def test_obsolete_disc_or_total_tag_forces_save_even_when_main_tags_match(tmp_path, monkeypatch):
     path = tmp_path / "01.flac"
-    path.write_bytes(b"audio")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.flac").read_bytes())
     fake = _FakeEasyAudio({
         "artist": ["Artist"],
         "album": ["Album"],

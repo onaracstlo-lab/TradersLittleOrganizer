@@ -1,5 +1,14 @@
 from tlo_version import VERSION as _TLO_CANONICAL_VERSION
 __version__ = _TLO_CANONICAL_VERSION
+from mutagen import File as MutagenFile, MutagenError
+from mutagen.flac import FLAC
+from mutagen.monkeysaudio import MonkeysAudio
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
+from mutagen.wavpack import WavPack
+
 import json
 import os
 from tlo_path_policy import is_ignorable_filesystem_artifact
@@ -22,10 +31,20 @@ VIDEO_EXTENSIONS = {
 }
 
 # Discovery includes all supported videos and recognized audio containers.
-TAG_WRITABLE = frozenset({".flac", ".mp3", ".wav", ".m4a", ".aac", ".ogg",
-                         ".oga", ".opus", ".aiff", ".aif", ".ape", ".wv", ".alac"})
+TAG_CONTAINERS = {
+    ".flac": FLAC,
+    ".mp3": MP3,
+    ".m4a": MP4,
+    ".alac": MP4,
+    ".ogg": (OggVorbis, OggOpus),
+    ".oga": (OggVorbis, OggOpus),
+    ".opus": OggOpus,
+    ".wv": WavPack,
+    ".ape": MonkeysAudio,
+}
+TAG_WRITABLE = frozenset(TAG_CONTAINERS)
 SHN_AUDIO = frozenset({".shn", ".shnf"})
-COUNTED_AUDIO = TAG_WRITABLE | SHN_AUDIO | {".wma", ".tta"}
+COUNTED_AUDIO = TAG_WRITABLE | SHN_AUDIO | {".wma", ".tta", ".wav", ".aif", ".aiff", ".aac"}
 DISCOVERY = COUNTED_AUDIO | VIDEO_EXTENSIONS
 MEDIA_EXTENSIONS = DISCOVERY  # historical public name
 
@@ -90,3 +109,47 @@ def is_video_file(path_name: str) -> bool:
     if not path_name or not os.path.isfile(path_name):
         return False
     return has_media_extension(path_name, VIDEO_EXTENSIONS)
+
+
+class TagFormatError(ValueError):
+    """A metadata compatibility problem is insufficient evidence of audio corruption."""
+
+
+def checked_tag_container(path):
+    """Read the actual container before a probe or a real tag write."""
+    extension = os.path.splitext(path)[1].lower()
+    if extension not in TAG_WRITABLE:
+        raise TagFormatError(f"unsupported or non-taggable audio extension: {extension or '(none)'}")
+    try:
+        audio = MutagenFile(path)
+    except MutagenError as exc:
+        # Extension scoring can select the wrong parser, e.g. FLAC named .mp3.
+        # Check only unambiguous headers before treating a parse failure as damage.
+        with open(path, "rb") as stream:
+            header = stream.read(12)
+        signatures = {b"fLaC": {".flac"}, b"OggS": {".ogg", ".oga", ".opus"},
+                      b"wvpk": {".wv"}, b"MAC ": {".ape"}}
+        expected = signatures.get(header[:4])
+        # ADTS sync uses twelve one bits with zero layer bits. ID3 can
+        # precede several streams, so only reject it for incompatible types.
+        if len(header) >= 2 and header[0] == 0xff and (header[1] & 0xf6) == 0xf0:
+            expected = set()
+        if header.startswith(b"ID3") and extension != ".mp3":
+            from mutagen.mp3 import HeaderNotFoundError
+            try:
+                MP3(path)
+            except HeaderNotFoundError:
+                pass
+            else:
+                expected = {".mp3"}
+        if header[4:8] == b"ftyp":
+            expected = {".m4a", ".alac"}
+        if (header[:4], header[8:12]) in {(b"RIFF", b"WAVE"), (b"FORM", b"AIFF"), (b"FORM", b"AIFC")}:
+            expected = set()
+        if expected is not None and extension not in expected:
+            raise TagFormatError(f"Audio header does not match {extension}") from exc
+        raise
+    if not isinstance(audio, TAG_CONTAINERS[extension]):
+        detected = type(audio).__name__ if audio is not None else "unknown format"
+        raise TagFormatError(f"Cannot tag {extension} as {detected}")
+    return audio

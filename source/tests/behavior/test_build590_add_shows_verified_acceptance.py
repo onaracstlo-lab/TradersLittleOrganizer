@@ -263,3 +263,14 @@ def test_duplicate_replacement_commit_failure_rolls_back_every_output(tmp_path, 
     assert (home / "bootlist.csv").read_bytes() == original_bootlist_bytes
     assert not list((home / "setlists").iterdir())
     assert not Path(updater.updater_delete_script_path(str(home))).exists()
+
+
+def test_inventory_only_show_accepted_without_tag_write(tmp_path, monkeypatch):
+    import tlo_tag_lib
+    home, folder, config, _ = _fixture(tmp_path, monkeypatch, files=("01.wav", "02.shn"))
+    monkeypatch.setattr(tlo_corruption, "handle_group_corruption", lambda *a, **k: _outcome())
+    monkeypatch.setattr(tlo_tag_lib, "write_audio_tags", lambda *a, **k: pytest.fail("Inventory-only audio reached tag writer"))
+    result = updater.process_new_shows(config, "[TEST]")
+    assert result["staged"] == 1 and result["tagged"] == 0 and result["tag_excluded"] == 2, result
+    target = home / "staged" / folder.name
+    assert (target / "01.wav").read_bytes() == (target / "02.shn").read_bytes() == b"synthetic media"

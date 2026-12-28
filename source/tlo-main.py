@@ -285,7 +285,7 @@ def _build_help_text() -> str:
         "                        In the native Windows GUI, drag one or more folders or .txt control files from File Explorer onto Path(s); each drop appends semicolon-separated entries.\n"
         "  --/slam STRING        Artist override paired with --search-path. Invalid by itself.\n"
         "  --silent             Suppress all console output.\n"
-        "  --compliant          Use the simplified compliant Phase 2/3 parsing rules. Mutually exclusive with --rename-compliantly.\n"
+        "  --compliant          Read Artist YYYY-MM-DD Venue Location or Artist - Album with spaces around the separator. Mutually exclusive with --rename-compliantly.\n"
         "  --as-is-artist-name  Preserve the artist name found in metadata instead of replacing a matched alias with the Artist DB master name.\n"
         "  --proper-grammar     Prefer the DB-backed Proper Grammar alias when available. As-Is Artist Name overrides this preference.\n"
         "  --deep-audio-check   Verify every audio stream (FLAC PCM MD5 plus sample count); probe and restore a temporary tag first. Very slow; default off.\n"

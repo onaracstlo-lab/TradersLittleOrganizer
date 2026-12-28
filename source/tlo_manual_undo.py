@@ -214,11 +214,13 @@ def _redirected_entry(path: str) -> bool:
             bool(getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)))
 
 
-def _tag_files(root: str) -> dict:
+def _tag_files(root: str, recorded=()) -> dict:
+    # Older journals can include formats now restricted to inventory.
+    extensions = TAGGABLE_AUDIO_EXTENSIONS.union(Path(name).suffix.lower() for name in recorded)
     result = {}
     for current, _folders, files in os.walk(root, followlinks=False):
         for leaf in files:
-            if Path(leaf).suffix.lower() not in TAGGABLE_AUDIO_EXTENSIONS:
+            if Path(leaf).suffix.lower() not in extensions:
                 continue
             path = os.path.join(current, leaf)
             if os.path.islink(path):
@@ -631,13 +633,13 @@ def reverse_manual_update(path: str, *, tlo_home: str, log_path: str = '',
         if _tree_stats(active_check) != record['tree_after']:
             raise ManualUndoError('Manual Tweaks audio/folder content changed after the operation; no changes made')
         if record['update_tags'] and {name: hashlib.sha256(_canonical(state)).hexdigest()
-                                      for name, state in _tag_files(active_check).items()} != record['tags_after']:
+                                      for name, state in _tag_files(active_check, record['tags_before']).items()} != record['tags_after']:
             raise ManualUndoError('Manual Tweaks audio tags changed after the operation; no changes made')
     else:
         # Compare every file still awaiting replay with its expected post-state;
         # compare completed entries to their original value. A later user edit
         # must never be blindly overwritten by resuming the transaction.
-        tags_now = _tag_files(active_check) if record['update_tags'] else {}
+        tags_now = _tag_files(active_check, record['tags_before']) if record['update_tags'] else {}
         if set(tags_now) != set(record['tags_before']):
             raise ManualUndoError('Audio files changed while undo was interrupted')
         for name, state in tags_now.items():

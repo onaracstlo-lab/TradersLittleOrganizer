@@ -50,17 +50,9 @@ def test_actual_examples_compliant_folder_no_setlist(raw, expected):
         config, group, ArtistMatcher(db_path="")
     )
     assert not unresolved
-    assert record.show_name == expected
-    assert record.main_dir_name == raw
-    assert record.city == ""  # compliant mode deliberately preserves raw String2
-    assert record.location == ""
-    assert record.venue == expected.split(record.date + " ", 1)[1]
-    assert record.album_name == record.venue
-    original_evidence = record.evidence["venue"][0].value
-    assert original_evidence in raw
-    _normalize_record_ascii_for_output(record)
-    assert record.show_name == expected  # idempotent
-    assert record.evidence["venue"][0].value == original_evidence
+    assert record.show_name == record.album_name == record.main_dir_name == raw
+    assert record.venue and record.location and record.city
+    assert record.evidence["venue"][0].value == record.venue
 
 
 @pytest.mark.parametrize(("source", "want"), [

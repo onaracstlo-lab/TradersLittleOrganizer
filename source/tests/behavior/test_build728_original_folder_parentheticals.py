@@ -15,18 +15,12 @@ pytestmark = pytest.mark.behavior
 DB = Path(__file__).resolve().parents[2] / 'TLO_DBs'
 
 CASES = [
-    ("Black Rebel Motorcycle Club", "2013-05-17 Vic Theatre Chicago IL (24)",
-     "2013-05-17 The Vic Theatre Chicago IL (24)"),
-    ("Camper Van Beethoven", "2012-01-15 The Middle East Cambridge MA (mtx) (24)",
-     "2012-01-15 Middle East Cambridge MA (mtx) (24)"),
-    ("Dave Davies", "1997-11-29 Bottom Line NYC (late)",
-     "1997-11-29 The Bottom Line NYC (late)"),
-    ("Hot Tuna", "2003-11-22 Rams Head Annapolis MD (early)",
-     "2003-11-22 Rams Head Annapolis MD (early)"),
-    ("Jackie Greene", "2011-09-17 Barrel House San Francisco CA (24)",
-     "2011-09-17 Barrel House San Francisco CA (24)"),
-    ("Karl Denson’s Tiny Universe", "2011-11-05 Mt. Tabor Theater Portland OR (24)",
-     "2011-11-05 Mt. Tabor Theater Portland OR (24)"),
+    ("Black Rebel Motorcycle Club", "2013-05-17 Vic Theatre Chicago IL (24)"),
+    ("Camper Van Beethoven", "2012-01-15 The Middle East Cambridge MA (mtx) (24)"),
+    ("Dave Davies", "1997-11-29 Bottom Line NYC (late)"),
+    ("Hot Tuna", "2003-11-22 Rams Head Annapolis MD (early)"),
+    ("Jackie Greene", "2011-09-17 Barrel House San Francisco CA (24)"),
+    ("Karl Denson’s Tiny Universe", "2011-11-05 Mt. Tabor Theater Portland OR (24)"),
 ]
 
 
@@ -57,11 +51,11 @@ def path_only_record(root, name, artist, compliant, db):
 
 
 @pytest.mark.requires_reference_db('artists.sqlite', 'cities.sqlite', 'venues.sqlite')
-@pytest.mark.parametrize('artist,original_tail,expected_tail', CASES)
+@pytest.mark.parametrize('artist,original_tail', CASES)
 @pytest.mark.parametrize('compliant', [True, False])
 @pytest.mark.parametrize('catalog', [True, False])
 def test_reported_original_suffix_through_metadata_and_rename(
-        tmp_path, artist, original_tail, expected_tail, compliant, catalog):
+        tmp_path, artist, original_tail, compliant, catalog):
     db = DB
     if not catalog:
         db = tmp_path / 'legacy'
@@ -73,8 +67,10 @@ def test_reported_original_suffix_through_metadata_and_rename(
     assert record.show_name
     assert split_trailing_parenthetical_groups(record.show_name)[1] == expected_suffix
     assert record.parentheticals == ' '.join(expected_suffix)
-    if compliant and catalog:
-        assert record.show_name == f'{compact_ws(artist)} {expected_tail}'
+    if compliant:
+        assert record.show_name == record.album_name == full_name
+        assert record.artist == artist
+
     # Exercise a real rename of the *temporary fixture only*. A core-name
     # alias change may be refused by the existing conservative rename guard;
     # in either case the real resulting folder must retain every qualifier.

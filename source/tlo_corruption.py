@@ -32,6 +32,7 @@ from tlo_runtime_control import is_cancel_requested
 TRASH_SUBPROCESS_TIMEOUT_SECONDS = 60.0
 DEEP_AUDIO_CHECK_TIMEOUT_SECONDS = 1800.0
 
+from tlo_media_rules import TagFormatError, checked_tag_container
 from tlo_media_rules import COUNTED_AUDIO as MEDIA_EXTENSIONS, TAG_WRITABLE as TAG_WRITE_CHECK_EXTENSIONS, has_media_extension
 
 _TAG_TEST_KEY = "TLO_CORRUPTION_TEST"
@@ -153,9 +154,7 @@ def _validate_tag_write_round_trip(path):
     restored on a best-effort basis after the metadata round trip.
     """
     before_stat = os.stat(path)
-    audio = MutagenFile(path)
-    if audio is None:
-        raise ValueError("mutagen could not identify audio type for tag-write validation")
+    audio = checked_tag_container(path)
     had_tags = getattr(audio, "tags", None) is not None
     if not had_tags:
         audio.add_tags()
@@ -387,10 +386,15 @@ def classify_audio_paths(paths, *, check_tag_write=False, deep_audio_check=False
         return [], []
     bad, unverifiable = [], []
     for path in list(paths or []):
+        taggable = has_media_extension(path, TAG_WRITE_CHECK_EXTENSIONS)
+        if not taggable and not deep_audio_check:
+            # Inventory-only audio counts toward the threshold, but has no tag
+            # writer to validate. An explicit deep check can still decode it.
+            continue
         tag_attempted = False
         try:
             _preflight_audio_read(path)
-            if Path(path).suffix.lower() in TAG_WRITE_CHECK_EXTENSIONS:
+            if taggable:
                 tag_attempted = True
                 _validate_tag_write_round_trip(path)
             # Untaggable formats such as .shn cannot be tested for a successful
@@ -422,7 +426,7 @@ def classify_audio_paths(paths, *, check_tag_write=False, deep_audio_check=False
                     raise _DeepAudioCheckUnverifiable(reason)
                 if stream_status is False:
                     raise _DeepAudioDecodeError("audio decode/fingerprint validation failed")
-        except (_TagWriteRestoreError, _DeepAudioCheckUnverifiable) as exc:
+        except (TagFormatError, _TagWriteRestoreError, _DeepAudioCheckUnverifiable) as exc:
             unverifiable.append((path, f"{type(exc).__name__}: {exc}"))
         except (PermissionError, MemoryError) as exc:
             unverifiable.append((path, f"{type(exc).__name__}: {exc}"))
@@ -481,7 +485,7 @@ def fully_corrupt_music_dirs(group, audio_files=None, bad_files=None):
     """Return inventoried music directories whose direct audio files are all corrupt."""
     audio_files = list(group_audio_files(group) if audio_files is None else audio_files)
     bad_files = list(corrupt_audio_files(group) if bad_files is None else bad_files)
-    bad_keys = {_norm(path) for path in bad_files}
+    bad_keys = {_norm(path) for path in bad_files if has_media_extension(path, TAG_WRITE_CHECK_EXTENSIONS)}
     directories = list(group.get("music_dirs") or [])
     if not directories and group.get("main_dir_path"):
         directories = [group.get("main_dir_path")]
@@ -547,7 +551,7 @@ def qualifying_corrupt_music_dirs(group, audio_files, bad_files, corrupt_folders
     if policy == "never":
         return []
 
-    bad_keys = {_norm(path) for path in bad_files}
+    bad_keys = {_norm(path) for path in bad_files if has_media_extension(path, TAG_WRITE_CHECK_EXTENSIONS)}
     directories = list(group.get("music_dirs") or [])
     if not directories and group.get("main_dir_path"):
         directories = [group.get("main_dir_path")]
@@ -1030,17 +1034,37 @@ def assess_group_corruption(group, corrupt_files="delete", corrupt_folders="all"
         decode_only_details=decode_only_details,
     )
     unverifiable_details = list(snapshot_errors) + list(validator_errors)
+    return assess_corruption_snapshot(
+        group, audio_files, corrupt_paths, unverifiable_details,
+        corrupt_files, corrupt_folders, folder_threshold, decode_only_details,
+    )
+
+
+def assess_corruption_snapshot(group, audio_files, corrupt_paths, unverifiable_details,
+                               corrupt_files, corrupt_folders, folder_threshold, decode_only_details=()):
+    """Use all music files for folder thresholds, including inventory-only audio.
+
+    A confirmed deep-decode failure on an inventory-only format remains eligible
+    for individual-file handling. Its file is counted as good for folder removal.
+    """
+    bad_keys = {_norm(path) for path in corrupt_paths}
+    threshold_bad = [
+        path for path in audio_files
+        if has_media_extension(path, TAG_WRITE_CHECK_EXTENSIONS) and _norm(path) in bad_keys
+    ]
     action = "none"
     folder_candidates = []
     if not unverifiable_details:
         action = corruption_action(
-            len(audio_files), len(corrupt_paths), corrupt_files, corrupt_folders, folder_threshold
+            len(audio_files), len(threshold_bad), corrupt_files, corrupt_folders, folder_threshold
         )
-        if corrupt_paths and action not in {"trash_folder_all_corrupt", "trash_folder_threshold"}:
-            folder_candidates = qualifying_corrupt_music_dirs(
-                group, audio_files, corrupt_paths, corrupt_folders, folder_threshold
-            )
-    percent = (100.0 * len(corrupt_paths) / len(audio_files)) if audio_files else 0.0
+        if corrupt_paths and not action.startswith("trash_folder"):
+            if threshold_bad:
+                folder_candidates = qualifying_corrupt_music_dirs(
+                    group, audio_files, threshold_bad, corrupt_folders, folder_threshold
+                )
+            action = "trash_corrupt_files" if corrupt_files == "delete" else "report_only"
+    percent = (100.0 * len(threshold_bad) / len(audio_files)) if audio_files else 0.0
     return CorruptionAssessment(
         audio_files=list(audio_files),
         corrupt_files=list(corrupt_paths),
@@ -1100,6 +1124,7 @@ def apply_corruption_assessment(config, group, record, assessment):
     audio_files = list(assessment.audio_files)
     bad_files = list(assessment.corrupt_files)
     percent = assessment.corruption_percent
+    threshold_bad_count = sum(has_media_extension(path, TAG_WRITE_CHECK_EXTENSIONS) for path in bad_files)
     file_policy = assessment.corrupt_files_policy
     folder_policy = assessment.corrupt_folders_policy
     threshold = assessment.folder_threshold
@@ -1146,18 +1171,18 @@ def apply_corruption_assessment(config, group, record, assessment):
             outcome.whole_folder_trash_failed = True
             config.logs.conflicts(
                 "CORRUPTION_REMOVAL_FAILED: %s | files=%s corrupt=%s percent=%.2f folder_policy=%s folder_threshold=%s file_policy=%s reason=%s | %s",
-                record.main_dir_path, len(audio_files), len(bad_files), percent, folder_policy, threshold, file_policy, reason, exc,
+                record.main_dir_path, len(audio_files), threshold_bad_count, percent, folder_policy, threshold, file_policy, reason, exc,
             )
             assessment.unverifiable_details.append((record.main_dir_path, f"Recycle Bin unavailable: {exc}"))
             return outcome
         else:
             config.logs.conflicts(
                 "REMOVED_CORRUPTION: %s | files=%s corrupt=%s corruption_percent=%.2f folder_policy=%s folder_threshold=%s file_policy=%s | %s | moved to Trash/Recycle Bin and omitted from inventory",
-                record.main_dir_path, len(audio_files), len(bad_files), percent, folder_policy, threshold, file_policy, reason,
+                record.main_dir_path, len(audio_files), threshold_bad_count, percent, folder_policy, threshold, file_policy, reason,
             )
             config.logs.tag(
                 "REMOVED_CORRUPTION: %s | files=%s corrupt=%s corruption_percent=%.2f folder_policy=%s folder_threshold=%s file_policy=%s | %s",
-                record.main_dir_path, len(audio_files), len(bad_files), percent, folder_policy, threshold, file_policy, reason,
+                record.main_dir_path, len(audio_files), threshold_bad_count, percent, folder_policy, threshold, file_policy, reason,
             )
             config.current_search_corruption_groups_removed = int(getattr(config, "current_search_corruption_groups_removed", 0) or 0) + 1
             config.current_search_corruption_removed_paths = list(getattr(config, "current_search_corruption_removed_paths", []) or []) + [os.path.normpath(record.main_dir_path)]

@@ -34,7 +34,7 @@ from tlo_bootlist_volume_policy import (
     os_volume_label_for_path,
     volume_key,
 )
-from tlo_phase23_v2 import _find_date_matches
+from tlo_phase23_v2 import _find_date_matches, _parse_compliant_name
 from tlo_manual_undo import (
     begin_manual_undo, finish_manual_undo, rollback_manual_tags, rollback_manual_catalog,
 )
@@ -428,10 +428,16 @@ def _manual_update_tag_warnings(stats: Dict[str, object], messages: Sequence[str
     return warnings
 
 
-def _apply_manual_name_tag_identity(record_dict: Dict[str, str], new_name: str) -> Dict[str, str]:
+def _apply_manual_name_tag_identity(record_dict: Dict[str, str], new_name: str, *, compliant=False) -> Dict[str, str]:
     """Make a parseable user-entered New Name authoritative for Artist/Album tags."""
     record = dict(record_dict or {})
     text = str(new_name or "").strip()
+    if compliant:
+        parsed = _parse_compliant_name(text)
+        if not parsed:
+            raise ManualUpdateError("Expected Artist YYYY-MM-DD Venue Location or Artist - Album for Compliant tagging.")
+        record.update(artist=parsed["artist"], date=parsed["date_norm"], album_name=parsed["album_name"])
+        return record
     date_matches = [
         item for item in _find_date_matches(text)
         if item.get("normalized") and len(item.get("normalized", "")) == 10
@@ -494,6 +500,11 @@ def _update_manual_folder_tags(config, folder_path: str, record_dict: Dict[str, 
     return stats, _manual_update_tag_warnings(stats, messages)
 
 
+def _check_compliant_destination(config, name):
+    if getattr(config, "compliant", False) and not _parse_compliant_name(name):
+        raise ManualUpdateError("Expected Artist YYYY-MM-DD Venue Location or Artist - Album in Compliant mode.")
+
+
 def apply_folder_manual_update(
     config, original_path: str, new_name: str, *, update_tags: bool = False
 ) -> Dict[str, object]:
@@ -502,6 +513,7 @@ def apply_folder_manual_update(
     if not os.path.isabs(original):
         raise ManualUpdateError(f"Original must be a fully qualified folder path: {original_path}")
     new_leaf = _validate_new_leaf(new_name)
+    _check_compliant_destination(config, new_leaf)
     parent = os.path.dirname(original)
     target = os.path.normpath(os.path.join(parent, new_leaf))
     old_leaf = os.path.basename(original)
@@ -564,7 +576,7 @@ def apply_folder_manual_update(
             record["event"] = ""
         record["main_dir_path"] = active_path
         if update_tags:
-            record = _apply_manual_name_tag_identity(record, new_leaf)
+            record = _apply_manual_name_tag_identity(record, new_leaf, compliant=getattr(config, "compliant", False))
             tags_attempted = True
             tag_stats, tag_warnings = _update_manual_folder_tags(config, active_path, record)
 
@@ -667,6 +679,7 @@ def apply_unidentified_manual_update(
     if not os.path.isabs(original):
         raise ManualUpdateError(f"Original must be a fully qualified folder path: {original_path}")
     new_leaf = _validate_new_leaf(new_name)
+    _check_compliant_destination(config, new_leaf)
     matched_unidentified = find_unidentified_show_path(config.TLOHome, original)
     if not matched_unidentified:
         raise ManualUpdateError(
@@ -713,7 +726,7 @@ def apply_unidentified_manual_update(
             record["event"] = ""
         record["main_dir_path"] = final_path
         if update_tags:
-            record = _apply_manual_name_tag_identity(record, new_leaf)
+            record = _apply_manual_name_tag_identity(record, new_leaf, compliant=getattr(config, "compliant", False))
             tags_attempted = True
             tag_stats, tag_warnings = _update_manual_folder_tags(config, final_path, record)
         # No move/rename occurs in this branch.  The tag update, when selected,
@@ -927,6 +940,7 @@ def apply_path_manual_update(config, original_path: str, destination_path: str,
     original = _absolute_folder_path(original_path, "Original")
     target = _absolute_folder_path(destination_path, "New Path")
     new_leaf = _explicit_destination_leaf(target)
+    _check_compliant_destination(config, new_leaf)
     _validate_bulk_move(home, original, target)
     source_storage = _bulk_storage_path(home, original)
     target_storage = _bulk_storage_path(home, target)
@@ -978,7 +992,7 @@ def apply_path_manual_update(config, original_path: str, destination_path: str,
             record["event"] = ""
         record["main_dir_path"] = target
         if update_tags:
-            record = _apply_manual_name_tag_identity(record, new_leaf)
+            record = _apply_manual_name_tag_identity(record, new_leaf, compliant=getattr(config, "compliant", False))
             tags_attempted = True
             tag_stats, tag_warnings = _update_manual_folder_tags(config, target, record)
         catalog_attempted = True

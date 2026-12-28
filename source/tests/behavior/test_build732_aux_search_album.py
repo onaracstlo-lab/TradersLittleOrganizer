@@ -32,7 +32,11 @@ def test_undated_album_tag(compliant, checked):
     record.date = "1971-01-01"
     record.album_name = ""
     record.venue = "Fillmore"
-    assert _album_for_record(config, record).startswith(ARTIST if checked else record.date)
+    if compliant:
+        record.show_name = record.album_name = f"{ARTIST} {record.date} Fillmore"
+        assert _album_for_record(config, record) == record.show_name
+    else:
+        assert _album_for_record(config, record).startswith(ARTIST if checked else record.date)
 
 
 @pytest.mark.parametrize("separator", ["-", "- ", " -", " – ", "—"])
@@ -92,6 +96,11 @@ def test_extraction_from_real_artist_db(separator, compliant, tmp_path):
                  flac_tag_samples=[], flac_tag_artist_values=[], flac_tag_album_values=[],
                  flac_tag_albumartist_values=[], flac_tag_date_values=[])
     record, _, unresolved = _extract_metadata_for_group(config, group, matcher)
+    if compliant and separator != " - ":
+        assert unresolved
+        assert not record.show_name and not record.artist and not record.album_name
+        assert not record.date
+        return
     assert not unresolved
     assert record.show_name == TARGET
     assert record.date == ""

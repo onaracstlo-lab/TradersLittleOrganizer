@@ -130,45 +130,24 @@ def test_build457_existing_year_range_rules_are_unchanged():
     ]
 
 
-def test_build457_compliant_range_keeps_full_original_range_in_parentheticals(tmp_path: Path):
+def test_build457_compliant_range_is_unidentified(tmp_path: Path):
     show_dir = tmp_path / "Grateful Dead 1970-04-12-13 Fillmore West"
     show_dir.mkdir()
 
     record, dates, unresolved = P._extract_metadata_for_group(
         _compliant_config(), _group(show_dir), _matcher("Grateful Dead")
     )
-
-    assert unresolved == []
-    assert record.artist == "Grateful Dead"
-    assert record.date == "1970-04-12"
-    assert record.venue == "Fillmore West"
-    assert record.parentheticals == "(1970-04-12-13)"
-    assert record.show_name == "Grateful Dead 1970-04-12 Fillmore West (1970-04-12-13)"
-    assert dates == [
-        {
-            "raw": "1970-04-12-13",
-            "normalized": "1970-04-12",
-            "part": "Grateful Dead 1970-04-12-13 Fillmore West",
-            "source": "compliant",
-        }
-    ]
-    assert any("multi-day date range retained in parentheticals" in item for item in record.observations)
+    assert unresolved and not record.date and not record.artist
 
 
-def test_build457_textual_compliant_range_removes_entire_range_from_string2(tmp_path: Path):
+def test_build457_textual_compliant_range_is_unidentified(tmp_path: Path):
     show_dir = tmp_path / "Grateful Dead 12-13 April 1970 Fillmore West"
     show_dir.mkdir()
 
     record, _dates, unresolved = P._extract_metadata_for_group(
         _compliant_config(), _group(show_dir), _matcher("Grateful Dead")
     )
-
-    assert unresolved == []
-    assert record.date == "1970-04-12"
-    assert record.venue == "Fillmore West"
-    assert record.album_name == "Fillmore West"
-    assert record.parentheticals == "(12-13 April 1970)"
-    assert record.show_name == "Grateful Dead 1970-04-12 Fillmore West (12-13 April 1970)"
+    assert unresolved and not record.date and not record.artist
 
 
 def test_build457_noncompliant_date_artist_venue_location_range_uses_first_day(tmp_path: Path):
@@ -199,12 +178,6 @@ def test_build457_research_uses_same_canonical_range_date():
     assert query.date_candidates == ("1970-04-12",)
 
 
-def test_build457_add_shows_shared_parser_understands_multiday_range():
+def test_build457_add_shows_shared_parser_rejects_multiday_range():
     import tlo_inventory_update as updater
-
-    row = updater._compliant_string_date_string2(
-        "/readyForXfer/Grateful Dead 1970-04-12,13 Fillmore West"
-    )
-    assert row is not None
-    assert row["date_norm"] == "1970-04-12"
-    assert row["string2"] == "Fillmore West"
+    assert updater._parse_compliant_name("Grateful Dead 1970-04-12,13 Fillmore West") is None

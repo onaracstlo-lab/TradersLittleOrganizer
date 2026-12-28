@@ -43,7 +43,7 @@ def _parse_args(argv=None):
     ))
     parser.set_defaults(corrupt_folders="never")
     tagger_help = {
-        "compliant": "Use the simplified compliant folder-name parsing rules. Mutually exclusive with --rename-compliantly.",
+        "compliant": "Read Artist YYYY-MM-DD Venue Location or Artist - Album with spaces around the separator. Mutually exclusive with --rename-compliantly.",
         "etree_lookup": "Use eTreeDB as a metadata and song-title fallback during tagging.",
         "setlistfm_lookup": "Use setlist.fm as the enabled online fallback/evidence source during tagging. Requires --etree-lookup.",
         "setlistfm_upgrade": "Use upgraded setlist.fm rate/daily limits when setlist.fm lookup is enabled. Requires a valid SETLISTFM_API_KEY and explicit opt-in for approved access; duplicate legacy key is optional.",

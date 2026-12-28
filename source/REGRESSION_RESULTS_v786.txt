@@ -1,0 +1,14 @@
+TLO v2.0 Build 786 — local regression results
+Linux, Python 3.12.16, Mutagen 1.48.1. Three actual SQLite masters supplied November 29, 2026 were staged solely for testing, and were not modified. SQLite quick_check passed on all three.
+Staged artists(1).sqlite SHA256 ed157663a3865980142f3236de2d4b770fe0d32ca757e138fa1befa895550af8
+Staged cities(4).sqlite SHA256 2f57beee1652ed416792114ec6d3964511dfc886d3dff4d3bc7c5a84d14b3cf3
+Staged venues(2).sqlite SHA256 1d27f89511ede2678c6ccf11865c5cbe228924060704f6043a81d5ea9834fcc8
+
+Focused replay of the affected test functions across Build 640, 726, 727, 728 and 732:
+73 passed, 1 warning in 47.49s. Includes every one of the 13 distinct reported hosted failures; no skips.
+
+Full suite: python -B -m pytest -q --tb=short -p no:cacheprovider
+3 failed, 3928 passed, 47 skipped, 2 warnings, 8 subtests passed in 315.99s (0:05:15).
+The three failures, all from test_build778_authoritative_rename.py, are due to an older artist reference database: its bmw lookup returns ('no_match', []) while the two full Bob Marley name variants resolve correctly. The current hosted Build 785 run 52341906710 passed these three tests (they are not among the Linux failures). No attempt was made to modify the artist database, disable those tests, or change alias recognition. The local full run is not a zero-failure pass. The operator's current artist master must retain the bmw alias. Native CI requires that current master.
+The operator's events.txt was unavailable locally; two release-gate tests requiring it were skipped. Native Windows/macOS and GUI display coverage are incomplete locally. Native CI and signing are still required.
+Ruff 0.17.8 F checks and release hygiene passed. Source archive Python compilation, CRC and per-file SHA256 verification are performed during packaging.

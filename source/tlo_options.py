@@ -115,7 +115,7 @@ OPTIONS = [
     Option(
         "compliant", "--compliant", "flag",
         gui="checkbox", gui_label="Compliant", gui_row=0, gui_col=1,
-        help="Use the simplified compliant Phase 2/3 parsing rules. Mutually exclusive with --rename-compliantly.",
+        help="Read Artist YYYY-MM-DD Venue Location or Artist - Album with spaces around the separator. Mutually exclusive with --rename-compliantly.",
     ),
     Option(
         "compliant_artist_mode", "--compliant-artist-mode", "choice",
@@ -166,7 +166,7 @@ OPTIONS = [
     Option(
         "artist_in_album", "--no-artist-in-album", "store_false",
         default=True, gui="checkbox", gui_label="Artist In Album Tag", gui_row=0, gui_col=3,
-        help="Omit the artist-name prefix from Album tags. By default, dated performance Album tags begin with the artist name; undated Artist - Album tags always omit it.",
+        help="Omit the artist-name prefix from Album tags outside Compliant mode. By default, dated performance Album tags begin with the artist name. Compliant dated albums always include the artist and dash albums use only the title.",
     ),
     Option(
         "tag_copy_destination", "--tag-copy-destination", "text",
@@ -229,7 +229,7 @@ OPTIONS = [
     Option(
         "corrupt_folder_threshold", "--corrupt-folder-threshold", "int",
         default=100, metavar="PERCENT", type_func=parse_percent_0_100, suppress_absent=True,
-        help="Folder corruption percentage, 0-100 inclusive, used only with --corrupt-folders threshold. The option is required in threshold mode and rejected for the other folder policies.",
+        help="Folder corruption percentage, 0-100 inclusive, used only with --corrupt-folders threshold. All music files count toward the total and formats without a tag writer count as good. The option is required in threshold mode and rejected for the other folder policies.",
     ),
     Option(
         "performance_mode", "--performance-mode", "choice",

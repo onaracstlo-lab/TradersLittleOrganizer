@@ -1,3 +1,4 @@
+from pathlib import Path
 
 from types import SimpleNamespace
 
@@ -77,7 +78,7 @@ def test_build467_tagger_config_propagates_delete_extra_tags(tmp_path):
 
 def test_build467_normal_mp3_tagging_preserves_unrelated_easy_metadata(tmp_path, monkeypatch):
     path = tmp_path / "track01.mp3"
-    path.write_bytes(b"placeholder")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.mp3").read_bytes())
     fake = _FakeEasyAudio({
         "artist": ["Old Artist"],
         "album": ["Old Album"],
@@ -100,7 +101,7 @@ def test_build467_normal_mp3_tagging_preserves_unrelated_easy_metadata(tmp_path,
 
 def test_build467_delete_extra_tags_mp3_keeps_only_four_id3_fields(tmp_path, monkeypatch):
     path = tmp_path / "track01.mp3"
-    path.write_bytes(b"placeholder")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.mp3").read_bytes())
     tags = _FakeID3([
         TPE1(encoding=3, text=["Artist"]),
         TALB(encoding=3, text=["Album"]),
@@ -122,7 +123,7 @@ def test_build467_delete_extra_tags_mp3_keeps_only_four_id3_fields(tmp_path, mon
 
 def test_build467_delete_extra_tags_noop_when_mp3_already_has_exact_four_fields(tmp_path, monkeypatch):
     path = tmp_path / "track01.mp3"
-    path.write_bytes(b"placeholder")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.mp3").read_bytes())
     tags = _FakeID3([
         TPE1(encoding=3, text=["Artist"]),
         TALB(encoding=3, text=["Album"]),
@@ -199,7 +200,7 @@ def test_build467_tag_group_passes_cleanup_only_when_selected(tmp_path, monkeypa
 
 def test_build467_delete_extra_tags_flac_with_picture_is_not_a_noop(tmp_path, monkeypatch):
     path = tmp_path / "track01.flac"
-    path.write_bytes(b"placeholder")
+    path.write_bytes((Path(__file__).resolve().parents[1] / "fixtures/tag_undo/01.flac").read_bytes())
 
     class FakeFlac(dict):
         def __init__(self):

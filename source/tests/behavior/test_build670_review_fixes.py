@@ -31,7 +31,7 @@ def _matcher():
 def test_artist_alias_month_year_not_interpreted_as_date(folder):
     matcher = _matcher()
     assert phase._find_date_matches(folder, artist_matcher=matcher) == []
-    assert not phase._compliant_string_date_matches(folder, allow_string2=True, artist_matcher=matcher)
+    assert not phase._parse_compliant_name(folder)
     group = {'main_dir_path': str(Path('/shows') / folder), 'main_dir_name': folder}
     assert not any(row['date_norm'].endswith('-xx') for row in sum(phase._collect_pattern_matches_for_group(group, matcher), []))
     assert not any(row['normalized'].endswith('-xx') for row in phase._collect_path_date_matches(group, matcher))

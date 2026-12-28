@@ -75,6 +75,7 @@ READY_FOR_XFER_DIRNAME = "readyForXfer"
 
 # Audio formats with common metadata containers.  SHN/SHNF are intentionally
 # omitted because they are normally not taggable through mutagen.
+from tlo_media_rules import TagFormatError, checked_tag_container
 from tlo_media_rules import TAG_WRITABLE as TAGGABLE_AUDIO_EXTENSIONS, COUNTED_AUDIO as AUDIO_EXTENSIONS_FOR_COUNTING, SHN_AUDIO as SHN_AUDIO_EXTENSIONS, has_media_extension
 
 
@@ -2482,14 +2483,7 @@ def format_tag_track_number(track_number: int, total_tracks: int) -> str:
 def _base_album_for_record(config: Config, record) -> str:
     parentheticals = compact_ws(getattr(record, "parentheticals", ""))
     if getattr(config, "compliant", False):
-        album_piece = compact_ws(getattr(record, "album_name", "") or getattr(record, "venue", ""))
-        date_piece = compact_ws(getattr(record, "date", ""))
-        if date_piece and album_piece:
-            base = compact_ws(f"{date_piece} {album_piece}")
-        elif date_piece:
-            base = date_piece
-        else:
-            base = album_piece
+        return getattr(record, "album_name", "") or ""
     else:
         # Artist - Album / commercial-release extraction deliberately stores the
         # release title in album_name and leaves date/venue/location blank.
@@ -2512,6 +2506,8 @@ def _base_album_for_record(config: Config, record) -> str:
 
 def _album_for_record(config: Config, record) -> str:
     album = _base_album_for_record(config, record)
+    if getattr(config, "compliant", False):
+        return album
     artist = compact_ws(getattr(record, "artist", ""))
     if not compact_ws(getattr(record, "date", "")) and compact_ws(getattr(record, "album_name", "")):
         return album
@@ -2784,9 +2780,9 @@ def _audio_tags_already_match(path_name: str, artist: str, album: str, track_num
         return _id3_tags_exact_cleanup_target(path_name, artist, album, track_number, title)
     if delete_extra_tags and ext == ".flac":
         return _flac_tags_exact_cleanup_target(path_name, artist, album, track_number, title)
-    if delete_extra_tags and ext in {".m4a", ".mp4", ".aac", ".alac"}:
+    if delete_extra_tags and ext in {".m4a", ".alac"}:
         return _mp4_tags_exact_cleanup_target(path_name, artist, album, track_number, title)
-    if ext in {".m4a", ".mp4", ".aac", ".alac"}:
+    if ext in {".m4a", ".alac"}:
         return _mp4_tags_match_target(path_name, artist, album, track_number, title)
     try:
         audio = MutagenFile(path_name, easy=True)
@@ -2936,10 +2932,24 @@ def _write_cleanup_tags(path_name: str, artist: str, album: str, track_number: o
     if ext == ".flac":
         _write_clean_flac_tags(path_name, artist, album, track_number, title)
         return
-    if ext in {".m4a", ".mp4", ".aac", ".alac"}:
+    if ext in {".m4a", ".alac"}:
         _write_clean_mp4_tags(path_name, artist, album, track_number, title)
         return
     _write_clean_easy_tags(path_name, artist, album, track_number, title)
+
+
+def _check_tag_format(path_name, track_number, delete_extra_tags):
+    ext = os.path.splitext(path_name)[1].lower()
+    from mutagen import MutagenError
+    try:
+        audio = checked_tag_container(path_name)
+    except MutagenError as exc:
+        raise TagFormatError(_normalize_tag_write_error(path_name, exc)) from exc
+    if ext in {".wv", ".ape"} and "Track" in audio:
+        # The generic writer sets TrackNumber. Preserve an existing APEv2 Track.
+        current = str(audio["Track"]).strip()
+        if delete_extra_tags or current.lstrip("0") != str(track_number).lstrip("0"):
+            raise TagFormatError(f"Existing APEv2 Track {current!r} would conflict or be removed")
 
 
 def write_audio_tags(path_name: str, artist: str, album: str, track_number: object, title: str, total_tracks: int = 0, delete_extra_tags: bool = False) -> bool:
@@ -2950,6 +2960,7 @@ def write_audio_tags(path_name: str, artist: str, album: str, track_number: obje
     tags).
     """
     ext = os.path.splitext(path_name)[1].lower()
+    _check_tag_format(path_name, track_number, delete_extra_tags)
     if not _is_taggable_audio_file(path_name):
         raise TaggerError(f"unsupported or non-taggable audio extension: {ext or '(none)'}")
     artist = standard_ascii_text(artist, fallback="Unknown") or "Unknown"
@@ -2975,7 +2986,7 @@ def write_audio_tags(path_name: str, artist: str, album: str, track_number: obje
         if ext == ".flac":
             _write_flac_tags(path_name, artist, album, track_number, title)
             return True
-        if ext in {".m4a", ".mp4", ".aac", ".alac"}:
+        if ext in {".m4a", ".alac"}:
             _write_mp4_tags(path_name, artist, album, track_number, title, int(total_tracks or 0))
             return True
     except Exception as second_exc:
@@ -3763,17 +3774,27 @@ def convert_shn_to_flac(path_name: str, emit: Optional[Callable[[str], None]] = 
         raise
 
 
+def _tag_exclusion_reason(path_name: str) -> str:
+    """Return a reason to skip an inventory-only audio format before tagging."""
+    if has_media_extension(path_name, TAGGABLE_AUDIO_EXTENSIONS):
+        return ""
+    if _is_shn_audio_file(path_name):
+        return "SHN is not directly taggable; enable Convert shn to convert before tagging"
+    return f"no supported tag writer for {os.path.splitext(path_name)[1].lower() or '(none)'}"
+
+
 def _prepare_audio_files_for_tagging(
     config: Config,
     group: dict,
     audio_files: Sequence[str],
     emit: Optional[Callable[[str], None]] = None,
 ) -> Tuple[List[str], int]:
-    """Convert SHN files when requested and return files eligible for tagging.
+    """Convert SHN files when requested and retain real audio track positions.
 
     SHN files are inventory media but not directly taggable.  When --convert-shn
     is enabled, convert them before title selection so the setlist/audio count is
-    compared against the files that will actually be tagged.  Failed conversions
+    compared against the complete audio sequence. Inventory-only files retain
+    their track positions but are excluded from tag writes. Failed conversions
     are logged and skipped; successful conversions replace the SHN path with the
     verified FLAC path and move the original to Trash.
     """
@@ -5366,8 +5387,7 @@ def _apply_confirmed_tag_write_failures(config, group, record, bad_paths, access
     if bool(getattr(config, "manual_tweaks_tagging", False)):
         return False
     from tlo_corruption import (
-        CorruptionAssessment, apply_corruption_assessment, corruption_action,
-        group_audio_snapshot, qualifying_corrupt_music_dirs,
+        apply_corruption_assessment, assess_corruption_snapshot, group_audio_snapshot,
     )
     if getattr(config, "logs", None) is None:
         return False
@@ -5378,15 +5398,8 @@ def _apply_confirmed_tag_write_failures(config, group, record, bad_paths, access
     if any(os.path.normcase(os.path.abspath(p)) not in normalized_audio for p in bad):
         unknown.append((str(getattr(record, "main_dir_path", "")), "failed tagged file no longer in show snapshot"))
     safe_files, safe_folders, threshold = defensive_corruption_policy_values(config)
-    action = "none" if unknown else corruption_action(len(audio_files), len(bad), safe_files, safe_folders, threshold)
-    folders = [] if unknown or action.startswith("trash_folder") else qualifying_corrupt_music_dirs(
-        group, audio_files, bad, safe_folders, threshold
-    )
-    assessment = CorruptionAssessment(
-        audio_files=audio_files, corrupt_files=bad, unverifiable_details=unknown,
-        action=action, corruption_percent=(100 * len(bad) / len(audio_files) if audio_files else 0.0),
-        corrupt_files_policy=safe_files, corrupt_folders_policy=safe_folders,
-        folder_threshold=threshold, folder_candidates=folders,
+    assessment = assess_corruption_snapshot(
+        group, audio_files, bad, unknown, safe_files, safe_folders, threshold,
     )
     _emit(emit, f"CORRUPTION_TAG_WRITE: {record.main_dir_path} | {len(bad)} corrupt, {len(unknown)} unverified; applying existing file/folder policy")
     outcome = apply_corruption_assessment(config, group, record, assessment)
@@ -5403,7 +5416,6 @@ def tag_group_with_record(
     fallback_to_title_tags_on_track_problem: bool = False,
     metadata_problems: Optional[Sequence[str]] = None,
     meta_log_entry: str = "",
-    exclude_untaggable_audio: bool = False,
 ) -> Dict[str, int]:
     """Tag one already-discovered inventory/tagger group.
 
@@ -5458,17 +5470,6 @@ def tag_group_with_record(
             return stats
 
     raw_audio_files = _rescan_group_audio_files(group)
-    if exclude_untaggable_audio:
-        # Add New Shows verifies every *eligible* file; non-taggable media is
-        # reported separately rather than counting as a failed tag write.
-        # Keep SHN only when explicit conversion was requested.
-        accepted_audio = [path_name for path_name in raw_audio_files
-                          if os.path.splitext(path_name)[1].lower() in TAGGABLE_AUDIO_EXTENSIONS
-                          or (bool(getattr(config, "convert_shn", False)) and _is_shn_audio_file(path_name))]
-        for excluded_path in raw_audio_files:
-            if excluded_path not in accepted_audio:
-                _emit(emit, f"ADD_SHOWS_TAG_EXCLUDED: {excluded_path} | no supported tag writer")
-        raw_audio_files = accepted_audio
     shn_count = sum(1 for path_name in raw_audio_files if _is_shn_audio_file(path_name))
     if shn_count:
         _emit(emit, f"INFO: {folder} | SHN files detected: {shn_count}; convert shn={'yes' if bool(getattr(config, 'convert_shn', False)) else 'no'}")
@@ -5483,15 +5484,25 @@ def tag_group_with_record(
         group["music_files"] = list(audio_files)
     if conversion_errors:
         stats["errors"] += conversion_errors
-    tracks, track_source, track_error = _select_tracks_for_tagging(
-        config,
-        group,
-        audio_files,
-        emit=emit,
-        fallback_to_filenames_on_track_problem=fallback_to_filenames_on_track_problem,
-        fallback_to_title_tags_on_track_problem=fallback_to_title_tags_on_track_problem,
-        record=record,
-    )
+    excluded = {}
+    for path in audio_files:
+        reason = _tag_exclusion_reason(path)
+        if reason:
+            excluded[path] = reason
+            _emit(emit, f"TAG_EXCLUDED: {_quote_log_path(path)} | {reason}")
+    if audio_files and len(excluded) == len(audio_files):
+        # No taggable tracks means there is no title selection or write work.
+        tracks, track_source, track_error = [], "", None
+    else:
+        tracks, track_source, track_error = _select_tracks_for_tagging(
+            config,
+            group,
+            audio_files,
+            emit=emit,
+            fallback_to_filenames_on_track_problem=fallback_to_filenames_on_track_problem,
+            fallback_to_title_tags_on_track_problem=fallback_to_title_tags_on_track_problem,
+            record=record,
+        )
     if track_error:
         stats["skipped"] += 1
         _problem(folder, track_error, emit)
@@ -5534,19 +5545,13 @@ def tag_group_with_record(
             stats["skipped"] += 1
             _emit(emit, f"CANCELLED: {folder} | stopping before {os.path.basename(audio_path)}")
             break
+        if audio_path in excluded:
+            continue
         normalized_number = int(track["normalized_number"])
         tag_track_number = format_tag_track_number(normalized_number, len(tracks))
         title = _clean_track_title(str(track.get("title") or "unknown")) or "unknown"
         if title.casefold() == "unknown":
             title = "Unknown"
-        if _is_shn_audio_file(audio_path):
-            stats["errors"] += 1
-            if bool(getattr(config, "convert_shn", False)):
-                error_text = "SHN reached tag writer even though convert shn is enabled; skipping non-taggable source"
-            else:
-                error_text = "SHN is not directly taggable; enable Convert shn to convert before tagging"
-            _emit(emit, _format_tag_file_error_line(audio_path, error_text))
-            continue
         try:
             if bool(getattr(config, "delete_extra_tags", False)):
                 changed = write_audio_tags(
@@ -5559,6 +5564,9 @@ def tag_group_with_record(
             if changed is False:
                 stats["unchanged"] += 1
                 _emit(emit, f"  TAG UNCHANGED: {os.path.basename(audio_path)}")
+        except TagFormatError as exc:
+            stats["errors"] += 1
+            _emit(emit, _format_tag_file_error_line(audio_path, str(exc)))
         except Exception as exc:
             stats["errors"] += 1
             error_text = _normalize_tag_write_error(audio_path, exc)
@@ -5809,24 +5817,35 @@ def build_dry_run_group_plan(
         target_paths[normalized] = normalized
         selection_audio_files.append(normalized)
 
-    emitted: List[str] = []
-    tracks, track_source, track_error = _select_tracks_for_tagging(
-        config,
-        dict(group),
-        selection_audio_files,
-        emit=emitted.append,
-        fallback_to_filenames_on_track_problem=not standalone_tagger,
-        fallback_to_title_tags_on_track_problem=standalone_tagger,
-        record=record,
-    )
-    plan["track_source"] = track_source
-    for line in emitted:
-        clean = compact_ws(line)
-        if clean:
-            plan["notes"].append(clean)
-    if track_error:
-        plan["issues"].append(track_error)
-        return plan
+    # Unsupported audio still occupies its original position in a mixed show.
+    # When none of the tracks can be written, no title matching is necessary.
+    if selection_audio_files and all(
+        _tag_exclusion_reason(path) and target_paths[path] == path
+        for path in selection_audio_files
+    ):
+        for path in selection_audio_files:
+            skipped_reasons[path] = _tag_exclusion_reason(path)
+        selection_audio_files = []
+        tracks = []
+    else:
+        emitted: List[str] = []
+        tracks, track_source, track_error = _select_tracks_for_tagging(
+            config,
+            dict(group),
+            selection_audio_files,
+            emit=emitted.append,
+            fallback_to_filenames_on_track_problem=not standalone_tagger,
+            fallback_to_title_tags_on_track_problem=standalone_tagger,
+            record=record,
+        )
+        plan["track_source"] = track_source
+        for line in emitted:
+            clean = compact_ws(line)
+            if clean:
+                plan["notes"].append(clean)
+        if track_error:
+            plan["issues"].append(track_error)
+            return plan
 
     for audio_path, track in zip(selection_audio_files, tracks):
         normalized_number = int(track.get("normalized_number", 0) or 0)
@@ -5837,15 +5856,19 @@ def build_dry_run_group_plan(
         target_path = target_paths.get(audio_path, audio_path)
         action = "would tag"
         reason = ""
-        if _is_shn_audio_file(audio_path):
-            if convert_enabled:
-                action = "would convert to FLAC, then tag"
-            else:
+        if _is_shn_audio_file(audio_path) and convert_enabled:
+            action = "would convert to FLAC, then tag"
+        elif _tag_exclusion_reason(audio_path):
+            action = "would not tag"
+            reason = _tag_exclusion_reason(audio_path)
+            tag_track_number = ""
+            title = ""
+        else:
+            try:
+                _check_tag_format(audio_path, tag_track_number, getattr(config, "delete_extra_tags", False))
+            except (TagFormatError, OSError) as exc:
                 action = "would not tag"
-                reason = "SHN is not directly taggable; enable Convert shn"
-        elif os.path.splitext(audio_path)[1].lower() not in TAGGABLE_AUDIO_EXTENSIONS:
-            action = "tag write would fail"
-            reason = f"unsupported or non-taggable audio extension: {os.path.splitext(audio_path)[1].lower() or '(none)'}"
+                reason = str(exc)
         plan["tags"].append({
             "source_path": audio_path,
             "target_path": target_path,

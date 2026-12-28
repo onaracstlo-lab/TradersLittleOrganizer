@@ -433,20 +433,16 @@ def _mp3_year_group(path):
     }
 
 
-def test_compliant_mp3_year_show_name_requires_billboard_path():
-    assert P._compliant_mp3_year_show_name(_mp3_year_group("/music/Billboard Top Hits/1961"), "1961") == "1961"
-    assert P._compliant_mp3_year_show_name(_mp3_year_group("/music/Top Hits/1961"), "1961") == ""
+def test_compliant_rejects_billboard_year():
+    group = _mp3_year_group("/music/Billboard Top Hits/1961")
+    group.update(group_number=1, main_dir_name="1961")
+    rec, _, problems = P._extract_metadata_for_group_compliant(SimpleNamespace(compliant=True), group, None)
+    assert problems and not rec.artist
 
 
-def test_compliant_mp3_year_show_name_requires_mp3_year_and_range():
-    assert P._compliant_mp3_year_show_name(_mp3_year_group("/music/Billboard/1958"), "1958") == ""
-    assert P._compliant_mp3_year_show_name(_mp3_year_group("/music/Billboard/2006"), "2006") == ""
-    assert P._compliant_mp3_year_show_name(_mp3_year_group("/music/Billboard/1961"), "1961-2004") == ""
-    flac_group = {
-        "main_dir_path": "/music/Billboard/1961",
-        "music_files": ["/music/Billboard/1961/01 Song.flac"],
-    }
-    assert P._compliant_mp3_year_show_name(flac_group, "1961") == ""
+def test_compliant_rejects_year_and_range():
+    for value in ("1958", "1961", "2006", "1961-2004"):
+        assert P._parse_compliant_name(value) is None
 
 
 def test_compliant_billboard_mp3_year_setlist_base_does_not_use_parent_range():
@@ -488,9 +484,9 @@ def test_updater_artist_and_date(show, artist, date, expected):
 
 
 def test_updater_compliant_folder_parsing():
-    s1d = U._compliant_string_date_string2("/x/Wilco 2002-08-10 The Vic")
-    assert s1d and s1d["string1_stripped"] == "Wilco" and s1d["date_norm"] == "2002-08-10"
-    dash = U._compliant_string_dash_string2("/x/James Taylor - (Live)")
+    s1d = U._parse_compliant_name("Wilco 2002-08-10 The Vic")
+    assert s1d and s1d["string1"] == "Wilco" and s1d["date_norm"] == "2002-08-10"
+    dash = U._parse_compliant_name("James Taylor - (Live)")
     assert dash and dash["artist"] == "James Taylor" and dash["show_name"] == "James Taylor - (Live)"
 
 # --------------------------------------------------------------------------- #
@@ -1837,19 +1833,12 @@ def test_parallel_postprocess_keeps_same_setlist_base_conflicts_serial(tmp_path,
 # --------------------------------------------------------------------------- #
 
 def test_compliant_primary_date_prefers_ymd_before_earlier_range():
-    matches = P._compliant_string_date_matches(
-        "Collection 1960-1962 Band 2001-04-14 Venue",
-        allow_string2=False,
-    )
-    assert matches
-    assert matches[0]["date_raw"] == "2001-04-14"
-    assert matches[0]["date_norm"] == "2001-04-14"
+    row = P._parse_compliant_name("Collection 1960-1962 Band 2001-04-14 Venue")
+    assert row["date_norm"] == "2001-04-14" and row["artist"] == "Collection 1960-1962 Band"
 
 
-def test_compliant_primary_date_accepts_year_range_when_no_ymd():
-    matches = P._compliant_string_date_matches("Band 1996-1998 Archive", allow_string2=False)
-    assert matches
-    assert matches[0]["date_norm"] == "1996-1998"
+def test_compliant_primary_date_rejects_year_range_when_no_ymd():
+    assert P._parse_compliant_name("Band 1996-1998 Archive") is None
 
 
 def test_compliant_artist_mode_as_is_skips_master_lookup():
@@ -1874,7 +1863,7 @@ def test_compliant_artist_mode_as_is_skips_master_lookup():
     master_record, _dates, _unresolved = P._extract_metadata_for_group_compliant(master_config, group, matcher)
 
     assert as_is_record.artist == "The Airplanes"
-    assert master_record.artist == "Jefferson Airplane"
+    assert master_record.artist == "The Airplanes"
 
 
 # --------------------------------------------------------------------------- #
@@ -5004,7 +4993,7 @@ def test_v268_tag_title_printable_normalization():
 
 def test_v268_write_audio_tags_normalizes_title_before_writer(monkeypatch, tmp_path):
     audio_path = tmp_path / 'track01.flac'
-    audio_path.write_bytes(b'not real audio; writer is patched')
+    audio_path.write_bytes((Path(__file__).parent / 'fixtures/tag_undo/01.flac').read_bytes())
     captured = {}
 
     monkeypatch.setattr(T, '_is_taggable_audio_file', lambda path: True)
@@ -6108,8 +6097,9 @@ def test_v289_shn_tagging_error_uses_single_full_path_line(tmp_path):
 
     stats = T.tag_group_with_record(config, group, record, emit=messages.append)
 
-    assert stats["errors"] == 1
-    assert any(str(message).strip() == f"ERROR_AUDIO_FILE: '{audio}' - SHN is not directly taggable; enable Convert shn to convert before tagging" for message in messages)
+    assert stats["errors"] == 0
+    assert stats["tagged"] == 0
+    assert any(str(message).strip() == f"TAG_EXCLUDED: '{audio}' | SHN is not directly taggable; enable Convert shn to convert before tagging" for message in messages)
     assert not any(" | d1t01.shn | " in str(message) for message in messages)
 
 
@@ -7274,7 +7264,7 @@ def test_v323_compliant_string2_show_name_preserves_parentheticals():
         parentheticals="(SBD)",
     )
 
-    assert P._build_compliant_string2_show_name(record) == "Artist 2001-02-03 Venue City ST (SBD)"
+    assert P._parse_compliant_name(record.main_dir_name)["show_name"] == "Artist 2001-02-03 Venue City ST (SBD)"
 
 
 def test_v323_compliant_dash_show_name_preserves_parentheticals():
@@ -7291,7 +7281,7 @@ def test_v323_compliant_dash_show_name_preserves_parentheticals():
         parentheticals="(FM)",
     )
 
-    assert P._build_compliant_dash_show_name(record) == "Artist - Album Title (FM)"
+    assert P._parse_compliant_name(record.main_dir_name)["show_name"] == "Artist - Album Title (FM)"
 
 
 def test_v323_add_shows_compliant_rename_preserves_record_parentheticals(tmp_path):
@@ -8874,12 +8864,13 @@ def test_v345_compliant_string_date_show_name_retains_parentheticals():
         date="2001-02-03",
         parentheticals="(Early Show) (SBD)",
     )
-    assert P._build_compliant_string_date_show_name(record) == "Artist 2001-02-03 (Early Show) (SBD)"
+    assert P._parse_compliant_name(record.main_dir_name)["show_name"] == "Artist 2001-02-03 (Early Show) (SBD)"
 
 
 def test_v345_final_show_name_safety_appends_parentheticals_in_both_metadata_modes():
     phase_source = _source_text("tlo_phase23_v2.py")
-    assert phase_source.count("record.show_name = _append_parentheticals_to_show_name(record.show_name, record.parentheticals)") == 2
+    assert phase_source.count("record.show_name = _append_parentheticals_to_show_name(record.show_name, record.parentheticals)") == 1
+    assert 'record.show_name = parsed["show_name"]' in phase_source
 
 
 
@@ -8891,7 +8882,7 @@ def test_v345_album_tags_retain_trailing_parentheticals():
     record = SimpleNamespace(
         artist="Artist",
         date="2001-02-03",
-        album_name="Venue Boston MA",
+        album_name="Artist 2001-02-03 Venue Boston MA (SBD)",
         venue="Venue Boston MA",
         location="",
         parentheticals="(SBD)",

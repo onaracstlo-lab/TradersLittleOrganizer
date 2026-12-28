@@ -77,7 +77,7 @@ def test_compliant_duke_ellington_partial_year_folder_sets_artist_date_album():
     assert unresolved == []
     assert record.artist == "Duke Ellington"
     assert record.date == "19xx-xx-xx"
-    assert record.album_name == "Danish Radio"
+    assert record.album_name == record.show_name
     assert record.venue == "Danish Radio"
     assert record.show_name == "Duke Ellington 19xx-xx-xx Danish Radio"
     assert any(row.get("normalized") == "19xx-xx-xx" for row in date_matches)

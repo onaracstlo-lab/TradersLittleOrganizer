@@ -354,29 +354,33 @@ def _flac_tag_sample_files_for_group(group: dict, max_files: int = 2) -> List[st
     return samples
 
 
-def _compliant_mp3_year_show_name(group: dict, folder_name: str) -> str:
-    cleaned = _clean_piece(folder_name)
-    if not re.fullmatch(r"\d{4}", cleaned or ""):
-        return ""
-    year = int(cleaned)
-    if not (1959 <= year <= 2005):
-        return ""
-    if "billboard" not in os.path.normpath(group.get("main_dir_path", "")).lower():
-        return ""
-    if not _group_media_is_all_extension(group, ".mp3"):
-        return ""
-    return cleaned
+_COMPLIANT_SEPARATOR = re.compile(
+    rf"(?<=\S) (?P<separator>-|{YEAR4_TOKEN_RE_TEXT}-[0-9xX]{{2}}-[0-9xX]{{2}}) (?=\S)"
+)
+
+
+def _parse_compliant_name(text: str) -> Optional[Dict[str, str]]:
+    """The first spaced separator owns the rest of the title."""
+    name = text.strip()
+    if "(" in name or "[" in name:
+        clean, markers = split_classification_markers(name)
+        if markers:
+            name = clean
+    match = _COMPLIANT_SEPARATOR.search(name)
+    if not match:
+        return None
+    artist, tail = name[:match.start()], name[match.end():]
+    token = match["separator"]
+    day = "" if token == "-" else token.lower()
+    if day and _normalize_date(*day.split("-")) != day:
+        return None
+    return {"string1": artist, "string2": tail, "artist": artist,
+            "date_norm": day, "date_raw": token if day else "",
+            "show_name": name, "album_name": name if day else tail}
 
 
 def _compliant_text_has_folder_pattern(text: str) -> bool:
-    cleaned = _clean_piece(text)
-    if not cleaned:
-        return False
-    if _compliant_string_date_matches(cleaned, allow_string2=False):
-        return True
-    if _compliant_string_date_matches(cleaned, allow_string2=True):
-        return True
-    return bool(_match_string_dash_string(cleaned))
+    return _parse_compliant_name(text) is not None
 
 
 def _video_path_pattern_candidates(group: dict) -> List[Tuple[str, str]]:
@@ -404,6 +408,7 @@ def _compliant_pattern_text_for_group(record: ShowMetadata, group: dict, observa
     video_candidates = _video_path_pattern_candidates(group)
     if video_candidates:
         for candidate_text, candidate_path in video_candidates:
+            candidate_text = os.path.basename(os.path.normpath(candidate_path))
             if _compliant_text_has_folder_pattern(strip_classification_markers(candidate_text)):
                 observations.append("compliant video folder matched: path subdirectory checked for compliant folder pattern")
                 return strip_classification_markers(candidate_text), candidate_path
@@ -414,11 +419,11 @@ def _compliant_pattern_text_for_group(record: ShowMetadata, group: dict, observa
         folder_name = os.path.basename(main_dir_path) or record.main_dir_name
         if is_standard_video_folder_name(folder_name):
             parent_dir = os.path.dirname(main_dir_path)
-            parent_text = _clean_piece(os.path.basename(parent_dir))
+            parent_text = os.path.basename(parent_dir)
             if parent_text:
                 observations.append("compliant video wrapper folder matched; parent directory checked for compliant folder pattern")
                 return parent_text, parent_dir
-    return _clean_piece(strip_classification_markers(record.main_dir_name)), record.main_dir_path
+    return record.main_dir_name, record.main_dir_path
 
 
 def _phase23_should_prune_dir(dirname: str) -> bool:
@@ -1550,7 +1555,7 @@ def _compliant_wrapper_sibling_info(music_dir_entries: Sequence[dict], start_pat
         if len(kinds) != 1 or not next(iter(kinds)) or numbers != list(range(1, len(rows) + 1)):
             continue
         parent_name = os.path.basename(parent)
-        if not (_complete_date_match(parent_name) or _compliant_text_has_folder_pattern(parent_name)):
+        if not _compliant_text_has_folder_pattern(parent_name):
             continue
         for path, _parent, _kind, _number in rows:
             promoted[os.path.normcase(path)] = {
@@ -2624,98 +2629,6 @@ def _string_date_matches(text: str, allow_string2: bool, allow_year_space_month_
     return matches
 
 
-def _find_compliant_primary_date_matches(text: str) -> List[Dict[str, str]]:
-    """Return compliant-first date hits: yyyy-mm-dd or a dash/underscore year range.
-
-    Compliant folder names are expected to put the performance date between
-    String1 and String2 (or after String1) as yyyy-mm-dd or as a range.  These
-    matches are tried before the broader date parser so nearby collection
-    ranges, compact dates, month-name dates, or end-first dates do not win when
-    the compliant form is present.
-    """
-    source_text = str(text or "")
-    if not source_text:
-        return []
-    text, base_offset = _date_analysis_window(source_text)
-    results: List[Dict[str, str]] = []
-    seen = set()
-    day_range_candidates = _same_month_day_range_candidates(text)
-    day_range_spans = [(int(item["start"]), int(item["end"])) for item in day_range_candidates]
-    for item in day_range_candidates:
-        _append_date_result(
-            results,
-            seen,
-            item["raw"],
-            item["normalized"],
-            int(item["start"]),
-            int(item["end"]),
-            date_order="ymd_range" if re.match(r"^(?:19|20)\d{2}-", item["raw"]) else "text_range",
-            date_source_kind="compliant_primary",
-            date_range_kind="same_month_day",
-        )
-    for match in COMPLIANT_PRIMARY_YMD_RE.finditer(text):
-        if _span_overlaps(match.start(), match.end(), day_range_spans):
-            continue
-        normalized = _normalize_date(match.group("year"), match.group("month"), match.group("day"))
-        _append_date_result(results, seen, match.group(0), normalized, match.start(), match.end(), date_order="ymd", date_source_kind="compliant_primary")
-    for match in DASHED_YEAR_RANGE_RE.finditer(text):
-        if _span_overlaps(match.start(), match.end(), day_range_spans):
-            continue
-        normalized = _normalize_dashed_year_range(match.group("range"))
-        _append_date_result(results, seen, match.group(0), normalized, match.start(), match.end(), date_source_kind="compliant_primary_range")
-    if base_offset:
-        for item in results:
-            item["start"] = int(item["start"]) + base_offset
-            item["end"] = int(item["end"]) + base_offset
-    results.sort(key=lambda item: (item["start"], item["end"], item["normalized"]))
-    return results
-
-
-def _date_matches_to_string_date_matches(text: str, date_matches_in: Sequence[Dict[str, str]], allow_string2: bool) -> List[Dict[str, str]]:
-    matches: List[Dict[str, str]] = []
-    for date_match in date_matches_in:
-        left_raw = text[: date_match["start"]]
-        right_raw = text[date_match["end"] :]
-        string1 = _clean_piece(left_raw)
-        string2 = _clean_piece(right_raw)
-        if not string1:
-            continue
-        if not allow_string2 and not string2:
-            continue
-        item = {
-            "string1": string1,
-            "string1_stripped": _strip_string1_articles(string1),
-            "date_raw": date_match["raw"],
-            "date_norm": date_match["normalized"],
-            "string2": string2,
-            "abbr_candidate": _is_abbreviation_candidate(text, int(date_match["start"]), string1),
-        }
-        for key in ("date_order", "needs_setlist_confirmation", "date_separator_repaired"):
-            if date_match.get(key):
-                item[key] = date_match[key]
-        matches.append(item)
-    return matches
-
-
-def _compliant_string_date_matches(text: str, allow_string2: bool, *, artist_matcher: Optional[ArtistMatcher] = None) -> List[Dict[str, str]]:
-    """Return compliant String1 Date [String2] matches, strict form first.
-
-    The primary compliant date forms are yyyy-mm-dd and accepted year ranges.
-    If none are present, retain the broader historical parser as a fallback for
-    older inventories and malformed legacy folders.
-    """
-    primary_dates = _find_compliant_primary_date_matches(text)
-    ymd_primary = [item for item in primary_dates if item.get("date_source_kind") == "compliant_primary"]
-    ymd_matches = _date_matches_to_string_date_matches(text, ymd_primary, allow_string2)
-    if ymd_matches:
-        return ymd_matches
-    range_primary = [item for item in primary_dates if item.get("date_source_kind") == "compliant_primary_range"]
-    range_matches = _date_matches_to_string_date_matches(text, range_primary, allow_string2)
-    if range_matches:
-        return range_matches
-    return _string_date_matches(text, allow_string2=allow_string2, allow_year_space_month_day_exception=True, artist_matcher=artist_matcher)
-
-
 
 def _choose_lookup_text(match: Dict[str, str]) -> str:
     stripped = compact_ws(match.get("string1_stripped", ""))
@@ -3434,50 +3347,6 @@ def _match_string_dash_string(text: str) -> Optional[Dict[str, str]]:
     }
 
 
-def _match_compliant_string_dash_string_date(text: str, matcher: Optional[ArtistMatcher] = None) -> Optional[Dict[str, str]]:
-    """Return a narrow compliant ``String1 - String2 Date`` boundary match.
-
-    The generic compliant dash form intentionally treats all of String2 as raw
-    text.  Before accepting that fallback, inspect String2 for one *complete*
-    performance date at its beginning or end.  Bare years, year ranges, partial
-    dates, and dates embedded in the middle of an album/title remain ordinary
-    String2 text so existing ``Artist - Album`` behavior is preserved.
-    """
-    row = _match_string_dash_string(text)
-    if not row:
-        row = _artist_aware_unspaced_dash_row(text, matcher)
-    if not row:
-        return None
-
-    raw_string2 = compact_ws(row.get("string2", ""))
-    string2_core, parentheticals = _strip_trailing_parenthetical_items_with_cache(raw_string2)
-    if not string2_core:
-        return None
-
-    for date_match in _find_date_matches(string2_core):
-        normalized = compact_ws(date_match.get("normalized", ""))
-        if not re.fullmatch(r"(?:19|20)\d{2}-\d{2}-\d{2}", normalized):
-            continue
-
-        before = _clean_piece(string2_core[: int(date_match["start"])])
-        after = _clean_piece(string2_core[int(date_match["end"]) :])
-        if bool(before) == bool(after):
-            # Exactly one side must contain the remaining String2 text.  This
-            # rejects date-only String2 values and dates embedded in the middle.
-            continue
-
-        out = dict(row)
-        out["date_raw"] = date_match.get("raw", "")
-        out["date_norm"] = normalized
-        out["string2"] = before or after
-        out["date_position"] = "trailing" if before else "leading"
-        out["parentheticals"] = parentheticals
-        for key in ("date_order", "needs_setlist_confirmation", "date_separator_repaired"):
-            if date_match.get(key):
-                out[key] = date_match[key]
-        return out
-    return None
-
 
 def _commercial_release_from_dash_row(row: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
     """Recognize ``(YYYY) - Artist - Album`` and ``YYYY - Artist - Album``.
@@ -3834,9 +3703,6 @@ def _as_is_artist_name(config) -> bool:
     return value in {"as-is", "asis", "as is", "raw"}
 
 
-def _compliant_artist_mode(config) -> str:
-    return "as-is" if _as_is_artist_name(config) else "master"
-
 
 def _proper_grammar_artist_name_enabled(config) -> bool:
     return bool(getattr(config, "proper_grammar", False)) and not _as_is_artist_name(config)
@@ -3893,58 +3759,6 @@ def _mark_terminal_suffix_fallback_artist_not_in_database(
     )
 
 
-def _set_compliant_artist_from_string1(
-    config,
-    candidate_artist: str,
-    lookup_term: str,
-    artist_matcher: Optional[ArtistMatcher],
-    evidence: Dict[str, List[Candidate]],
-    observations: List[str],
-    source_label: str,
-    confidence: int,
-    context_label: str,
-) -> str:
-    candidate = compact_ws(candidate_artist)
-    if not candidate:
-        return ""
-    if _compliant_artist_mode(config) == "as-is":
-        observations.append(f"compliant artist mode As-Is: using String1 without artist DB lookup: {candidate}")
-        evidence.setdefault("artist", []).append(Candidate(candidate, f"{source_label}_as_is:{candidate}", confidence))
-        return candidate
-
-    term = compact_ws(lookup_term) or _strip_string1_articles(candidate) or candidate
-    detail = _lookup_artist_detail(term, artist_matcher)
-    if detail["status"] == "matched" and detail["masters"]:
-        master = detail["masters"][0]
-        evidence.setdefault("artist", []).append(Candidate(master, f"{source_label}:{term}", confidence))
-        return master
-    if detail["status"] == "collision":
-        observations.append(_collision_note(f"compliant artist query collision for {context_label}; using raw String1: {term}", detail["masters"]))
-        evidence.setdefault("artist", []).append(Candidate(candidate, f"{source_label}_collision_raw:{candidate}", max(1, confidence - 5)))
-        return candidate
-
-    observations.append(f"compliant artist not found in DB; using candidate artist: {candidate}")
-    evidence.setdefault("artist", []).append(Candidate(candidate, f"{source_label}_unmatched:{candidate}", max(1, confidence - 5)))
-    return candidate
-
-
-def _resolve_compliant_dash_from_group_as_is(
-    group: dict,
-    evidence: Dict[str, List[Candidate]],
-    observations: List[str],
-) -> Tuple[str, Optional[Dict[str, str]]]:
-    for part, part_path in _dash_album_candidate_parts(group):
-        row = _match_string_dash_string(part)
-        if not row:
-            continue
-        row["part"] = part
-        row["part_path"] = part_path
-        artist_name = compact_ws(row.get("string1", ""))
-        if artist_name:
-            observations.append(f"compliant artist mode As-Is: using String1 without artist DB lookup: {artist_name}")
-            evidence.setdefault("artist", []).append(Candidate(artist_name, f"compliant:string_dash_string_as_is:{part_path}", 64))
-            return artist_name, row
-    return "", None
 
 
 
@@ -4340,33 +4154,7 @@ def _is_exact_yyyy_mm_dd_date(value: str) -> bool:
 
 
 
-def _set_compliant_string2_raw(record: ShowMetadata, string2: str, parentheticals: str, evidence: Dict[str, List[Candidate]], source: str) -> None:
-    """Compliant mode: String2 is used as found; do not parse venue/location unless eTreeDB succeeds."""
-    value = compact_ws(string2).strip()
-    record.venue = value
-    record.city = ""
-    record.region = ""
-    record.country = ""
-    record.location = ""
-    record.parentheticals = _merge_parenthetical_items(record.parentheticals, parentheticals)
-    record.album_name = value
-    if value:
-        evidence.setdefault("venue", []).append(Candidate(value, source, 70))
 
-
-def _build_compliant_string2_show_name(record: ShowMetadata) -> str:
-    if not record.artist or not record.date:
-        return ""
-    return _append_parentheticals_to_show_name(
-        compact_ws(" ".join(part for part in [record.artist, record.date, record.venue, record.descriptor] if part)),
-        record.parentheticals,
-    )
-
-
-def _build_compliant_dash_show_name(record: ShowMetadata) -> str:
-    if not record.artist or not record.venue:
-        return ""
-    return _append_parentheticals_to_show_name(compact_ws(f"{record.artist} - {record.venue}"), record.parentheticals)
 
 
 def _build_dash_album_show_name(record: ShowMetadata) -> str:
@@ -4483,14 +4271,6 @@ def _apply_string_dash_album_to_record(record: ShowMetadata, dash_match: Optiona
         record.parentheticals = _merge_parenthetical_items(record.parentheticals, parentheticals)
     evidence.setdefault("album", []).append(Candidate(album_name, source, 70))
 
-
-def _build_compliant_string_date_show_name(record: ShowMetadata) -> str:
-    if not record.artist or not record.date:
-        return ""
-    return _append_parentheticals_to_show_name(
-        compact_ws(" ".join(part for part in [record.artist, record.date, record.descriptor] if part)),
-        record.parentheticals,
-    )
 
 
 def _etree_lookup_is_usable(record: ShowMetadata) -> bool:
@@ -6332,7 +6112,7 @@ def _format_switches_log_line(config, action: str = "Full Inventory") -> str:
         f"Thorough Setlist Matching: {_yes_no(getattr(config, 'thorough_setlist_matching', False))}",
     ]
     if bool(getattr(config, "compliant", False)):
-        parts.append(f"Compliant Artist Mode: {'as-is' if _as_is_artist_name(config) else 'master'}")
+        parts.append("Compliant Artist Mode: as-is")
     return "Switches -- " + "; ".join(parts) + ";"
 
 
@@ -8645,199 +8425,37 @@ def _extract_metadata_for_group_compliant(config, group: dict, artist_matcher: O
         parentheticals=_group_trailing_parentheticals(group),
     )
     evidence: Dict[str, List[Candidate]] = {}
-    conflicts: List[str] = []
     observations: List[str] = []
-    unresolved_reasons: List[str] = []
     date_matches: List[Dict[str, str]] = []
-    compliant_dash_match = False
-    compliant_string_date_match = False
-    compliant_folder_name_show_match = False
-    compliant_mp3_year_show_match = False
-
-    compliant_text, compliant_source_path = _compliant_pattern_text_for_group(record, group, observations)
-    matches = _compliant_string_date_matches(compliant_text, allow_string2=False, artist_matcher=artist_matcher)
-    if not matches:
-        observations.append("unable to find String1 Date String2 in compliant path text")
-        dash_date_match = _match_compliant_string_dash_string_date(compliant_text, artist_matcher)
-        dash_match = None if dash_date_match else (_match_string_dash_string(compliant_text) or _artist_aware_unspaced_dash_row(compliant_text, artist_matcher))
-        dash_artist = ""
-        active_dash_match = dash_date_match or dash_match
-        if active_dash_match:
-            active_dash_match["part"] = compliant_text
-            active_dash_match["part_path"] = compliant_source_path
-            dash_term = active_dash_match["string1"] if len(re.sub(r"[^A-Za-z]", "", active_dash_match["string1"])) <= 4 and active_dash_match["string1"].isupper() else (active_dash_match["string1_stripped"] or active_dash_match["string1"])
-            dash_artist = _set_compliant_artist_from_string1(
-                config,
-                active_dash_match.get("string1", ""),
-                dash_term,
-                artist_matcher,
-                evidence,
-                observations,
-                "compliant:string_dash_string_date" if dash_date_match else "compliant:string_dash_string",
-                68 if dash_date_match else 66,
-                "String1 - String2 Date" if dash_date_match else "String1 - String2",
-            )
-        else:
-            if _compliant_artist_mode(config) == "as-is":
-                dash_artist, dash_match = _resolve_compliant_dash_from_group_as_is(group, evidence, observations)
-            else:
-                dash_artist, dash_match = _resolve_from_string_dash_string(group, artist_matcher, evidence, conflicts, compliant=True, config=config)
-        if dash_artist:
-            record.artist = dash_artist
-        if dash_date_match:
-            record.date = dash_date_match.get("date_norm", "")
-            if record.date:
-                evidence.setdefault("date", []).append(Candidate(record.date, "compliant:string_dash_string_date", 68))
-                date_matches.append({"raw": dash_date_match.get("date_raw", ""), "normalized": record.date, "part": compliant_text, "source": "compliant_string_dash_string_date"})
-                if dash_date_match.get("date_separator_repaired"):
-                    observations.append(f"compliant date separator repair: {dash_date_match.get('date_raw', '')} normalized to {record.date}")
-            _set_compliant_string2_raw(
-                record,
-                dash_date_match.get("string2", ""),
-                dash_date_match.get("parentheticals", ""),
-                evidence,
-                f"compliant:string_dash_string_date:{dash_date_match.get('part_path', '')}",
-            )
-            observations.append(
-                f"compliant String1 - String2 Date matched ({dash_date_match.get('date_position', 'boundary')} date): "
-                "complete date extracted from String2; remaining String2 stored as raw venue and album name"
-            )
-        elif dash_match:
-            compliant_dash_match = True
-            if dash_match.get("artist_aware_unspaced_dash"):
-                observations.append(
-                    "compliant artist-aware Artist/Album dash accepted without requiring spaces"
-                )
-            raw_string2 = compact_ws(dash_match.get("string2", ""))
-            stripped_string2, parentheticals = _strip_trailing_parenthetical_items_with_cache(raw_string2)
-            # For compliant String1 - String2, String2 is the show title as
-            # supplied.  If it is parenthetical-only, do not strip it to an
-            # empty value (e.g., "James Taylor - (Live)").
-            string2_for_show = stripped_string2 or raw_string2
-            parentheticals_for_show = parentheticals if stripped_string2 else ""
-            _set_compliant_string2_raw(record, string2_for_show, parentheticals_for_show, evidence, f"compliant:string_dash_string:{dash_match.get('part_path', '')}")
-            observations.append("compliant String1 - String2 matched: String2 stored as raw venue and album name; no date assigned")
-        else:
-            string_date_matches = _compliant_string_date_matches(compliant_text, allow_string2=True, artist_matcher=artist_matcher)
-            if string_date_matches:
-                chosen = dict(string_date_matches[0])
-                candidate_artist = (chosen.get("string1", "") or "").strip()
-                artist_term = _strip_string1_articles(candidate_artist)
-                record.artist = _set_compliant_artist_from_string1(
-                    config,
-                    candidate_artist,
-                    artist_term,
-                    artist_matcher,
-                    evidence,
-                    observations,
-                    "compliant:string_date",
-                    68,
-                    "String1 Date",
-                )
-                record.date = chosen.get("date_norm", "")
-                if record.date:
-                    evidence.setdefault("date", []).append(Candidate(record.date, "compliant:string_date", 68))
-                    date_matches.append({"raw": chosen.get("date_raw", ""), "normalized": record.date, "part": compliant_text, "source": "compliant_string_date"})
-                    if chosen.get("date_separator_repaired"):
-                        observations.append(f"compliant date separator repair: {chosen.get('date_raw', '')} normalized to {record.date}")
-                compliant_string_date_match = bool(record.artist and record.date)
-                observations.append("compliant String1 Date matched: no venue or location assigned")
-            else:
-                mp3_year_show_name = _compliant_mp3_year_show_name(group, record.main_dir_name)
-                if mp3_year_show_name:
-                    record.show_name = mp3_year_show_name
-                    compliant_mp3_year_show_match = True
-                    observations.append("compliant MP3 year folder matched: using four-digit year as show name")
-                else:
-                    record.show_name = compliant_text
-                    compliant_folder_name_show_match = bool(record.show_name)
-                    observations.append("unable to find compliant String1 Date String2, String1 - String2 Date, String1 - String2, or String1 Date pattern")
-                    observations.append("compliant fallback matched: using folder name as show name with no artist, date, venue, or location")
-    else:
-        chosen = dict(matches[0])
-        candidate_artist = (chosen.get("string1", "") or "").strip()
-        artist_term = _strip_string1_articles(candidate_artist)
-        record.artist = _set_compliant_artist_from_string1(
-            config,
-            candidate_artist,
-            artist_term,
-            artist_matcher,
-            evidence,
-            observations,
-            "compliant:path_part",
-            70,
-            "String1 Date String2",
-        )
-
-        record.date = chosen.get("date_norm", "")
-        if record.date:
-            evidence.setdefault("date", []).append(Candidate(record.date, "compliant:path_part", 70))
-            date_matches.append({"raw": chosen.get("date_raw", ""), "normalized": record.date, "part": compliant_text, "source": "compliant"})
-            if chosen.get("date_separator_repaired"):
-                observations.append(f"compliant date separator repair: {chosen.get('date_raw', '')} normalized to {record.date}")
-
-        stripped_string2, parentheticals = _strip_trailing_parenthetical_items_with_cache(chosen.get("string2", ""))
-        _set_compliant_string2_raw(record, stripped_string2, parentheticals, evidence, "compliant:string2_raw")
-        observations.append("compliant String1 Date String2 matched: String2 used as found without venue/location parsing")
-
-    path_qualifier = _detect_qualifier([record.main_dir_name, record.main_dir_path])
-    if path_qualifier:
-        record.qualifier = path_qualifier
-        if not any(
-            normalized_compare_value(candidate.value) == normalized_compare_value(path_qualifier)
-            for candidate in evidence.get("qualifier", [])
-        ):
-            evidence.setdefault("qualifier", []).append(Candidate(record.qualifier, "path", 15))
+    text, source = _compliant_pattern_text_for_group(record, group, observations)
+    parsed = _parse_compliant_name(text)
     record.is_24_bit = _detect_24_bit([record.main_dir_name, record.main_dir_path] + list(_iter_group_media_files(group)))
+    if not parsed:
+        record.show_name = ""
+        record.observations = observations + ["Expected Artist YYYY-MM-DD Venue Location or Artist - Album"]
+        return record, [], ["unable to identify artist", "unable to create show name", record.observations[-1]]
 
-    lookup_success = _apply_online_lookup_to_record(config, record, evidence, observations)
-
-    # Final compliant-mode safety net: a String1 Date String2 DB miss/collision
-    # is not unresolved. If the pattern matched, use String1 as the artist and
-    # record only an observation.
-    if not record.artist and matches:
-        fallback_artist = compact_ws(matches[0].get("string1", ""))
-        if fallback_artist:
-            record.artist = fallback_artist
-            observations.append(f"compliant artist not found in DB; using candidate artist: {fallback_artist}")
-            evidence.setdefault("artist", []).append(Candidate(record.artist, f"compliant:path_part_unmatched_safety:{fallback_artist}", 64))
-
-    # In compliant mode, an explicitly delimited Artist, City Date is also
-    # a valid path-only show.  Fix the otherwise overlong String1 only when
-    # BOTH the leading artist and trailing city are independently verified.
-    # Leave ordinary String1 Date String2 venue titles completely unchanged.
-    compliant_city = _match_comma_artist_city_date(group, artist_matcher, config)
-    if (
-        compliant_city and record.date and
-        record.date in {m.get('normalized', '') for m in _find_date_matches(compliant_city['raw_date'])} and
-        not any((record.venue, record.city, record.region, record.country, record.location))
-    ):
-        record.artist = compliant_city['artist']
-        record.city = compliant_city['city']
-        record.location = _join_location(record.city, '', '')
-        compliant_string_date_match = True
-        evidence.setdefault('city', []).append(Candidate(record.city, 'compliant_comma_city', 66))
-        observations.append('compliant explicit Artist, City Date parsed without changing original city spelling')
-    _apply_city_catalog_last_resort(config, record, artist_matcher, evidence, observations)
-    if not record.artist and not (compliant_folder_name_show_match or compliant_mp3_year_show_match):
-        unresolved_reasons.append("unable to identify artist")
-    _apply_selected_day_range_parenthetical(record, date_matches, observations)
-    _apply_unknown_date_descriptor_fallback(record, observations)
-    _apply_proper_grammar_artist_output(config, record, artist_matcher, observations)
-    if not compliant_dash_match and record.artist and record.date:
-        _apply_venue_catalog(config, record, evidence, observations)
-    if compliant_dash_match:
-        record.show_name = _build_compliant_dash_show_name(record)
-    elif compliant_string_date_match:
-        record.show_name = _build_show_name(record) if record.city else _build_compliant_string_date_show_name(record)
-    elif record.artist and record.date:
-        if lookup_success:
-            record.show_name = _build_show_name(record)
-        else:
-            record.show_name = _build_show_name(record) if record.city and not record.venue else _build_compliant_string2_show_name(record)
-    record.show_name = _append_parentheticals_to_show_name(record.show_name, record.parentheticals)
-    if not record.show_name:
-        unresolved_reasons.append("unable to create show name")
+    observations.append("compliant String1 Date String2 matched" if parsed["date_norm"] else "compliant String1 - String2 matched")
+    record.artist = parsed["artist"]
+    record.show_name = parsed["show_name"]
+    record.album_name = parsed["album_name"]
+    record.date = parsed["date_norm"]
+    if record.date:
+        place, _ = _strip_trailing_parenthetical_items_with_cache(parsed["string2"])
+        record.venue, record.city, record.region, record.country, _ = _parse_string2(
+            place, allow_lowercase_region_codes=True, tlo_dbs_dir=getattr(config, "tlo_dbs_dir", "")
+        )
+        record.location = _join_location(record.city, record.region, record.country)
+        if not record.location and not record.venue:
+            record.venue = place
+        date_matches.append({"raw": parsed["date_raw"], "normalized": record.date,
+                             "part": text, "source": "compliant"})
+    for field in ("artist", "album_name", "date", "venue", "location"):
+        value = getattr(record, field)
+        if value:
+            evidence[field] = [Candidate(value, f"compliant:{source}", 100)]
+    if record.date:
+        _apply_online_lookup_to_record(config, record, evidence, observations)
 
     # Compliant mode deliberately builds show names from folder naming rules,
     # but the selected setlist can independently confirm an unknown artist.
@@ -8868,17 +8486,9 @@ def _extract_metadata_for_group_compliant(config, group: dict, artist_matcher: O
 
     _mark_terminal_suffix_fallback_artist_not_in_database(record, artist_matcher, observations)
     record.evidence = evidence
-    record.conflicts = _unique_preserve(conflicts)
     record.observations = _unique_preserve(observations)
-    record.show_in_conflict = bool(record.conflicts)
-    _normalize_record_ascii_for_output(record)
-    # In compliant mode, observations are written into the metadata record but are not unresolved reasons.
-    # An artist DB miss for String1 is only an observation when String1 is used as the artist.
-    # Do not return observations as unresolved reasons.
-    record.show_name = strip_classification_markers(record.show_name)
     record.parentheticals = strip_classification_markers(record.parentheticals)
-    return record, date_matches, _unique_preserve(unresolved_reasons + record.conflicts)
-
+    return record, date_matches, []
 
 
 def _resolve_dash_album_or_performance_before_date_resolution(

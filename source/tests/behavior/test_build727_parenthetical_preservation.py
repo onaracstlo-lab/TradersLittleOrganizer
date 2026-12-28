@@ -30,7 +30,9 @@ def test_recording_suffix_survives(tmp_path, compliant, catalog, venue, suffix):
     record = case(tmp_path, f'Phish 1997-01-02 {venue} {suffix}', compliant, db)
     assert record.show_name.endswith(' ' + suffix)
     assert record.parentheticals == suffix
-    if catalog and venue.startswith('Pauley'):
+    if compliant:
+        assert record.show_name == record.album_name == f'Phish 1997-01-02 {venue} {suffix}'
+    elif catalog and venue.startswith('Pauley'):
         assert 'Pauley Pavilion Los Angeles, CA' in record.show_name
     if 'Quux' in venue:
         assert 'Quux Community Hall' in record.show_name
@@ -40,7 +42,10 @@ def test_recording_suffix_survives(tmp_path, compliant, catalog, venue, suffix):
 @pytest.mark.parametrize('compliant', [False, True])
 def test_venue_only_path_with_qualifier(tmp_path, compliant):
     record = case(tmp_path, 'Phish 1997-01-02 TDGarden (SBD)', compliant, DB)
-    assert record.show_name == 'Phish 1997-01-02 TD Garden (SBD)'
+    expected_venue = 'TDGarden' if compliant else 'TD Garden'
+    assert record.show_name == f'Phish 1997-01-02 {expected_venue} (SBD)'
+    if compliant:
+        assert record.album_name == record.show_name
 
 
 def test_balanced_groups_and_nonterminal_parentheses():

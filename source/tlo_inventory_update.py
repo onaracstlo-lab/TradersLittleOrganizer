@@ -28,16 +28,14 @@ from tlo_corruption import move_to_trash
 from logging_lib import allocate_log_tokens, setup_logging
 from tlo_db_validation import validate_required_databases
 from tlo_audio_tags import collect_group_flac_tag_info
-from tlo_media_rules import has_media_extension
+from tlo_media_rules import COUNTED_AUDIO, has_media_extension
 from tlo_path_policy import is_phase1_pruned_directory
 from tlo_phase23_v2 import (
     _extract_metadata_for_group,
     _find_date_matches,
     _format_show_metadata_log_lines,
     _format_switches_log_line,
-    _match_string_dash_string,
-    _match_compliant_string_dash_string_date,
-    _compliant_string_date_matches,
+    _parse_compliant_name,
 )
 from tlo_relationships import RELATIONSHIP_FIELDS, classify_recordings, read_record_titles, relationship_conflicts
 from tlo_postprocess import (
@@ -266,7 +264,8 @@ def identify_folder(config, folder_path: str, artist_matcher=None):
 
 
 def identify_folder_dict(config, folder_path: str, artist_matcher=None) -> Dict[str, str]:
-    return _metadata_to_record_dict(identify_folder(config, folder_path, artist_matcher=artist_matcher))
+    record = identify_folder(config, folder_path, artist_matcher=artist_matcher)
+    return _record_dict_for_new_folder(config, folder_path, record, artist_matcher)
 
 
 def bootlist_path(tlo_home: str) -> str:
@@ -411,68 +410,6 @@ def find_potential_duplicate_rows(tlo_home: str, artist: str, date: str, artist_
     ]
 
 
-def _norm_contains_either(left: str, right: str) -> bool:
-    left_norm = normalized_compare_value(left)
-    right_norm = normalized_compare_value(right)
-    if not left_norm or not right_norm:
-        return False
-    if left_norm == right_norm:
-        return True
-    return left_norm in right_norm or right_norm in left_norm
-
-
-def _compliant_string_date_string2(folder_path: str) -> Optional[Dict[str, str]]:
-    """Return the best compliant String1 Date String2 row for one folder leaf."""
-    leaf = os.path.basename(os.path.normpath(folder_path))
-    matches = _compliant_string_date_matches(leaf, allow_string2=False)
-    if not matches:
-        return None
-    row = dict(matches[0])
-    row["folder_leaf"] = leaf
-    return row
-
-
-def _compliant_string_dash_string2_date(folder_path: str) -> Optional[Dict[str, str]]:
-    """Return narrow compliant String1 - String2 Date information for one leaf."""
-    leaf = os.path.basename(os.path.normpath(folder_path))
-    row = _match_compliant_string_dash_string_date(leaf)
-    if not row:
-        return None
-    out = dict(row)
-    out["folder_leaf"] = leaf
-    out["pattern"] = "string_dash_string_date"
-    out["artist"] = row.get("string1", "").strip()
-    out["show_name"] = " ".join(
-        part for part in [out["artist"], row.get("date_norm", ""), row.get("string2", "")] if str(part or "").strip()
-    ).strip()
-    parentheticals = str(row.get("parentheticals", "") or "").strip()
-    if parentheticals and out["show_name"] and not out["show_name"].endswith(parentheticals):
-        out["show_name"] = f"{out['show_name']} {parentheticals}".strip()
-    return out
-
-
-def _compliant_string_dash_string2(folder_path: str) -> Optional[Dict[str, str]]:
-    """Return compliant String1 - String2 information for one folder leaf.
-
-    This is intentionally checked only after String1 Date String2 fails.  In
-    compliant Add to Inventory mode, String1 is the artist and the show name is
-    the literal ``String1 - String2`` value.  Duplicate detection for this
-    branch is by show-name match only, not by artist/date.
-    """
-    leaf = os.path.basename(os.path.normpath(folder_path))
-    row = _match_string_dash_string(leaf)
-    if not row:
-        return None
-    show_name = f"{row.get('string1', '').strip()} - {row.get('string2', '').strip()}".strip()
-    if not show_name or show_name == "-":
-        return None
-    out = dict(row)
-    out["folder_leaf"] = leaf
-    out["show_name"] = show_name
-    out["artist"] = row.get("string1", "").strip()
-    return out
-
-
 def _bootlist_show_name_matches(tlo_home: str, show_name: str) -> List[Dict[str, str]]:
     """Return bootlist rows whose first column matches a show name."""
     target = normalized_compare_value(show_name)
@@ -482,39 +419,6 @@ def _bootlist_show_name_matches(tlo_home: str, show_name: str) -> List[Dict[str,
         row for row in read_bootlist(tlo_home)
         if normalized_compare_value(_strip_pdup_suffix(row.get("Show", ""))) == target
     ]
-
-
-def _artist_values_for_compliant_string1(string1: str, artist_matcher) -> List[str]:
-    values: List[str] = []
-    seen = set()
-
-    def add(value: str) -> None:
-        cleaned = str(value or "").strip()
-        key = normalized_compare_value(cleaned)
-        if cleaned and key and key not in seen:
-            seen.add(key)
-            values.append(cleaned)
-
-    status, masters = lookup_artist_master_with_status(string1, artist_matcher)
-    if status in {"matched", "collision"}:
-        for master in masters:
-            add(master)
-            add(string1)
-            for alias in getattr(artist_matcher, "master_aliases", {}).get(master, []):
-                add(alias)
-
-    # The Add to Inventory compliant path is often fed real-world folder names
-    # where String1 is not an exact DB term but contains one, such as extra
-    # site/source text plus an artist.  Use the same artist-line scanning helper
-    # that the full metadata engine uses before declaring the folder new.
-    for master, phrase in match_line_to_artists(string1, artist_matcher):
-        add(master)
-        add(phrase)
-        add(string1)
-        for alias in getattr(artist_matcher, "master_aliases", {}).get(master, []):
-            add(alias)
-
-    return values
 
 
 def _show_matches_any_artist_value(show_name: str, values: Sequence[str]) -> bool:
@@ -539,65 +443,26 @@ def _show_matches_any_artist_value(show_name: str, values: Sequence[str]) -> boo
 
 
 def find_compliant_potential_duplicate_rows(tlo_home: str, folder_path: str, artist_matcher, artist_mode: str = "master") -> Tuple[List[Dict[str, str]], Optional[Dict[str, str]], List[str]]:
-    """Duplicate check for compliant Add to Inventory folders.
-
-    Compliant mode first checks the folder leaf for String1 Date String2.  If
-    the date appears in bootlist column 1, String1 must resolve through the
-    artist DB and the resolved master/alias/String1 value must match the same
-    show-name cell before the folder is treated as a potential duplicate.
-    """
-    match = _compliant_string_date_string2(folder_path)
-    if not match:
-        match = _compliant_string_dash_string2_date(folder_path)
-    if not match:
+    """Compare literal artist and date, or the full undated show title."""
+    parsed = _parse_compliant_name(os.path.basename(os.path.normpath(folder_path)))
+    if not parsed:
         return [], None, []
-    date_value = match.get("date_norm", "") or ""
-    string1 = (match.get("string1", "") or "").strip()
-    if not date_value or not string1:
-        return [], match, []
-    if str(artist_mode or "master").strip().lower().replace("_", "-") in {"as-is", "asis", "as is", "raw"}:
-        artist_values = [string1]
-    else:
-        artist_values = _artist_values_for_compliant_string1(string1, artist_matcher)
-    if not artist_values:
-        return [], match, []
-    date_rows = [row for row in read_bootlist(tlo_home) if date_value in (row.get("Show", "") or "")]
-    if not date_rows:
-        return [], match, artist_values
-    matches = [row for row in date_rows if _show_matches_any_artist_value(row.get("Show", ""), artist_values)]
-    return matches, match, artist_values
+    if not parsed["date_norm"]:
+        return _bootlist_show_name_matches(tlo_home, parsed["show_name"]), None, []
+    rows = []
+    for row in read_bootlist(tlo_home):
+        other = _parse_compliant_name(row.get("Show", "") or "")
+        if (other and other["date_norm"] == parsed["date_norm"]
+                and normalized_compare_value(other["artist"]) == normalized_compare_value(parsed["artist"])):
+            rows.append(row)
+    return rows, parsed, [parsed["artist"]]
 
 
 def find_potential_duplicate_rows_for_folder(config, folder_path: str, record, artist_matcher) -> List[Dict[str, str]]:
     if getattr(config, "compliant", False):
-        matches, match, artist_values = find_compliant_potential_duplicate_rows(config.TLOHome, folder_path, artist_matcher, getattr(config, "compliant_artist_mode", "master"))
-        if matches:
-            return matches
-        # If String1 Date String2 did not match, try the compliant
-        # String1 - String2 branch.  This branch has no reliable date, so the
-        # duplicate check is deliberately limited to an exact normalized show
-        # name comparison against bootlist column 1.
-        if match is None:
-            dash_match = _compliant_string_dash_string2(folder_path)
-            if dash_match is not None:
-                return _bootlist_show_name_matches(config.TLOHome, dash_match.get("show_name", ""))
-        # If the compliant String1 Date String2 pattern matched but its exact
-        # String1 artist lookup did not find a row, still let the resolved
-        # metadata check run.  That keeps the updater aligned with the full
-        # inventory engine and prevents known shows from being staged merely
-        # because String1 contained extra source text or an alias variant.
-        if match is not None:
-            date_value = match.get("date_norm", "") or getattr(record, "date", "")
-            fallback_matches = find_potential_duplicate_rows(
-                config.TLOHome,
-                getattr(record, "artist", ""),
-                date_value,
-                artist_matcher=artist_matcher,
-                extra_artist_values=[match.get("string1", "") or ""] + list(artist_values or []),
-            )
-            if fallback_matches:
-                return fallback_matches
-            return []
+        return find_compliant_potential_duplicate_rows(
+            config.TLOHome, getattr(record, "show_name", "") or folder_path, artist_matcher
+        )[0]
     return find_potential_duplicate_rows(
         config.TLOHome,
         getattr(record, "artist", ""),
@@ -608,28 +473,13 @@ def find_potential_duplicate_rows_for_folder(config, folder_path: str, record, a
 
 
 def _record_dict_for_new_folder(config, folder_path: str, record, artist_matcher) -> Dict[str, str]:
-    record_dict = _metadata_to_record_dict(record)
+    result = _metadata_to_record_dict(record)
     if getattr(config, "compliant", False):
-        matches, match, artist_values = find_compliant_potential_duplicate_rows(config.TLOHome, folder_path, artist_matcher, getattr(config, "compliant_artist_mode", "master"))
-        if match is not None and not artist_values and match.get("pattern") != "string_dash_string_date":
-            # Compliant String1 Date String2 with no artist DB match: keep the
-            # folder leaf as the show name, per Add to Inventory rules.  The
-            # newer String1 - String2 Date branch already has a safe raw-artist
-            # fallback from the full compliant metadata parser, so preserve it.
-            record_dict["show_name"] = os.path.basename(os.path.normpath(folder_path))
-        elif match is None:
-            # Compliant fallback: if the folder leaf is String1 - String2,
-            # String1 is the artist and the show name remains exactly
-            # String1 - String2.
-            dash_match = _compliant_string_dash_string2(folder_path)
-            if dash_match is not None:
-                record_dict["artist"] = dash_match.get("artist", "")
-                record_dict["show_name"] = dash_match.get("show_name", "")
-                record_dict["date"] = ""
-                record_dict["venue"] = dash_match.get("string2", "")
-                record_dict["location"] = ""
-                record_dict["album_name"] = dash_match.get("string2", "")
-    return record_dict
+        # Retain the literal tag values and the already fetched track candidates.
+        result["artist"] = record.artist
+        result["album_name"] = record.album_name
+        result["setlistfm_setlists_json"] = json.dumps(record.setlistfm_setlist_candidates, ensure_ascii=False)
+    return result
 
 
 def _unique_destination_path(dest_dir: str, leaf_name: str) -> str:
@@ -1371,7 +1221,7 @@ def _record_namespace_from_dict(record_dict: Dict[str, str]):
         is_24_bit=str(record_dict.get("is_24_bit", "") or "").casefold() == "yes",
         show_name=str(record_dict.get("show_name", "") or ""),
         show_in_conflict=str(record_dict.get("show_in_conflict", "") or "").casefold() == "yes",
-        setlistfm_setlist_candidates=[],
+        setlistfm_setlist_candidates=_json_metadata_list(record_dict.get("setlistfm_setlists_json", "")),
         flac_tag_samples=[],
         evidence={"event": [SimpleNamespace(**item) for item in _json_metadata_list(record_dict.get("event_evidence_json", "")) if isinstance(item, dict)]},
         conflicts=[],
@@ -1511,6 +1361,7 @@ def _add_shows_audio_phase(config, folder_path: str, record_dict: Dict[str, str]
                   or (convert_shn and os.path.splitext(p)[1].lower() in {".shn", ".shnf"})]
     ignored = [p for p in group.get("music_files", []) if p not in candidates]
     status["excluded"] = len(ignored)
+    has_inventory_only_audio = any(has_media_extension(path, COUNTED_AUDIO) for path in ignored)
     for path in ignored:
         _add_shows_tag_emit(config, f"ADD_SHOWS_TAG_EXCLUDED: {path} | unsupported for direct tagging; Convert shn if applicable")
     # Preserve the established Add Shows tagging helper and logs.
@@ -1519,7 +1370,7 @@ def _add_shows_audio_phase(config, folder_path: str, record_dict: Dict[str, str]
     status["stats"] = tagged_stats
     if bool(tagged_stats.get("show_removed", False)) or not os.path.isdir(folder_path):
         status.update(accepted=False, removed=True, reason="Confirmed tag-write corruption removed the show")
-    elif tag_enabled and (not candidates or int(tagged_stats.get("tagged", 0)) != len(candidates)
+    elif tag_enabled and ((not candidates and not has_inventory_only_audio) or int(tagged_stats.get("tagged", 0)) != len(candidates)
                           or int(tagged_stats.get("errors", 0)) or int(tagged_stats.get("skipped", 0))):
         status.update(accepted=False, reason=(
             f"Tagging incomplete: eligible={len(candidates)} tagged_or_unchanged={tagged_stats.get('tagged', 0)} "
@@ -1594,7 +1445,6 @@ def _tag_add_shows_folder_in_place(config, folder_path: str, record_dict: Dict[s
         allow_unknown_metadata=True,
         fallback_to_filenames_on_track_problem=True,
         fallback_to_title_tags_on_track_problem=True,
-        exclude_untaggable_audio=True,
     )
     emit_tag_fallback_summary(subtotal, lambda text: _add_shows_tag_emit(config, text))
     emit_tag_problem_summary(config, lambda text: _add_shows_tag_emit(config, text))
@@ -1641,9 +1491,11 @@ def prepare_add_shows_relationships(config, folders, artist_matcher, *, check_du
             else:
                 record = identify_folder(config, folder, artist_matcher=artist_matcher)
             record_dict = _record_dict_for_new_folder(config, folder, record, artist_matcher)
+            if getattr(config, "compliant", False) and not record_dict.get("show_name"):
+                results[folder] = (record_dict, [], True, "")
+                continue
             candidates = find_potential_duplicate_rows_for_folder(config, folder, record, artist_matcher) if check_duplicates else []
-            # Use the exact projected Add Shows metadata (including compliant
-            # fallback), not an alternative identity from another code path.
+            # Compare the same identity that Add Shows will write.
             projected = ShowMetadata(1, os.path.basename(folder), folder,
                          str(record_dict.get("setlist_file") or ""), 0,
                          artist=str(record_dict.get("artist") or ""),

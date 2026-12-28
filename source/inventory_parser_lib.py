@@ -123,9 +123,8 @@ def _looks_like_windows_multiprocessing_spawn_args(args):
 def prompt_for_compliant_artist_mode(config_or_namespace) -> str:
     """Resolve the legacy artist-name mode without opening an interactive prompt.
 
-    ``--compliant-artist-mode`` remains accepted for compatibility. The new
-    ``--as-is-artist-name`` switch applies to both compliant and non-compliant
-    metadata collection. Master naming is the default.
+    ``--compliant-artist-mode`` remains accepted for compatibility. Compliant mode
+    always uses the folder artist. These settings affect non-compliant output.
     """
     raw_mode = str(getattr(config_or_namespace, "compliant_artist_mode", "") or "").strip()
     as_is = bool(getattr(config_or_namespace, "as_is_artist_name", False))

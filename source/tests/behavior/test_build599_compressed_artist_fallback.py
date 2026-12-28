@@ -103,7 +103,10 @@ def test_actual_etree_folder_identifies_weather_report_and_date(
     record, date_matches, unresolved = phase._extract_metadata_for_group(
         _config(tmp_path, compliant=compliant), group, matcher
     )
-    assert record.artist == 'Weather Report'
+    if compliant:
+        assert unresolved and not record.artist and not record.date and not date_matches
+        return
+    assert record.artist == 'Weather Report' 
     assert record.date == '1975-10-07'
     assert record.show_name.startswith('Weather Report 1975-10-07')
     assert not record.artist_not_in_database
@@ -115,6 +118,7 @@ def test_as_is_artist_mode_preserves_raw_folder_spelling(tmp_path, monkeypatch):
     matcher = _db_matcher(tmp_path, monkeypatch)
     group = _group(tmp_path, with_setlist=False)
     config = _config(tmp_path, compliant=True)
+    group['main_dir_name'] = 'weather-report 1975-10-07 Hall'
     config.as_is_artist_name = True
     record, _, unresolved = phase._extract_metadata_for_group(config, group, matcher)
     assert record.artist == 'weather-report'
