@@ -1,8 +1,16 @@
+TLO v2.0 Build 787 — Preserve location when venue is unknown and reject conflicting online place tuples
+
+Normalize Holland and The Netherlands to Netherlands in country-qualified path and selected-setlist location parsing, including without the city catalog. Recognize standalone Unknown as a missing venue marker. Preserve independently corroborated city/country and artist/date headers even without a venue. Before an online provider fills any venue/location fields, reject a place tuple with conflicting established city, region or country; retain existing source precedence and independent setlist.fm track candidates. A location-compatible online match may fill a missing venue. The Rockpile 1977-02-14 setlist with Unknown and Amsterdam, Holland resolves to Rockpile 1977-02-14 Amsterdam, Netherlands, not BBC Studios London. No change to Compliant folder identity, the Build 783–785 audio validation and corruption/tagging rules, reference masters or Build Process v190. Native CI and signing remain required.
+
+See REGRESSION_RESULTS_v787.txt for local results.
+
+Previous release
+
 TLO v2.0 Build 786 — Align legacy Compliant-mode regression expectations
 
 Build 785 hosted run 52341906710 failed 13 distinct regression cases (Linux 13, Windows stopped at the first, macOS smoke 3). Five older database-backed test files expected legacy Compliant parsing or catalog-driven name normalization. Build 782 explicitly requires the spaced Artist Date Venue Location or Artist - Album form and preserves the folder identity. The corrected tests verify rejection of city-before-date and nonspaced or Unicode dash separators, exact artist/name/album preservation including venue spelling, articles, apostrophes and nested recording qualifiers, and unchanged Non-compliant behavior. No production logic changes beyond release metadata. The Build 783–785 audio validation, corruption thresholds and skip-before-tagging behavior remain unchanged. Local validation stages copies of all three SQLite masters supplied November 29; they are not included in the source bundle. Build Process v190 remains unchanged; native CI and signing are required.
 
-See REGRESSION_RESULTS_v786.txt for local results.
+See the Build 786 historical regression summary.
 
 Previous release
 
@@ -50,7 +58,7 @@ See tests/behavior/test_build782_compliant.py.
 
 Historical notes follow.
 
-# Build 781 — retained historical dispositions
+# Build 781 documentation update
 
 A successful filesystem rename is committed before success logging or notification. All current inventory, music, and setlist paths are rebased to the actual destination. An error reply after a rename may be accepted only when the exact destination contains the original ordinary directory identity and the original exact entry is absent. Real access denial, ambiguous outcomes, and destination collisions are not suppressed. A Reverse-history or notification failure is a separate warning, not a failed rename; no unverified actionable Reverse record is emitted. Successful rename messages are not classified as errors based on text in folder names.
 
@@ -59,12 +67,12 @@ Regression: tests/behavior/test_build781_rename_outcome.py. Native acceptance re
 Directly selected renamed folder: When the selected show folder itself is renamed, final inventory verification follows its recorded new path rather than attempting to reopen the old path. The same registered storage identity must still be verified. If the renamed folder is itself a registered root, TLO refreshes its physical location and retains the canonical catalog prefix and inventory identity. Reverse remains subject to storage-identity verification; a registered-root move may require separate review.
 
 Historical Build 780 context (not current acceptance):
-# Build 780 — retained historical dispositions
+# Build 780 documentation remediation
 
 Run 48696147860 failed Linux tests and macOS smoke tests. Local reproduction found malformed requirement TLO-REM-779-01 (module-only test mapping, noncanonical atomization flag) and stale Build 778 third-party notices. Corrected the catalog to map an actual pytest function, use lowercase canonical fields, and synchronized release notices. Application runtime, rename/aggregation behavior and reference masters are unchanged. Native acceptance remains pending.
 
 Historical Build 779 context:
-# Build 779 — retained historical review disposition
+# Build 779 documentation update
 
 Consecutive artist-labelled audio parts such as HOOKER1 and HOOKER2 beneath a dated show are grouped before metadata resolution. The common label must match an artist-prefix token or the compact artist prefix, numbers must be 1..N, and all discovered audio beneath the parent must belong to those direct children. The parent receives the authoritative Show Name, including terminal parentheses and brackets; child names and contents are preserved. Re-inventory replaces the prior child rows and reconciles known members across the parent rename. Unrelated branches, gaps, lone parts and separately classified recordings are not newly merged.
 
@@ -80,4 +88,4 @@ Build 777 / Process v187 — Portable event regression and audit dependency refr
 
 Build 776 hosted run 47731001843 exposed two independent release blockers. The Windows test_managed_file_reload_and_no_fallback used an LF-only byte replacement against a CRLF checkout; it silently failed to edit the fixture. The regression now explicitly constructs, modifies and reloads both LF and CRLF masters, verifies the modified bytes, and asserts old/new recognition and no fallback. Production event parsing was already line-ending-independent and is unchanged. The strict Linux/macOS audit reported 30 filelock 4.2.1 vulnerabilities; the audit-only lock now pins the universal filelock 4.3.3 wheel at its verified PyPI SHA-256. The wheel was downloaded with hash enforcement and declares Python >=3.11. All vulnerability, signing and native acceptance gates remain mandatory. The independently maintained events.txt and SQLite masters are unchanged.
 
-Prior release evidence: docs/history/REVIEW_749_DISPOSITION_v776.md. Current regression evidence: REGRESSION_RESULTS_v777.txt. Native acceptance remains pending.
+Prior release evidence: docs/history/FINAL_DOCUMENTATION_AUDIT_v776.md. Build 777 regression evidence was recorded in its own release report (not bundled here). Native acceptance remains pending.

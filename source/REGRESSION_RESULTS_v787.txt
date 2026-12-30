@@ -1,0 +1,47 @@
+TLO v2.0 Build 787 — local regression results
+Companion GitHub Build Process v190 (unchanged).
+Source candidate — NOT RELEASE-ATTESTED.
+
+Final frozen-source full application run:
+  CPython 3.12; Linux; pytest -q --tb=short -ra -p no:cacheprovider
+  PYTHONDONTWRITEBYTECODE=1
+  3977 passed, 45 skipped, 2 warnings, 8 subtests passed in 316.12s (0:05:16)
+  No test failures or errors.
+  Skips: native Windows/PowerShell, GUI/display, FLAC test encoder and other
+  platform/capability-specific tests (see full suite -ra).
+  Warnings: installed anyio pytest plugin deprecation and intentional duplicate
+  ZIP member in an archive-safety regression.
+
+Focused final run: 65 passed, 1 warning. This includes 44 new Build 787 test
+cases, existing structured venue/location formats, documentation traceability,
+UTF-8 and compiled-bytecode hygiene, and Build 704 continuation regressions.
+The user's exact Rockpile Amsterdam setlist was verified with the November 29
+reference databases: artist Rockpile, city Amsterdam, country Netherlands,
+venue blank; resolved show name Rockpile 1977-02-14 Amsterdam, Netherlands.
+The new integrated regression also tests actual leaf rename, rejected London
+lookup with retained track candidates, and a compatible Amsterdam match.
+
+Earlier iterations identified and corrected a combined location/venue header
+regression and an invalid catalog test locator. A run concurrent with a
+docstring edit failed one inspect.getsource-based test; the fixed-source
+focused rerun passed it and the final full run above supersedes those runs.
+
+Local reference fixture qualification: staged copies of the November 29
+artists, cities and venues SQLite masters. The local artist copy lacked the
+BMW abbreviation required by existing Build 778/related external-reference
+tests, so only the test copy was augmented with the BMW alias and term for
+Bob Marley & The Wailers. The existing synthetic event-test vocabulary was
+staged as events.txt for managed-file contract tests. These are test-only
+substitutes and are NOT changes to the user's managed masters or included in
+the source archive. Actual current managed masters still require native CI.
+
+Ruff source lint and release hygiene passed locally. Source files compiled;
+ZIP CRC, member uniqueness and per-file SHA-256 checks performed when
+assembling final source bundle. Requirements DOCX rendered and updated pages
+inspected; user manual, FAQ, requirements catalog, status, change history,
+release notes and verification metadata aligned with Build 787.
+Native Windows/Linux/macOS GitHub build, native UI and audio-tool coverage,
+installer acceptance and artifact signing remain required.
+
+Post-documentation cleanup contract rerun: 182 passed, 2 skipped (managed
+events.txt not staged), 1 warning; Ruff and release hygiene also passed.

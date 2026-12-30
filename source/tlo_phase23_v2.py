@@ -4626,6 +4626,47 @@ def _apply_case_only_online_corroboration(
     return True
 
 
+def _online_location_conflict(record: ShowMetadata, city: str, region: str, country: str) -> str:
+    """Return the conflicting established place component, if any.
+
+    Online place metadata is one tuple. A different city, region or country
+    must not contribute a venue or fill the other geographic fields.
+    """
+    for field, local, remote in (
+        ("city", record.city, city), ("region", record.region, region),
+        ("country", record.country, country),
+    ):
+        if not local or not remote:
+            continue
+        left, right = _conflict_place_key(local, field), _conflict_place_key(remote, field)
+        if left == right:
+            continue
+        # A token subset is not a city identity (e.g. York / New York).
+        # UK vs constituent-country descriptions need not imply different
+        # places; retain the established original value.
+        if field == "country" and "uk" in {left, right} and (
+            {left, right} - {"uk"} <= {"england", "scotland", "wales", "northernireland"}
+        ):
+            continue
+        return f"{field} {local!r} disagrees with {remote!r}"
+
+    # US/Canadian state codes may stand in for an explicit country.
+    def country_key(value, state):
+        if value:
+            return _conflict_place_key(value, "country")
+        if state in US_STATE_ALIASES.values():
+            return "usa"
+        return _conflict_place_key(_region_code_country(state), "country")
+
+    local_country = country_key(record.country, record.region)
+    remote_country = country_key(country, region)
+    if local_country and remote_country and local_country != remote_country:
+        if not ("uk" in {local_country, remote_country} and
+                {local_country, remote_country} - {"uk"} <= {"england", "scotland", "wales", "northernireland"}):
+            return f"country {record.country or record.region!r} disagrees with {country or region!r}"
+    return ""
+
+
 def _apply_online_fields_fill_blanks(
     record: ShowMetadata,
     evidence: Dict[str, List[Candidate]],
@@ -4645,9 +4686,14 @@ def _apply_online_fields_fill_blanks(
     When the text is identical except for capitalization, the online spelling
     may improve display case without changing metadata identity.  In
     non-compliant mode the order is path, eTreeDB, selected setlist metadata,
-    then setlist.fm.  Differences are logged unless the values are equivalent
-    or one is a token-boundary subset of the other.
+    then setlist.fm. Conflicting established geographic components reject the
+    whole online place tuple. Venue disagreements retain the previous
+    equivalence/token-boundary corroboration rules.
     """
+    conflict = _online_location_conflict(record, online_city, online_region, online_country)
+    if conflict:
+        observations.append(f"{source_label} lookup withheld venue/location: {conflict}")
+        return False
     applied = False
     location_before_components = _join_location(record.city, record.region, record.country)
     location_followed_components = bool(
@@ -4780,6 +4826,12 @@ def _apply_etree_lookup_to_record(config, record: ShowMetadata, evidence: Dict[s
         observations.append(f"etree lookup returned incomplete venue/location for {record.artist} on {record.date}")
         return False
 
+    # USA may be intentionally omitted from display fields; retain it for conflict checking.
+    raw_country = COUNTRY_ALIASES.get(compact_ws(getattr(result, "state", "") or "").casefold(), "")
+    conflict = _online_location_conflict(record, etree_city, etree_region, etree_country or raw_country)
+    if conflict:
+        observations.append(f"etreedb lookup withheld venue/location: {conflict}")
+        return False
     applied = _apply_online_fields_fill_blanks(
         record, evidence, observations, "etreedb", 95, etree_venue, etree_city, etree_region, etree_country, etree_location
     )
@@ -4880,11 +4932,18 @@ def _apply_setlistfm_lookup_to_record(config, record: ShowMetadata, evidence: Di
             lookup_country = result.country or result.country_code or _region_code_country(possible_region)
         else:
             lookup_country = result.country or result.country_code or ""
+    if COUNTRY_ALIASES.get(lookup_country.casefold()) == "Netherlands":
+        lookup_country = "Netherlands"
     lookup_location = _join_location(lookup_city, lookup_region, lookup_country)
     if not (lookup_venue and lookup_city and lookup_location):
         observations.append(f"setlist.fm lookup returned incomplete venue/location for {record.artist} on {record.date}")
         return False
 
+    country_for_conflict = lookup_country or ("USA" if is_us_country(result.country, result.country_code) else "")
+    conflict = _online_location_conflict(record, lookup_city, lookup_region, country_for_conflict)
+    if conflict:
+        observations.append(f"setlist.fm lookup withheld venue/location: {conflict}")
+        return False
     applied = _apply_online_fields_fill_blanks(
         record, evidence, observations, "setlist.fm", 90, lookup_venue, lookup_city, lookup_region, lookup_country, lookup_location
     )

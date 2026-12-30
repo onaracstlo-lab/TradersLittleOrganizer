@@ -1203,6 +1203,10 @@ def _split_unlabeled_combined_venue_location_line(line: str, support: _SupportDa
         location_candidate = _clean_spaces(", ".join(parts[cut:]))
         if not venue_candidate or not location_candidate:
             continue
+        # A country name by itself (including "The Netherlands") cannot
+        # become a city merely because a suffix parser recognizes its tail.
+        if _norm_key(location_candidate) in support.countries:
+            continue
         if not _looks_like_unlabeled_venue_line(venue_candidate):
             continue
         city, region, country, raw, pattern_id, confidence = _parse_location_from_text(location_candidate, support)
@@ -1249,7 +1253,7 @@ def _extract_explicit_fields(lines: List[str]) -> Dict[str, str]:
 
 def _is_unknown_venue(value: str) -> bool:
     """Treat an explicit missing-venue marker as absence, not a venue name."""
-    return _norm_key(value) in {"unknown venue", "venue unknown", "venue not known", "venue not listed"}
+    return _norm_key(value) in {"unknown", "unknown venue", "venue unknown", "venue not known", "venue not listed"}
 
 
 def _looks_like_unlabeled_venue_line(line: str) -> bool:
@@ -1352,7 +1356,7 @@ def _structured_scan_items(lines: List[str], limit: int = 160) -> List[Tuple[int
 
 def _looks_like_unlabeled_artist_header_line(line: str, support: Optional[_SupportData] = None) -> bool:
     raw = _clean_spaces(str(line or "").strip(" *-_=#~"))
-    if not raw or is_recording_position(raw) or _NON_PLACE_HEADER_LABEL.match(raw):
+    if not raw or _is_unknown_venue(raw) or is_recording_position(raw) or _NON_PLACE_HEADER_LABEL.match(raw):
         return False
     if _looks_like_date_header_line(raw) or _looks_like_tracklist_start(raw):
         return False
@@ -1569,7 +1573,17 @@ def _extract_structured_unlabeled_header_block(lines: List[str], support: _Suppo
                 date_pos = pos + 2
                 if _is_unknown_venue(items[date_pos][1]):
                     date_pos += 1
-                if date_pos < len(items) and _looks_like_date_header_line(items[date_pos][1]):
+                # A location-looking line may also contain a named venue.
+                # Preserve the existing stronger combined-header recognizers.
+                has_combined_venue = any(
+                    splitter(loc_line, support)[0]
+                    for splitter in (
+                        _split_dash_location_venue_header_line,
+                        _split_unlabeled_combined_venue_location_line,
+                        _split_unlabeled_space_combined_venue_location_line,
+                    )
+                )
+                if not has_combined_venue and date_pos < len(items) and _looks_like_date_header_line(items[date_pos][1]):
                     return (
                         line, "", city, region, country, raw or loc_line,
                         pattern_id or "LOCATION_STRUCTURED_UNLABELED_HEADER", max(88, conf),
@@ -1627,6 +1641,14 @@ def _extract_structured_unlabeled_header_block(lines: List[str], support: _Suppo
         if not _looks_like_unlabeled_artist_header_line(line, support):
             continue
 
+        # An explicit missing-venue marker occupies the venue slot but does
+        # not erase the following independently anchored location or artist.
+        if pos + 3 < len(items) and _is_unknown_venue(items[pos + 1][1]):
+            loc_line = items[pos + 2][1]
+            city, region, country, raw, pattern_id, conf = _parse_unlabeled_location_header_line(loc_line, support)
+            if city and (region or country) and _looks_like_date_header_line(items[pos + 3][1]):
+                return line, "", city, region, country, raw or loc_line, pattern_id, max(conf, 88)
+
         # Artist / Venue / Location / Date
         if pos + 2 < len(items):
             venue_line = items[pos + 1][1]
@@ -1642,10 +1664,10 @@ def _extract_structured_unlabeled_header_block(lines: List[str], support: _Suppo
         if pos + 3 < len(items) and _looks_like_date_header_line(items[pos + 1][1]):
             venue_line = items[pos + 2][1]
             location_line = items[pos + 3][1]
-            if _looks_like_unlabeled_venue_line(venue_line):
+            if _is_unknown_venue(venue_line) or _looks_like_unlabeled_venue_line(venue_line):
                 city, region, country, raw, pattern_id, conf = _parse_unlabeled_location_header_line(location_line, support)
                 if city and (region or country):
-                    return line, venue_line, city, region, country, raw or location_line, pattern_id or "LOCATION_STRUCTURED_UNLABELED_HEADER", max(conf, 88)
+                    return line, "" if _is_unknown_venue(venue_line) else venue_line, city, region, country, raw or location_line, pattern_id or "LOCATION_STRUCTURED_UNLABELED_HEADER", max(conf, 88)
 
         # Artist / combined Venue, City, Country / Date
         if pos + 1 < len(items):
@@ -1898,10 +1920,10 @@ def extract_setlist_venue_location(setlist_file: str, tlo_dbs_dir: str) -> Setli
             city, region, country = split_city, split_region, split_country
             raw_location, pattern_id, location_confidence = split_raw, split_pattern or "LOCATION_EXPLICIT_VENUE_TRAILING_LOCATION", split_conf
         venue_confidence = 95
-    elif structured_venue and structured_city and (structured_region or structured_country):
+    elif structured_city and (structured_region or structured_country):
         venue = structured_venue
         raw_venue = structured_venue
-        venue_confidence = max(84, structured_conf)
+        venue_confidence = max(84, structured_conf) if venue else 0
         city, region, country = structured_city, structured_region, structured_country
         raw_location = structured_raw
         pattern_id = structured_pattern or "LOCATION_STRUCTURED_UNLABELED_HEADER"
