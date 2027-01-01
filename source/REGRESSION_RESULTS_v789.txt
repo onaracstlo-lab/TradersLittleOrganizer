@@ -1,0 +1,13 @@
+TLO v2.0 Build 789
+Hosted run 53043184606 stopped on Windows and Linux at the requirements and FAQ wording test. The previous clean suite used documents from before the final edits.
+
+The original Build 788 ZIP reproduced the hosted failure locally (one failed, four passed in test_build558_corruption_copy_wording.py). Build 789 restores the two header-integrity explanations in context, aligns the manual and catalog, and corrects the FAQ's Dry Run decoding statement. The original assertions remain enabled.
+
+Pre-packaging regression subset, CPython 3.12 on Linux
+193 passed, 2 skipped and 1 installed-plugin warning in the Build 558 and 788 behavior tests and the contracts directory. The two skips require external reference files. Ruff and the release hygiene checker passed.
+
+Final archive acceptance procedure
+Use fresh extractions of the completed source ZIP for both pytest selections: requires_reference_db and its complement. Together these select the complete suite. The database selection uses the prior local test copies of the three SQLite masters (including the BMW artist alias) and the synthetic events vocabulary. Keep all reference data outside the ZIP. Report the results alongside the archive so that recording them cannot change the bytes that were tested.
+
+Release qualification
+Production reference data, native Windows/macOS runs, installer verification and signing require the hosted build. Use Build Process v190.

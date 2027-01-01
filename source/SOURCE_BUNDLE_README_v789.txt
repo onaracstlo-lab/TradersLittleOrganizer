@@ -1,12 +1,24 @@
-TLO Source Bundle v787 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
-Traders Little Organizer v2.0 Build 787
+TLO Source Bundle v789 — SOURCE CANDIDATE / NOT A RUNNABLE DISTRIBUTION
+Traders Little Organizer v2.0 Build 789
 Native GitHub Build Process: v190
+
+TLO v2.0 Build 789 — Clarify the limits of audio header checks
+
+The requirements, manual and FAQ explain that reading a header establishes only that the header can be parsed. Full Inventory skips corruption checks when both tagging and Deep Audio Check are off. Dry Run skips tag probes and decoding.
+
+See REGRESSION_RESULTS_v789.txt for verification details.
+
+Previous release
+
+TLO v2.0 Build 788 — Fix Windows FLAC tag growth and identify the failing verification step
+
+When FLAC metadata needs more space, TLO flushes the staged file through a writable handle before replacing the original. A bad file descriptor makes the check inconclusive and cannot justify deletion. Inventory reports the failing step, the first affected path, the error and the number of additional issues. A temporary tag restoration failure blocks tagging and renaming even when Deep Audio Check is off. The warning no longer recommends re-encoding. Build Process v190 and managed databases are unchanged.
+
+Previous release
 
 TLO v2.0 Build 787 — Preserve location when venue is unknown and reject conflicting online place tuples
 
 Normalize Holland and The Netherlands to Netherlands in country-qualified path and selected-setlist location parsing, including without the city catalog. Recognize standalone Unknown as a missing venue marker. Preserve independently corroborated city/country and artist/date headers even without a venue. Before an online provider fills any venue/location fields, reject a place tuple with conflicting established city, region or country; retain existing source precedence and independent setlist.fm track candidates. A location-compatible online match may fill a missing venue. The Rockpile 1977-02-14 setlist with Unknown and Amsterdam, Holland resolves to Rockpile 1977-02-14 Amsterdam, Netherlands, not BBC Studios London. No change to Compliant folder identity, the Build 783–785 audio validation and corruption/tagging rules, reference masters or Build Process v190. Native CI and signing remain required.
-
-See REGRESSION_RESULTS_v787.txt for local results.
 
 Previous release
 
@@ -116,12 +128,12 @@ Normalize explicit dotted trading folders containing a resolved full artist/date
 
 In non-compliant mode only, when Thorough Setlist Matching and at least one online lookup are enabled, TLO attempts a reverse artist lookup after normal artist resolution fails or an unresolved Artist DB alias collision remains. A valid complete date and credible catalog-recognized or explicitly labeled venue are required. Search the original venue and known city, then at most two same-display venue aliases only after no usable match; never search by date alone or substitute a historical venue name. Returned date, venue and known geography must agree. A unique eligible artist requires independent local artist corroboration or agreement of both enabled services, and complete local city and region or country. Incomplete responses, competing eligible artists or unrelated metadata conflicts prevent automatic adoption. Never replace an existing artist. Existing lookup rules, mode defaults and source precedence are unchanged. Completed query results are cached for the run; rate limits still apply.
 
-No GitHub Build Process artifact is included in this source bundle. The process is independently versioned and distributed as its own separate package (TLO_GitHub_Build_Process_v<PROCESS>.zip); the source bundle shall contain no GitHub Build Process files or transient build-process helpers. Use Process v190 and pass -bnumber 787 to Run-TLO-GitHub-Build.ps1 (external build process).
+No GitHub Build Process artifact is included in this source bundle. The process is independently versioned and distributed as its own separate package (TLO_GitHub_Build_Process_v<PROCESS>.zip); the source bundle shall contain no GitHub Build Process files or transient build-process helpers. Use Process v190 and pass -bnumber 789 to Run-TLO-GitHub-Build.ps1 (external build process).
 tlo-main.py: Main GUI. tlo-search.py: collection search. The locked native toolchain remains PyInstaller 6.22.3 and source-built FFmpeg. No prebuilt FFmpeg static release asset is downloaded.
-See SOURCE.txt, THIRD_PARTY_NOTICES.txt, LICENSE, TLO_Inventory_Requirements_Working_v787.docx, TLO_Inventory_User_Manual_v787.rtf, RELEASE_NOTES_v787.txt, docs/history/WINDOWS_TEST_REMEDIATION_v677.csv.
+See SOURCE.txt, THIRD_PARTY_NOTICES.txt, LICENSE, TLO_Inventory_Requirements_Working_v789.docx, TLO_Inventory_User_Manual_v789.rtf, RELEASE_NOTES_v789.txt, docs/history/WINDOWS_TEST_REMEDIATION_v677.csv.
 Use independently versioned Build Process v190, unchanged. Includes updated source, tests, current requirements/catalog/manual and release notes.
 This source bundle excludes reference database files, related CSV exports and sidecars. Stage the approved external reference masters with Process v190. See docs/history/SOURCE_BUNDLE_README_v762.txt for exact external-master staging and release procedure.
-Review RELEASE_NOTES_v787.txt and REGRESSION_RESULTS_v787.txt before native CI. This is not a signed installer or update.
+Review RELEASE_NOTES_v789.txt and REGRESSION_RESULTS_v789.txt before native CI. This is not a signed installer or update.
 Use Dry Run before Rename Compliantly or Reverse. New dated masters support guarded transaction-level Reverse; select the master, review the confirmation, then refresh inventory after reversal. Existing ordinary Reverse audits remain in TLOHome/logs/reverseFolders.log. Legacy non-date consolidation is not automatically reversible. Manual Tweaks undo is separate. The Windows deleteReplacedFolders.bat deferred old-folder cleanup template uses permanent rmdir /s /q only after safe-target and volume-label verification; it has no undo. See the historical source README and current User Manual for the complete cleanup procedure.
 
 Copy/Delete reconciliation: open TLOHome/copyDeleteReconciliation.txt for final status by source. The separate copyDeleteSkipped.txt excludes routine successful transfers. A cleanup_review entry identifies the verified destination and warns of potentially incomplete source cleanup.

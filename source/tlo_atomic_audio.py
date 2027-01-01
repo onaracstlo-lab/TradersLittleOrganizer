@@ -42,7 +42,8 @@ def save_audio_tags(audio, path):
     try:
         shutil.copy2(path, temp)
         audio.save(temp)
-        with open(temp, "rb") as stream:
+        # Windows requires a writable handle to flush file buffers.
+        with open(temp, "r+b") as stream:
             os.fsync(stream.fileno())
         current = os.stat(path, follow_symlinks=False)
         if (current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns, current.st_nlink) != (

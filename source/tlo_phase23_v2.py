@@ -9842,7 +9842,8 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
         inventory_record = record
         tag_group_ready = True
 
-        from tlo_corruption import assess_group_corruption, handle_group_corruption
+        from tlo_corruption import assess_group_corruption, handle_group_corruption, verification_skip_message
+        verification_details = []
         deep_audio_check = bool(getattr(config, "deep_audio_check", False)) and not bool(getattr(config, "dry_run", False))
         if preserving:
             # An uncertain relationship must never authorize modifying or
@@ -9853,8 +9854,12 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 try:
                     assessment = assess_group_corruption(group, check_tag_write=False, deep_audio_check=True)
                     corruption_unverifiable = bool(assessment.unverifiable or assessment.corrupt_files)
+                    verification_details = assessment.unverifiable_details or [
+                        (path, "Audio validation failed") for path in assessment.corrupt_files
+                    ]
                 except Exception as exc:
                     corruption_unverifiable = True
+                    verification_details = [(record.main_dir_path, f"Audio verification - {type(exc).__name__}: {exc}")]
                     config.logs.conflicts("COPY_DELETE_PRESERVE_AUDIO_CHECK_FAILED: %s | %s", record.main_dir_path, exc)
         else:
             safe_corrupt_files, safe_corrupt_folders, safe_corrupt_threshold = defensive_corruption_policy_values(config)
@@ -9867,6 +9872,9 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
                 deep_audio_check=bool(getattr(config, "deep_audio_check", False)) and not bool(getattr(config, "dry_run", False)),
             )
             corruption_unverifiable = corruption_outcome.unverifiable
+            if corruption_unverifiable:
+                assessment = getattr(corruption_outcome, "assessment", None)
+                verification_details = getattr(assessment, "unverifiable_details", ())
             if corruption_outcome.show_removed:
                 if tag_copy_and_delete_enabled:
                     _copy_delete_issue(config, record.main_dir_path, "source removed by configured corruption policy", status="corruption_removed")
@@ -9878,7 +9886,7 @@ def process_groups_for_search_path_v2(config, artist_matcher: Optional[ArtistMat
             unidentified_for_mutation = True
             config.logs.tag("UNICODE_ARTIST_MUTATION_SKIP: %s | preserving original tags and folder", record.main_dir_path)
         if corruption_unverifiable:
-            console_print(config, f"Deep Audio Check: unverifiable audio in {record.main_dir_path}; tagging and renaming skipped. Re-encode with complete FLAC STREAMINFO or review without Deep Audio Check.")
+            console_print(config, verification_skip_message(record.main_dir_path, verification_details))
             if bool(getattr(config, "rename_compliantly", False)):
                 rename_totals["skipped"] += 1
             if tag_during_inventory:

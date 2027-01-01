@@ -180,7 +180,12 @@ def _validate_tag_write_round_trip(path):
             restored = MutagenFile(path)
             if restored is None:
                 raise ValueError("audio type could not be reopened for tag restoration")
-            if not had_tags:
+            if (write_error is not None and had_tags and restored.tags is not None
+                    and _probe_value_restored(restored.tags, style, original)):
+                # A staged write can fail before publication. The original
+                # value is already verified on disk, so avoid a second save.
+                pass
+            elif not had_tags:
                 # Remove the tag container created solely for the probe.
                 restored.delete()
                 verify_restored = MutagenFile(path)
@@ -391,10 +396,12 @@ def classify_audio_paths(paths, *, check_tag_write=False, deep_audio_check=False
             # Inventory-only audio counts toward the threshold, but has no tag
             # writer to validate. An explicit deep check can still decode it.
             continue
+        stage = "File access"
         tag_attempted = False
         try:
             _preflight_audio_read(path)
             if taggable:
+                stage = "Temporary tag check"
                 tag_attempted = True
                 _validate_tag_write_round_trip(path)
             # Untaggable formats such as .shn cannot be tested for a successful
@@ -402,6 +409,7 @@ def classify_audio_paths(paths, *, check_tag_write=False, deep_audio_check=False
             # tag-only mode does not claim they are corrupt simply for lacking
             # a mutagen-compatible metadata container.
             if deep_audio_check:
+                stage = "Deep Audio Check"
                 stream_status = _deep_audio_stream_status(path)
                 if stream_status == DECODE_ONLY_UNSET_MD5:
                     # The temporary tag was saved, read, and restored. Full
@@ -426,22 +434,24 @@ def classify_audio_paths(paths, *, check_tag_write=False, deep_audio_check=False
                     raise _DeepAudioCheckUnverifiable(reason)
                 if stream_status is False:
                     raise _DeepAudioDecodeError("audio decode/fingerprint validation failed")
-        except (TagFormatError, _TagWriteRestoreError, _DeepAudioCheckUnverifiable) as exc:
-            unverifiable.append((path, f"{type(exc).__name__}: {exc}"))
+        except _TagWriteRestoreError as exc:
+            unverifiable.append((path, f"Temporary tag restoration - {exc}"))
+        except (TagFormatError, _DeepAudioCheckUnverifiable) as exc:
+            unverifiable.append((path, f"{stage} - {type(exc).__name__}: {exc}"))
         except (PermissionError, MemoryError) as exc:
-            unverifiable.append((path, f"{type(exc).__name__}: {exc}"))
+            unverifiable.append((path, f"{stage} - {type(exc).__name__}: {exc}"))
         except OSError as exc:
             # Only access/resource problems are inconclusive; media-invalid
             # error codes from a tag writer count as corruption.
             if _transient_access_error(exc):
-                unverifiable.append((path, f"{type(exc).__name__}: {exc}"))
+                unverifiable.append((path, f"{stage} - {type(exc).__name__}: {exc}"))
             else:
                 bad.append(path)
         except (MutagenError, ValueError, TypeError, KeyError) as exc:
             cause = next((item for item in _exception_chain(exc)
                           if isinstance(item, OSError) and _transient_access_error(item)), None)
             if cause is not None:
-                unverifiable.append((path, f"{type(cause).__name__}: {cause}"))
+                unverifiable.append((path, f"{stage} - {type(cause).__name__}: {cause}"))
             else:
                 bad.append(path)
         except Exception as exc:
@@ -450,18 +460,18 @@ def classify_audio_paths(paths, *, check_tag_write=False, deep_audio_check=False
             cause = next((item for item in _exception_chain(exc)
                           if _transient_access_error(item)), None)
             if cause is not None:
-                unverifiable.append((path, f"{type(cause).__name__}: {cause}"))
+                unverifiable.append((path, f"{stage} - {type(cause).__name__}: {cause}"))
             elif tag_attempted:
                 bad.append(path)
             else:
-                unverifiable.append((path, f"{type(exc).__name__}: {exc}"))
+                unverifiable.append((path, f"{stage} - {type(exc).__name__}: {exc}"))
     return bad, unverifiable
 
 
 def _transient_access_error(exc):
     """Classify filesystem/resource failures as unverified, never corrupt."""
     access_codes = {
-        errno.EACCES, errno.EPERM, errno.EAGAIN, errno.EBUSY,
+        errno.EBADF, errno.EACCES, errno.EPERM, errno.EAGAIN, errno.EBUSY,
         errno.EMFILE, errno.ENFILE, errno.ENOENT, errno.EIO,
         errno.ENOSPC, errno.EROFS, errno.ENODEV, errno.ETIMEDOUT,
     }
@@ -1010,6 +1020,15 @@ class CorruptionOutcome:
     @property
     def unverifiable(self):
         return self.assessment.unverifiable
+
+
+def verification_skip_message(folder, details):
+    """Report the failing operation independently of the requested options."""
+    if not details:
+        return f"Verification incomplete in {folder}. Tagging and renaming skipped. See the conflict log."
+    path, reason = details[0]
+    more = f" (+{len(details) - 1} more, see conflict log)" if len(details) > 1 else ""
+    return f"{reason} | {path}{more}. Tagging and renaming skipped."
 
 
 def assess_group_corruption(group, corrupt_files="delete", corrupt_folders="all", folder_threshold=100, *, check_tag_write=False, deep_audio_check=False):
